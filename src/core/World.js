@@ -6,6 +6,7 @@ import { Ape } from '../units/Ape.js';
 import { Dummy } from '../units/Dummy.js';
 import { Soldier } from '../units/Soldier.js';
 import { Tanker } from '../units/Tanker.js';
+import { Viking } from '../units/Viking.js';
 import { Bullets } from './Bullets.js';
 
 // 팀전: 0 = 파랑(왼쪽), 1 = 빨강(오른쪽)
@@ -14,7 +15,7 @@ export const TEAMS = [
   { name: '빨강팀', color: '#f03e3e', ground: '#ffe3e3' },
 ];
 
-const TYPES = { ape: Ape, dummy: Dummy, soldier: Soldier, tanker: Tanker };
+const TYPES = { ape: Ape, dummy: Dummy, soldier: Soldier, tanker: Tanker, viking: Viking };
 
 export class World {
   constructor() {

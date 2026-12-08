@@ -111,13 +111,30 @@ function metal(dst, { base, dur, gain = 0.3, t = 0, ratios = [1, 2.41, 3.83, 5.2
 }
 
 // ---------- 소리 목록 ----------
-const PLACE_PITCH = { ape: 330, soldier: 620, tanker: 440, dummy: 520 };
+const PLACE_PITCH = { ape: 330, soldier: 620, tanker: 440, viking: 400, dummy: 520 };
 export function place(type, x) {
   if (!gate('place', 2, 0.04)) return;
-  if (sample('place_' + type, x) || sample('place', x)) return;
+  if (sample('place_' + type, x) || (type === 'viking' && sample('place_tanker', x)) || sample('place', x)) return;
   const d = out(x, 0.7), p = (PLACE_PITCH[type] || 500) * rnd(0.97, 1.03);
   tone(d, { f0: p, f1: p * 1.6, dur: 0.07, gain: 0.35 });
   noise(d, { f0: 3000, ftype: 'bandpass', q: 1.5, dur: 0.02, gain: 0.15 });
+}
+
+// 바이킹 도끼: 휘두르는 바람 소리 / 내려찍기
+export function axeSwing(x) {
+  if (!gate('axeSwing', 3, 0.05)) return;
+  if (sample('axe_swing', x)) return;
+  const d = out(x, 0.5);
+  noise(d, { f0: 500, f1: 2400, ftype: 'bandpass', q: 1.4, dur: 0.16, gain: 0.45, a: 0.04 });
+}
+export function axeChop(x, hit) {
+  if (!gate('axeChop', 3, 0.06)) return;
+  if (sample('axe_chop', x)) return;
+  if (hit && sample('hit', x, 1.1)) { sample('ape_step', x, 0.6); return; }
+  if (sample('ape_step', x, 0.8)) return;
+  const d = out(x, 0.8);
+  tone(d, { f0: 140, f1: 50, dur: 0.18, gain: 0.7, a: 0.002 });
+  noise(d, { f0: 1600, f1: 300, dur: 0.12, gain: 0.5 });
 }
 
 // 고릴라 내려찍기

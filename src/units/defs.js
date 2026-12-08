@@ -74,6 +74,8 @@ export const DEFS = {
     bashPush: 160,       // 방패 앞으로 튀어나가는 양 (스프링 충격)
     blockBullet: 0.1,    // 앞에서 온 총알 데미지 배수
     blockMelee: 0.5,     // 앞에서 온 근접 데미지 배수
+    blockKnock: 2.0,     // 방패로 막은 근접 넉백 배수 (고릴라 한 방에 약 0.5H 밀림, 이전 0.5)
+    meleeKnock: 2.5,     // 방패 없이 맞은 근접 넉백 배수
     shieldBreakMin: 3,   // 고릴라 근접을 앞에서 막을 수 있는 횟수 (탱커마다 min~max 랜덤)
     shieldBreakMax: 5,
     stubborn: 0.2,       // 방패 잃어도 안 도망가고 버티다 죽는 비율
@@ -97,6 +99,37 @@ export const DEFS = {
       uni: '#6b7346', uniFar: '#525935', pants: '#565d38', pantsFar: '#434929', vest: '#4b4f3a',
       skin: '#efc49c', boot: '#3a3330', belt: '#3e3326', helm: '#7d838a', helmBand: '#666c73',
       steel: '#9aa1a8', steelDark: '#6c737b', steelEdge: '#c3c8cd',
+    },
+  },
+  viking: {
+    name: '바이킹',
+    height: 60,          // 사람 키 (솔져와 같음), 몸은 조금 넓게
+    hp: 120,
+    mass: 1.5,
+    speed: 80,           // px/s 걷기·틈 보기 (솔져 52보다 빠름)
+    runSpeed: 140,       // px/s 달리기 (고릴라 질주 160보다 조금 느림)
+    runDist: 1.6,        // ×H, 목표가 이보다 멀면 달림
+    accel: 420,
+    decel: 500,
+    attackDecel: 380,    // 내려찍기 중 감속 (앞으로 뛰어든 뒤 멈춤)
+    radius: 0.32,        // ×H
+    range: 0.85,         // ×H, 도끼 사거리 (몸 앞 ~ 도끼날)
+    width: 0.35,         // ×H, 앞쪽 판정 폭 (여러 명 동시 타격)
+    lungeDist: 0.5,      // ×H, 이 거리만큼 앞에서 미리 도끼를 듦
+    lunge: 150,          // 내려찍을 때 앞으로 뛰어드는 속도
+    damage: 48,          // 강함: 솔져(60) 두 방, 방패로 막아도 24
+    knock: 230,
+    stun: 0.5,           // 맞은 솔져 휘청(초)
+    shieldBonus: 1,      // 탱커 방패에 막히면 금 1회 추가 (방패를 빨리 부숨)
+    windup: 0.55,        // 도끼 머리 위로 들기 (느린 편)
+    strike: 0.13,
+    recover: 0.5,
+    cooldown: 0.9,
+    spring: { f: 3.0, z: 0.5 },
+    colors: {
+      tunic: '#9a4a34', tunicFar: '#7a3826', pants: '#6a5a44', pantsFar: '#52463a', fur: '#8a7356',
+      skin: '#efc49c', beard: '#c4682e', helm: '#8b9096', helmBand: '#6c737b', horn: '#ece3cf', hornFar: '#cfc4ad',
+      boot: '#4a3a2a', belt: '#3e3326', wood: '#8a5a32', steel: '#b4bac0',
     },
   },
   dummy: {

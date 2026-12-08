@@ -4,6 +4,7 @@ const KINDS = [
   { type: 'ape', label: '고릴라' },
   { type: 'soldier', label: '솔져' },
   { type: 'tanker', label: '탱커병' },
+  { type: 'viking', label: '바이킹' },
   { type: 'dummy', label: '허수아비' },
 ];
 const FONT = '"Inter", system-ui, -apple-system, sans-serif';

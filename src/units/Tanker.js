@@ -175,7 +175,7 @@ export class Tanker extends Unit {
     if (front) {
       const d = this.def, H = this.H;
       dmg *= light ? d.blockBullet : d.blockMelee;
-      force *= light ? 0.15 : 0.5;
+      force *= light ? 0.15 : d.blockKnock;
       this.sShieldRot.impulse(light ? -0.8 : -2.5);
       this.sShieldX.impulse(light ? -6 : -20);
       this.sCrouch.impulse(light ? 0.3 : 1.2);
@@ -183,7 +183,10 @@ export class Tanker extends Unit {
       if (!light) { this.world.camera.shake(1.5); FX.dust(this.world.particles, this.x + this.facing * 0.3 * H, this.y, 2, 0.5); this.shieldHits++; }
       this.blocked = true;
       (light ? SFX.shieldPing : SFX.shieldClang)(this.x);
-    } else this.blocked = false;
+    } else {
+      this.blocked = false;
+      if (!light) force *= this.def.meleeKnock;   // 방패 없이/뒤에서 맞은 근접
+    }
     if (!this.shieldOn && light) dmg = Math.max(dmg, this.hp);   // 방패 없으면 총 한 발에 사망
     super.takeHit(dmg, dirx, diry, force, light);
     if (this.alive && this.shieldOn && this.shieldHits >= this.shieldLimit) this.loseShield();

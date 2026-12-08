@@ -1,0 +1,470 @@
+import { Unit } from './Unit.js';
+import { Spring } from '../anim/Spring.js';
+import { solve2 } from '../anim/IK.js';
+import { Gait } from '../anim/Gait.js';
+import { clamp, lerp } from '../anim/Ease.js';
+import { findTarget, separation, isFoe } from '../ai/Steering.js';
+import * as FX from '../fx/effects.js';
+import * as SFX from '../audio/Sfx.js';
+
+const OUT = '#1a1a1a';
+const OW = 3.2;
+const AX = 1.35;               // 도끼날 크기 (시안 v3 확정)
+const rnd = (a, b) => a + Math.random() * (b - a);
+const sep = { x: 0, y: 0 };
+const ease = (k) => 0.5 - 0.5 * Math.cos(Math.PI * clamp(k, 0, 1));
+
+// 바이킹: 뿔투구 + 큰 양손도끼. 빠르게 뛰어다니며 머리 위에서 내려찍기 (느리지만 강함, 앞쪽 여러 명)
+export class Viking extends Unit {
+  constructor(world, x, y) {
+    super(world, 'viking', x, y);
+    const H = (this.H = this.def.height * this.variance.scale);
+    this.L = { l1: 0.22 * H, l2: 0.22 * H, a1: 0.165 * H, a2: 0.165 * H };
+    this.gait = new Gait([
+      { id: 'legN', kind: 'leg', near: true, group: 0 },
+      { id: 'legF', kind: 'leg', near: false, group: 1 },
+    ]);
+    this.gait.lastGroup = Math.random() < 0.5 ? 0 : 1;
+    this.legs = { N: this.gait.limbs[0], F: this.gait.limbs[1] };
+    const s = this.def.spring;
+    this.sBob = new Spring(s.f * 1.3, s.z * 0.8);
+    this.sLean = new Spring(s.f, s.z);
+    this.sHead = new Spring(s.f * 1.5, 0.45);
+    this.sRun = new Spring(s.f, 0.9);
+    this.cooldown = rnd(0, 0.5);
+    this.strafe = Math.random() < 0.5 ? -1 : 1;
+    this.strafeT = 0;
+    this.deathA = 0; this.deathV = 0; this.ghosted = false; this.landed = false; this.hasHelmet = true; this.hasAxe = true;
+    this.P = {};
+    this.gait.reset((l) => this.ideal(l));
+    this.computePose(1 / 60);
+  }
+  get attacking() { return this.state === 'windup' || this.state === 'strike' || this.state === 'recover'; }
+  setStateKeep(s) { if (this.state !== s) this.setState(s); }
+
+  ideal(l) {
+    const H = this.H;
+    return { x: this.x + this.vx * 0.13 + this.facing * (l.near ? 0.02 : -0.02) * H, y: this.y + this.vy * 0.13 + (l.near ? 0.02 : -0.02) * H };
+  }
+
+  update(dt) {
+    this.prevX = this.x; this.prevY = this.y;
+    if (this.freeze > 0) { this.freeze--; return; }
+    if (this.flash > 0) this.flash--;
+    this.time += dt; this.stateTime += dt;
+    if (this.state === 'dying') { this.updateDying(dt); return; }
+    const d = this.def, H = this.H, vs = this.variance.speed;
+
+    // --- AI: 멀면 달려가고, 가까우면 내려찍기. 쿨다운 동안은 옆으로 깡충깡충 돌며 틈을 봄 ---
+    this.retarget -= dt;
+    if (this.retarget <= 0 || (this.target && !this.target.alive)) {
+      this.retarget = 0.4;
+      this.target = findTarget(this, this.world.units);
+    }
+    this.cooldown -= dt;
+    let dvx = 0, dvy = 0, maxS = d.speed * vs, running = false;
+    const t = this.target;
+    if (t && this.state !== 'hit' && !this.attacking) {
+      const dx = t.x - this.x, dy = t.y - this.y;
+      const dist = Math.hypot(dx, dy * 1.4);
+      const l = Math.hypot(dx, dy) || 1;
+      const reach = d.range * H + t.radius;
+      if (dist > reach * 0.9 || this.cooldown <= 0) this.facing = Math.sign(dx) || this.facing;
+      if (dist > d.runDist * H) {
+        running = true; maxS = d.runSpeed * vs;
+        dvx = (dx / l) * maxS; dvy = (dy / l) * maxS;
+      } else if (this.cooldown > 0) {
+        // 틈 보기: 사거리 살짝 밖에서 위아래로 돌며 들썩임
+        this.strafeT -= dt;
+        if (this.strafeT <= 0) { this.strafeT = rnd(0.5, 1.1); if (Math.random() < 0.5) this.strafe *= -1; }
+        const want = reach * 1.15;
+        const rad = (dist - want) / H;
+        maxS = d.speed * vs;
+        dvx = (dx / l) * clamp(rad, -1, 1) * maxS + (-dy / l) * this.strafe * maxS * 0.6;
+        dvy = (dy / l) * clamp(rad, -1, 1) * maxS + (dx / l) * this.strafe * maxS * 0.6;
+      } else if (dist > reach * 0.85) {
+        // 사거리 직전까지는 감속 없이 달려듦
+        running = dist > reach * 1.4; maxS = d.runSpeed * vs;
+        dvx = (dx / l) * maxS; dvy = (dy / l) * maxS * 1.3;
+        if (dist < reach + d.lungeDist * H) this.startWindup();
+      } else this.startWindup();
+    }
+    if (this.attacking) { maxS = d.runSpeed * vs; }
+    separation(this, this.world.grid, sep);
+    dvx += sep.x * d.speed * 1.5; dvy += sep.y * d.speed * 1.5;
+    this.running = running;
+
+    // --- 물리 ---
+    const speed0 = Math.hypot(this.vx, this.vy);
+    if (!this.attacking && this.state !== 'hit') this.setStateKeep(speed0 > 6 ? 'move' : 'idle');
+    let acc = Math.hypot(dvx, dvy) > speed0 ? d.accel : d.decel;
+    if (this.attacking) {
+      dvx = 0; dvy = 0; acc = d.attackDecel;
+      // 도끼를 드는 동안에도 도망가는 상대를 쫓아감
+      if (this.state === 'windup' && t && t.alive) {
+        const dx = t.x - this.x, dy = t.y - this.y, l = Math.hypot(dx, dy) || 1;
+        if (Math.hypot(dx, dy * 1.4) > (d.range * H + t.radius) * 0.75) { dvx = (dx / l) * d.runSpeed * vs * 0.7; dvy = (dy / l) * d.runSpeed * vs * 0.7; acc = d.accel; }
+      }
+    }
+    if (this.state === 'hit') { dvx = 0; dvy = 0; }
+    const ex = dvx - this.vx, ey = dvy - this.vy, el = Math.hypot(ex, ey);
+    const step = acc * dt;
+    if (el <= step) { this.vx = dvx; this.vy = dvy; } else { this.vx += (ex / el) * step; this.vy += (ey / el) * step; }
+    this.integrate(dt);
+    if (!t && !this.attacking && Math.abs(this.vx) > 10) this.facing = Math.sign(this.vx);
+
+    // --- 상태 ---
+    const st = this.state, ts = this.stateTime;
+    if (st === 'windup' && ts >= d.windup) {
+      this.setState('strike');
+      // 내려찍으며 한 걸음 앞으로 뛰어듦
+      const tt = this.target;
+      let ly = 0, lu = d.lunge * 0.5;
+      if (tt && tt.alive) {
+        ly = clamp((tt.y - this.y) / H, -0.5, 0.5);
+        // 남은 거리만큼 뛰어듦 (도끼날 끝이 상대에 닿게)
+        const gap = Math.abs(tt.x + tt.vx * d.strike - this.x) - (d.range * H * 0.7);
+        lu = clamp(gap / d.strike, d.lunge * 0.4, d.lunge * 1.8);
+      }
+      this.vx = this.facing * lu; this.vy = ly * lu * 0.6;
+      SFX.axeSwing(this.x);
+    } else if (st === 'strike' && ts >= d.strike) { this.impact(); this.setState('recover'); }
+    else if (st === 'recover' && ts >= d.recover) { this.cooldown = d.cooldown * this.variance.cooldown; this.setState('idle'); }
+    else if (st === 'hit' && ts >= Math.max(0.25, this.stunDur || 0)) { this.stunDur = 0; this.setState('idle'); }
+    if (this.state === 'hit' && this.stunDur > 0 && (this.starT = (this.starT || 0) - dt) <= 0) {
+      this.starT = 0.7; FX.stars(this.world.particles, this, this.H * 1.2);
+    }
+
+    // --- 걸음 ---
+    const speed = Math.hypot(this.vx + this.kx, this.vy + this.ky);
+    const runK = clamp((speed - d.speed * 0.8) / (d.runSpeed * 0.5), 0, 1);
+    this.gait.update(dt, (l) => this.ideal(l), {
+      enabled: true,
+      stride: (0.32 + 0.25 * runK) * H,
+      vx: this.vx + this.kx, vy: this.vy + this.ky, speed,
+      liftH: (0.3 + 0.12 * runK) * H,
+      onLand: (l) => {
+        this.sBob.impulse((0.35 + 0.4 * runK) * H * Math.min(1, speed / d.speed));
+        if (runK > 0.5 && Math.random() < 0.35) FX.dust(this.world.particles, l.x, l.y, 1, 0.5);
+      },
+    });
+    this.computePose(dt);
+  }
+
+  startWindup() {
+    if (this.target) this.facing = Math.sign(this.target.x - this.x) || this.facing;
+    this.setState('windup');
+  }
+
+  // 도끼 착지: 앞쪽 부채꼴(몸 앞 ~ 도끼날) 안의 적 모두
+  impact() {
+    const d = this.def, H = this.H, w = this.world, f = this.facing;
+    const R = d.range * H;
+    let hit = 0;
+    for (const o of w.units) {
+      if (o === this || !o.alive || !isFoe(this, o)) continue;
+      const ax = (o.x - this.x) * f, ay = Math.abs(o.y - this.y) * 1.6;
+      if (ax > -0.15 * H - o.radius && ax < R + o.radius && ay < d.width * H + o.radius) {
+        const shieldBefore = o.shieldHits;
+        o.takeHit(d.damage * rnd(0.9, 1.1), o.x - this.x || f, (o.y - this.y) * 0.3, d.knock * (o.fleeing ? 1.4 : 1));
+        // 방패에 막히면 한 번 더 금 간 셈 (방패를 빨리 부숨)
+        if (o.blocked && o.shieldHits > shieldBefore && o.alive && o.shieldOn) {
+          o.shieldHits += d.shieldBonus;
+          if (o.shieldHits >= o.shieldLimit) o.loseShield();
+        }
+        if (o.alive && !o.blocked && o.type === 'soldier') o.stun?.(d.stun);
+        o.freeze = 4;
+        hit++;
+      }
+    }
+    const bx = this.x + f * R * 0.85;
+    FX.dust(w.particles, bx, this.y, hit ? 6 : 9, 1.0);
+    FX.impact(w.particles, bx, this.y + 0.002, 0.08 * H, H / 36);
+    if (hit) this.freeze = 4;
+    w.camera.shake(hit ? 4.5 : 2);
+    SFX.axeChop(bx, hit);
+    this.sBob.impulse(0.8 * H);
+  }
+
+  onHit(dx, dy, k) {
+    this.sLean.impulse(-dx * this.facing * k * 0.025);
+    this.sBob.impulse(-k * 0.12);
+    // 바이킹은 끈질김: 공격 중엔 큰 충격만 끊김
+    if (this.state !== 'dying' && (!this.attacking || k > 150)) this.setState('hit');
+  }
+  onLightHit(dx) { this.sLean.impulse(-dx * this.facing * 2); }
+  onDie(dx, k) {
+    this.facing = -(Math.sign(dx) || this.facing);
+    this.deathV = 1.0 + k / 220;
+    this.flash = 3;
+    this.target = null;
+    const H = this.H, P = this.world.particles, c = this.def.colors, s = H / 60;
+    if (this.hasHelmet) {
+      this.hasHelmet = false;
+      P.spawn({ kind: 'custom', drawFn: drawHelmetProp, x: this.x, y: this.y, z: 0.95 * H, vx: Math.sign(dx) * (40 + k * 0.3), vy: rnd(-15, 15), vz: rnd(150, 210),
+        gravity: 900, bounce: 0.35, rot: 0, rotVel: rnd(-10, 10), maxLife: 1e9, size: s, color: c.helm, layer: 'ground' });
+    }
+    if (this.hasAxe) {
+      this.hasAxe = false;
+      P.spawn({ kind: 'custom', drawFn: drawAxeProp, x: this.x + this.facing * -0.2 * H, y: this.y + 0.01, z: 0.5 * H, vx: -this.facing * rnd(20, 50), vy: rnd(-10, 10), vz: rnd(80, 130),
+        gravity: 900, bounce: 0.25, rot: -0.6 * this.facing, rotVel: rnd(-6, 6), maxLife: 1e9, size: s, dir: -this.facing, layer: 'ground' });
+    }
+  }
+
+  updateDying(dt) {
+    const t = this.stateTime, H = this.H;
+    this.vx *= Math.exp(-6 * dt); this.vy *= Math.exp(-6 * dt);
+    const x0 = this.x, y0 = this.y;
+    this.integrate(dt);
+    for (const l of this.gait.limbs) { l.px += this.x - x0; l.x += this.x - x0; l.py += this.y - y0; l.y += this.y - y0; }
+    if (t > 0.08) {
+      this.deathV += (4 + 16 * Math.sin(this.deathA)) * dt;
+      this.deathA += this.deathV * dt;
+      if (this.deathA >= 1.5) {
+        this.deathA = 1.5;
+        if (this.deathV > 0.8) {
+          if (!this.landed) { this.landed = true; SFX.bodyFall(this.x); FX.dust(this.world.particles, this.x - this.facing * 0.6 * H, this.y, 6, 0.8); }
+          this.deathV = -this.deathV * 0.25;
+        } else this.deathV = 0;
+      }
+    }
+    if (!this.ghosted && t > 0.5) {
+      this.ghosted = true;
+      FX.ghost(this.world.particles, this.x - this.facing * 0.55 * H, this.y, 0.25 * H, this.def.colors.tunic, this.variance.scale * 0.85);
+    }
+    if (t > 2.6) this.alpha = Math.max(0, 1 - (t - 2.6) / 0.8);
+    if (t > 3.4) this.remove = true;
+    this.gait.update(dt, (l) => this.ideal(l), { enabled: false, liftH: 0 });
+    this.computePose(dt);
+  }
+
+  // 로컬 좌표(앞 = +x, 위 = -y, 원점 = 발밑)
+  computePose(dt) {
+    const H = this.H, P = this.P, L = this.L, d = this.def;
+    const dying = this.state === 'dying';
+    const speed = Math.hypot(this.vx, this.vy);
+    const moveK = dying ? 0 : clamp(speed / d.speed, 0, 1);
+    const runK = (this.runK = clamp(this.sRun.update(dt, dying || this.attacking ? 0 : clamp((speed - d.speed * 0.8) / (d.runSpeed * 0.5), 0, 1)), 0, 1));
+    const st = this.state, ts = this.stateTime;
+    // 공격 진행: 0 = 평소, 들기 → 내려찍기
+    let atkLean = 0, pose = null;
+    const raised = { x: -0.03 * H, y: -0.25 * H, a: -2.75 };
+    const down = { x: 0.24 * H, y: 0.1 * H, a: 0.55 };
+    const base = {
+      x: lerp(0.11, 0.12, runK) * H, y: lerp(0.18, 0.15, runK) * H + Math.sin(this.time * 14) * 0.02 * H * runK,
+      a: lerp(-2.2, -2.4, runK) + Math.sin(this.time * 14) * 0.12 * runK,
+    };
+    const mix = (p, q, k) => ({ x: lerp(p.x, q.x, k), y: lerp(p.y, q.y, k), a: lerp(p.a, q.a, k) });
+    if (st === 'windup') { const k = ease(ts / d.windup); pose = mix(base, raised, k); atkLean = -0.14 * k; }
+    else if (st === 'strike') { const k = clamp(ts / d.strike, 0, 1) ** 2; pose = mix(raised, down, k); atkLean = lerp(-0.14, 0.4, k); }
+    else if (st === 'recover') { const k = ease((ts / d.recover - 0.35) / 0.65); pose = mix(down, base, k); atkLean = lerp(0.4, 0, k); }
+    else pose = base;
+    if (dying) pose = { x: 0.15 * H, y: 0.05 * H, a: -0.6 };
+    P.front = st === 'strike' || (st === 'recover' && ts < d.recover * 0.6);
+
+    const bob = this.sBob.update(dt, 0);
+    const lean = this.sLean.update(dt, moveK * 0.12 + runK * 0.3 + atkLean);
+    let lift = 0;
+    for (const l of this.gait.limbs) lift = Math.max(lift, l.lift);
+    let hipY = -0.43 * H + 0.02 * H * moveK + 0.03 * H * runK + bob * 0.03 - lift * 0.12;
+    if (st === 'strike' || st === 'recover') hipY += 0.04 * H * (P.front ? 1 : 0);
+    if (dying) hipY += Math.min(1, this.stateTime / 0.15) * 0.07 * H;
+    P.hip = { x: 0.0, y: hipY };
+    P.lean = lean;
+    const sl = Math.sin(lean), cl = Math.cos(lean);
+    const tl = 0.29 * H;
+    P.neck = { x: P.hip.x + sl * tl, y: P.hip.y - cl * tl };
+    P.S = { x: P.hip.x + sl * tl * 0.85, y: P.hip.y - cl * tl * 0.85 };
+    const hy = this.sHead.update(dt, lean);
+    const hd = lean * 0.5 + (hy - lean) * 0.8 + (dying ? 0.4 : 0);
+    P.headA = hd;
+    P.head = { x: P.neck.x + Math.sin(hd) * 0.12 * H, y: P.neck.y - Math.cos(hd) * 0.12 * H };
+
+    // 도끼: G = 아래 손 위치, a = 자루 방향
+    const S = P.S;
+    const G = { x: S.x + pose.x, y: S.y + pose.y };
+    const ux = Math.cos(pose.a), uy = Math.sin(pose.a);
+    P.G = G; P.au = { x: ux, y: uy };
+    const hF = { x: G.x + ux * 0.15 * H, y: G.y + uy * 0.15 * H };
+    const armN = solve2(S.x, S.y, G.x, G.y, L.a1, L.a2, 1, {});
+    const SF = { x: S.x - 0.03 * H, y: S.y };
+    const armF = solve2(SF.x, SF.y, hF.x, hF.y, L.a1, L.a2, 1, {});
+    P.armN = { s: S, e: { x: armN.jx, y: armN.jy }, h: { x: armN.ex, y: armN.ey } };
+    P.armF = { s: SF, e: { x: armF.jx, y: armF.jy }, h: { x: armF.ex, y: armF.ey } };
+
+    for (const key of ['N', 'F']) {
+      const l = this.legs[key], f = this.facing;
+      const fx = (l.x - this.x) * f, fy = l.y - this.y - l.lift;
+      const hip = { x: P.hip.x + (key === 'N' ? 0.01 : -0.01) * H, y: P.hip.y };
+      const o = solve2(hip.x, hip.y, fx, fy, L.l1, L.l2, -1, {});
+      P['leg' + key] = { h: hip, k: { x: o.jx, y: o.jy }, f: { x: o.ex, y: o.ey } };
+    }
+  }
+
+  interp(a) {
+    this.drawX = lerp(this.prevX, this.x, a);
+    this.drawY = lerp(this.prevY, this.y, a);
+    return { ox: this.drawX - this.x, oy: this.drawY - this.y };
+  }
+
+  drawShadow(ctx, a) {
+    const { ox, oy } = this.interp(a);
+    const H = this.H, lie = this.deathA / 1.5;
+    ctx.globalAlpha = 0.16 * this.alpha;
+    ctx.fillStyle = '#000';
+    ctx.beginPath();
+    ctx.ellipse(this.x + ox - this.facing * lie * 0.45 * H, this.y + oy, (0.23 + lie * 0.3) * H, 0.075 * H, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.globalAlpha = 1;
+  }
+
+  draw(ctx, a) {
+    const { ox, oy } = this.interp(a);
+    const P = this.P, H = this.H, c = this.def.colors;
+    const W = this.flash > 0;
+    const col = (k) => (W ? '#fff' : c[k]);
+    ctx.save();
+    ctx.globalAlpha = this.alpha;
+    ctx.translate(this.x + ox, this.y + oy);
+    ctx.scale(this.facing, 1);
+    if (this.deathA) ctx.rotate(-this.deathA);
+    ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+
+    const legW = 0.12 * H, armW = 0.085 * H;
+    // 먼 다리
+    limb(ctx, P.legF, legW, col('pantsFar'));
+    boot(ctx, P.legF, H, col('boot'));
+    // 평소엔 도끼가 몸 뒤(어깨에 멤), 내려찍을 땐 몸 앞
+    if (this.hasAxe && !P.front) drawAxe(ctx, P.G, P.au, H, col('wood'), col('steel'));
+    limb(ctx, { h: P.armF.s, k: P.armF.e, f: P.armF.h }, armW, col('tunicFar'));
+    hand(ctx, P.armF.h, H, col('skin'));
+
+    // 가까운 다리 + 몸통 + 머리 한 실루엣
+    for (const pass of [0, 1]) {
+      const ow = pass ? 0 : OW;
+      ctx.strokeStyle = pass ? col('pants') : OUT;
+      seg(ctx, P.legN.h, P.legN.k, legW + ow); seg(ctx, P.legN.k, P.legN.f, legW + ow);
+      ctx.strokeStyle = pass ? col('tunic') : OUT;
+      seg(ctx, { x: P.hip.x, y: P.hip.y - 0.03 * H }, { x: P.neck.x, y: P.neck.y + 0.02 * H }, 0.28 * H + ow);
+      ctx.beginPath(); ctx.arc(P.head.x, P.head.y, 0.105 * H + ow / 2, 0, Math.PI * 2);
+      ctx.fillStyle = pass ? col('skin') : OUT; ctx.fill();
+    }
+    boot(ctx, P.legN, H, col('boot'));
+
+    // 몸통 장식: 튜닉 자락, 벨트, 털 어깨 (몸통 기울기 따라)
+    ctx.save(); ctx.translate(P.hip.x, P.hip.y); ctx.rotate(P.lean);
+    ctx.beginPath();
+    ctx.moveTo(-0.15 * H, -0.07 * H); ctx.lineTo(0.13 * H, -0.07 * H); ctx.lineTo(0.15 * H, 0.1 * H); ctx.lineTo(-0.17 * H, 0.1 * H); ctx.closePath();
+    ctx.fillStyle = col('tunic'); ctx.fill(); ctx.lineWidth = OW * 0.8; ctx.strokeStyle = OUT; ctx.stroke();
+    ctx.strokeStyle = col('belt'); ctx.lineWidth = 0.045 * H; ctx.lineCap = 'butt';
+    ctx.beginPath(); ctx.moveTo(-0.15 * H, -0.05 * H); ctx.lineTo(0.13 * H, -0.05 * H); ctx.stroke(); ctx.lineCap = 'round';
+    ctx.beginPath(); ctx.ellipse(-0.03 * H, -0.28 * H, 0.17 * H, 0.07 * H, -0.1, 0, Math.PI * 2);
+    ctx.fillStyle = col('fur'); ctx.fill(); ctx.lineWidth = OW * 0.8; ctx.strokeStyle = OUT; ctx.stroke();
+    ctx.restore();
+
+    // 머리: 수염 + 뿔투구 (눈 없음)
+    ctx.save(); ctx.translate(P.head.x, P.head.y); ctx.rotate(P.headA);
+    drawBeard(ctx, H, col('beard'));
+    if (this.hasHelmet) drawHornHelmet(ctx, H, col('helm'), col('helmBand'), col('horn'), col('hornFar'));
+    ctx.restore();
+
+    if (this.hasAxe && P.front) drawAxe(ctx, P.G, P.au, H, col('wood'), col('steel'));
+    limb(ctx, { h: P.armN.s, k: P.armN.e, f: P.armN.h }, armW, col('tunic'));
+    hand(ctx, P.armN.h, H, col('skin'));
+    ctx.restore();
+  }
+
+  drawDebug(ctx) {
+    const H = this.H;
+    ctx.fillStyle = '#333'; ctx.font = '10px system-ui';
+    ctx.fillText(`${Math.ceil(this.hp)}`, this.x - 8, this.y + 14);
+    ctx.strokeStyle = 'rgba(200,80,40,.35)'; ctx.lineWidth = 1;
+    const R = this.def.range * H, f = this.facing;
+    ctx.strokeRect(Math.min(this.x - f * 0.15 * H, this.x + f * R), this.y - this.def.width * H / 1.6, R + 0.15 * H, 2 * this.def.width * H / 1.6);
+    for (const l of this.gait.limbs) { ctx.fillStyle = l.stepping ? '#f44' : '#38f'; ctx.fillRect(l.x - 2, l.y - 2, 4, 4); }
+  }
+}
+
+// --- 도형 그리기 ---
+function seg(ctx, a, b, w) {
+  ctx.lineWidth = w; ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.stroke();
+}
+function limb(ctx, L, w, color) {
+  ctx.strokeStyle = OUT;
+  ctx.beginPath(); ctx.moveTo(L.h.x, L.h.y); ctx.lineTo(L.k.x, L.k.y); ctx.lineTo(L.f.x, L.f.y);
+  ctx.lineWidth = w + OW; ctx.stroke();
+  ctx.strokeStyle = color; ctx.lineWidth = w; ctx.stroke();
+}
+function hand(ctx, p, H, color) {
+  ctx.beginPath(); ctx.arc(p.x, p.y, 0.045 * H, 0, Math.PI * 2);
+  ctx.fillStyle = color; ctx.fill(); ctx.lineWidth = OW * 0.7; ctx.strokeStyle = OUT; ctx.stroke();
+}
+function boot(ctx, L, H, color) {
+  const x = L.f.x, y = L.f.y;
+  ctx.beginPath();
+  ctx.roundRect(x - 0.05 * H, y - 0.055 * H, 0.15 * H, 0.075 * H, 0.03 * H);
+  ctx.fillStyle = color; ctx.fill(); ctx.lineWidth = OW * 0.8; ctx.strokeStyle = OUT; ctx.stroke();
+}
+// 수염: 뺨~가슴까지 한 덩어리 (머리 중심 기준)
+function drawBeard(ctx, H, color) {
+  ctx.beginPath();
+  ctx.moveTo(-0.04 * H, 0.02 * H); ctx.lineTo(0.01 * H, 0.02 * H);
+  ctx.quadraticCurveTo(0.05 * H, 0.04 * H, 0.105 * H, 0.03 * H);
+  ctx.quadraticCurveTo(0.12 * H, 0.12 * H, 0.07 * H, 0.2 * H);
+  ctx.lineTo(0.03 * H, 0.23 * H); ctx.lineTo(-0.01 * H, 0.17 * H);
+  ctx.quadraticCurveTo(-0.06 * H, 0.11 * H, -0.04 * H, 0.02 * H);
+  ctx.closePath();
+  ctx.fillStyle = color; ctx.fill(); ctx.lineWidth = OW * 0.7; ctx.strokeStyle = OUT; ctx.stroke();
+}
+// 큰 뿔투구 (시안 A2): 눈썹까지 덮는 둥근 철모 + 양쪽 뿔
+function drawHornHelmet(ctx, H, helm, band, horn, hornFar) {
+  const hy = -0.045 * H, r = 0.148 * H;
+  ctx.lineWidth = OW * 0.75; ctx.strokeStyle = OUT;
+  for (const s of [-1, 1]) {
+    const bx = s * (r - 0.028 * H), by = hy - 0.03 * H;
+    ctx.beginPath(); ctx.moveTo(bx, by + 0.03 * H);
+    ctx.quadraticCurveTo(bx + s * 0.12 * H, by, bx + s * 0.1 * H, by - 0.15 * H);
+    ctx.quadraticCurveTo(bx + s * 0.06 * H, by - 0.05 * H, bx - s * 0.02 * H, by - 0.03 * H);
+    ctx.closePath(); ctx.fillStyle = s > 0 ? horn : hornFar; ctx.fill(); ctx.stroke();
+  }
+  ctx.beginPath(); ctx.moveTo(-r, hy + 0.03 * H); ctx.arc(0, hy, r, Math.PI, 0); ctx.lineTo(r, hy + 0.03 * H); ctx.closePath();
+  ctx.fillStyle = helm; ctx.fill(); ctx.stroke();
+  ctx.beginPath(); ctx.roundRect(-r - 0.01 * H, hy + 0.005 * H, 2 * r + 0.02 * H, 0.035 * H, 0.012 * H);
+  ctx.fillStyle = band; ctx.fill(); ctx.lineWidth = OW * 0.5; ctx.stroke();
+}
+// 큰 양손도끼: G = 아래 손, u = 자루 방향. 날은 휘두르는 쪽(+y)
+function drawAxe(ctx, G, u, H, wood, steel) {
+  ctx.save();
+  ctx.translate(G.x, G.y); ctx.rotate(Math.atan2(u.y, u.x));
+  axeShape(ctx, H, wood, steel);
+  ctx.restore();
+}
+function axeShape(ctx, H, wood, steel) {
+  ctx.lineCap = 'round';
+  ctx.strokeStyle = OUT; ctx.lineWidth = 0.035 * H + OW;
+  ctx.beginPath(); ctx.moveTo(-0.1 * H, 0); ctx.lineTo(0.68 * H, 0); ctx.stroke();
+  ctx.strokeStyle = wood; ctx.lineWidth = 0.035 * H; ctx.stroke();
+  const x = 0.54 * H;
+  ctx.save(); ctx.translate(x, 0); ctx.scale(AX, -AX);
+  ctx.beginPath();
+  ctx.moveTo(0, -0.02 * H); ctx.lineTo(0.03 * H, -0.02 * H);
+  ctx.quadraticCurveTo(0.05 * H, -0.12 * H, 0.12 * H, -0.17 * H);
+  ctx.quadraticCurveTo(-0.02 * H, -0.2 * H, -0.1 * H, -0.14 * H);
+  ctx.quadraticCurveTo(-0.03 * H, -0.1 * H, -0.02 * H, -0.02 * H);
+  ctx.closePath();
+  ctx.fillStyle = steel; ctx.fill(); ctx.lineWidth = OW * 0.7 / AX; ctx.strokeStyle = OUT; ctx.stroke();
+  ctx.restore();
+}
+// 죽은 뒤 바닥에 남는 소품 (파티클 custom)
+function drawHelmetProp(ctx, p, x, y) {
+  const H = 60 * p.size;
+  ctx.save(); ctx.translate(x, y + 0.045 * H); ctx.rotate(p.rot);
+  drawHornHelmet(ctx, H, p.color, '#6c737b', '#ece3cf', '#cfc4ad');
+  ctx.restore();
+}
+function drawAxeProp(ctx, p, x, y) {
+  const H = 60 * p.size;
+  ctx.save(); ctx.translate(x, y); ctx.scale(p.dir, 1); ctx.rotate(p.rot); ctx.translate(-0.3 * H, 0);
+  axeShape(ctx, H, '#8a5a32', '#b4bac0');
+  ctx.restore();
+}
