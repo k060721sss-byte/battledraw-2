@@ -52,6 +52,7 @@ export class World {
     this.grid.clear();
     for (const u of this.units) if (u.alive) this.grid.insert(u);
     for (const u of this.units) u.update(dt);
+    this.resolveOverlap();
     this.bullets.update(dt);
     this.particles.update(dt);
     this.camera.update(dt);
@@ -62,6 +63,35 @@ export class World {
     const pre = !this.battle && this.winner == null;   // 시작 전
     this.groundA += ((pre ? 1 : 0) - this.groundA) * Math.min(1, dt * 4);
     if (this.units.some((u) => u.remove)) this.units = this.units.filter((u) => !u.remove);
+  }
+
+  // 하드 충돌: 살아있는 유닛끼리 겹치지 않게 위치를 직접 밀어냄 (질량 큰 쪽이 덜 밀림)
+  resolveOverlap() {
+    const us = this.units, bd = this.bounds;
+    for (let it = 0; it < 2; it++) {
+      this.grid.clear();
+      for (const u of us) if (u.alive) this.grid.insert(u);
+      for (const u of us) {
+        if (!u.alive) continue;
+        this.grid.query(u.x, u.y, u.radius * 3, (o) => {
+          if (o === u || !o.alive || o.id < u.id) return;
+          const dx = o.x - u.x, dy = (o.y - u.y) * 1.6;
+          const rr = (u.radius + o.radius) * 0.85;
+          const d = Math.hypot(dx, dy);
+          if (d >= rr) return;
+          const nx = d > 0.001 ? dx / d : 1, ny = d > 0.001 ? dy / d : 0;
+          const push = rr - d;
+          const mu = u.def.mass ?? 1, mo = o.def.mass ?? 1;
+          const wu = mo / (mu + mo), wo = mu / (mu + mo);
+          u.x -= nx * push * wu; u.y -= (ny * push * wu) / 1.6;
+          o.x += nx * push * wo; o.y += (ny * push * wo) / 1.6;
+        });
+      }
+    }
+    for (const u of us) {
+      u.x = Math.max(bd.x0, Math.min(bd.x1, u.x));
+      u.y = Math.max(bd.y0, Math.min(bd.y1, u.y));
+    }
   }
 
   // 가운데 점선 (팀 경계)

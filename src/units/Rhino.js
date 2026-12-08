@@ -15,9 +15,16 @@ const angDiff = (a, b) => Math.atan2(Math.sin(b - a), Math.cos(b - a));
 
 // 몸 실루엣 (시안 v4). 단위: H(어깨 높이), 앞 = +x, 위 = -y, 원점 = 발밑. 뒤쪽(x<0)은 0.85배
 const sx = (x) => (x < 0 ? x * 0.85 : x);
-const BODY = [[-1.2, -.72], [-1.12, -.92], [-.95, -1.0], [-.6, -.95], [-.25, -.93], [.1, -1.02], [.28, -1.07], [.45, -1.0], [.6, -.86],
-  [.82, -.66], [1.02, -.55], [1.22, -.45], [1.33, -.36], [1.34, -.22], [1.24, -.17], [1.0, -.22], [.78, -.34], [.6, -.42], [.45, -.36],
-  [.1, -.27], [-.4, -.28], [-.8, -.35], [-1.08, -.48]].map(([x, y]) => [sx(x), y]);
+// 몸통과 머리를 나눔: 머리는 목(HP)을 축으로 스프링 따라 따로 끄덕임. 겹치는 부분은 한 실루엣으로 합쳐 그림
+const TORSO = [[-1.2, -.72], [-1.12, -.92], [-.95, -1.0], [-.6, -.95], [-.25, -.93], [.1, -1.02], [.28, -1.07], [.45, -1.0], [.62, -.86],
+  [.7, -.6], [.6, -.42], [.45, -.36], [.1, -.27], [-.4, -.28], [-.8, -.35], [-1.08, -.48]].map(([x, y]) => [sx(x), y]);
+const HEAD = [[.48, -.97], [.6, -.86], [.82, -.66], [1.02, -.55], [1.22, -.45], [1.33, -.36], [1.34, -.22], [1.24, -.17], [1.0, -.22],
+  [.78, -.34], [.6, -.42], [.44, -.52]];
+const HP = [.56, -.7];
+// 도형 조합용 조절점 (고릴라와 같은 방식: 점을 꼭짓점 삼아 매끈한 곡선으로 이음)
+const TORSO2 = [[-1.0, -.5], [-1.06, -.94], [-.72, -1.04], [-.1, -.98], [.34, -1.24], [.76, -1.0], [.72, -.5], [.32, -.3], [-.4, -.28], [-.86, -.33]];
+const HEAD2 = [[.38, -1.0], [.74, -.9], [1.1, -.62], [1.48, -.44], [1.48, -.1], [1.12, -.04], [.72, -.24], [.4, -.38]];
+const EAR2 = [[.46, -.9], [.48, -1.22], [.64, -1.2], [.66, -.9]];                                  // 머리 회전축 (목)
 const EAR = [[.5, -.92], [.5, -1.08], [.58, -1.17], [.63, -1.06], [.62, -.9]];
 const EAR_IN = [[.54, -.95], [.55, -1.07], [.58, -1.11], [.6, -.95]];
 const HORN1 = [[1.08, -.48], [1.27, -.41], [1.27, -.62], [1.24, -.86], [1.2, -.95], [1.18, -.8], [1.1, -.6]];
@@ -44,6 +51,7 @@ export class Rhino extends Unit {
     const s = this.def.spring;
     this.sBob = new Spring(s.f, s.z);
     this.sPitch = new Spring(s.f * 0.8, s.z);
+    this.sHead = new Spring(s.f * 1.5, 0.35);
     this.cooldown = rnd(0.3, 1.0);
     this.heading = this.facing > 0 ? 0 : Math.PI;
     this.hitSet = new Set();
@@ -117,7 +125,7 @@ export class Rhino extends Unit {
     } else if (st !== 'hit' && t) {
       const dx = t.x - this.x, dy = t.y - this.y;
       const dist = Math.hypot(dx, dy * 1.4), l = Math.hypot(dx, dy) || 1;
-      const reach = d.range * H + t.radius;
+      const reach = d.range * H + this.radius + t.radius;   // 몸 반경 + 상대 반경 + 뿔 거리
       this.facing = Math.sign(dx) || this.facing;
       if (this.cooldown <= 0 && dist > d.chargeMin * H && dist < d.chargeRange * H) this.setState('aim');
       else if (dist > reach * 0.9) { dvx = (dx / l) * d.speed * vs; dvy = (dy / l) * d.speed * vs; }
@@ -136,7 +144,7 @@ export class Rhino extends Unit {
 
     // 들이받기 (가까운 적)
     const s2 = this.state, ts = this.stateTime;
-    if (s2 === 'windup' && ts >= d.windup) { this.setState('strike'); this.sPitch.impulse(-3); }
+    if (s2 === 'windup' && ts >= d.windup) { this.setState('strike'); this.sHead.impulse(-4); }
     else if (s2 === 'strike' && ts >= d.strike) { this.gore(); this.setState('recover'); }
     else if (s2 === 'recover' && ts >= d.recover) { this.cooldown = d.goreCooldown * this.variance.cooldown; this.setState('idle'); }
     else if (s2 === 'hit' && ts >= Math.max(0.3, this.stunDur || 0)) { this.stunDur = 0; this.setState('idle'); }
@@ -151,6 +159,7 @@ export class Rhino extends Unit {
     const land = (ph) => { const off = PH_WALK.FN * (1 - this.runK) + PH_RUN.FN * this.runK; const x0 = (prev - off + 1) % 1, x1 = (this.phase - off + 1) % 1; return x1 < x0; };
     if (speed > 8 && land()) {
       this.sBob.impulse((0.2 + 0.6 * this.runK) * H);
+      this.sHead.impulse(0.8 + 1.5 * this.runK);
       if (this.runK > 0.4) {
         FX.dust(this.world.particles, this.x + this.facing * 0.4 * H, this.y + 0.03 * H, 2, 0.8);
         SFX.apeStep(this.x); this.world.camera.shake(0.8);
@@ -211,7 +220,7 @@ export class Rhino extends Unit {
     FX.dust(w.particles, bx, this.y, 3 + horn * 2, 1.1);
     w.camera.shake(stopped ? 6 : horn ? 4 : 2);
     SFX.apeSlam(bx, true);
-    if (horn) { this.freeze = 2; this.sPitch.impulse(-2.5); }
+    if (horn) { this.freeze = 2; this.sPitch.impulse(-1.5); this.sHead.impulse(-5); }
     // 기세 소모
     const k = d.hornSlow ** horn * d.sideSlow ** side;
     this.vx *= k; this.vy *= k;
@@ -299,7 +308,7 @@ export class Rhino extends Unit {
     const ph = (this.phase - off + 1) % 1;
     let x, lift = 0;
     if (ph < BETA) x = lerp(A, -A, ph / BETA);
-    else { const k = (ph - BETA) / (1 - BETA); x = lerp(-A, A, 0.5 - 0.5 * Math.cos(Math.PI * k)); lift = Math.sin(Math.PI * k) * (0.1 + 0.16 * this.runK) * H * amp; }
+    else { const k = (ph - BETA) / (1 - BETA); x = lerp(-A, A, 0.5 - 0.5 * Math.cos(Math.PI * k)); lift = Math.sin(Math.PI * k) * (0.09 + 0.09 * this.runK) * H * amp; }
     x += L.home * H;
     // 노려볼 때 앞발로 땅 긁기
     if (this.state === 'aim' && id === 'FN') { const s = Math.sin(this.stateTime * 11); x += s * 0.14 * H; lift = Math.max(lift, Math.max(0, Math.cos(this.stateTime * 11)) * 0.07 * H); }
@@ -311,21 +320,26 @@ export class Rhino extends Unit {
     const H = this.H, P = this.P, d = this.def, st = this.state, ts = this.stateTime;
     const speed = Math.hypot(this.vx, this.vy);
     const runK = clamp(speed / d.chargeSpeed, 0, 1);
-    let pitch = 0;                                  // +: 머리 숙임
-    if (st === 'aim') pitch = 0.1 + 0.03 * Math.sin(ts * 18);
-    else if (st === 'charge') pitch = 0.13 + 0.03 * Math.sin(this.time * 16);
-    else if (st === 'brake') pitch = -0.05;
-    else if (st === 'windup') pitch = 0.16 * ease(ts / d.windup);
-    else if (st === 'strike') pitch = lerp(0.16, -0.22, clamp(ts / d.strike, 0, 1));
-    else if (st === 'recover') pitch = lerp(-0.22, 0, ease(ts / d.recover));
-    else if (st === 'rest') pitch = 0.04 * Math.sin(ts * 9) * Math.max(0, 1 - ts);
+    let pitch = 0, head = 0;                        // +: 숙임 (몸통 / 머리 따로)
+    if (st === 'aim') { pitch = 0.06; head = 0.12 + 0.06 * Math.sin(ts * 11); }
+    else if (st === 'charge') { pitch = 0.08 + 0.02 * Math.sin(this.time * 16); head = 0.16; }
+    else if (st === 'brake') { pitch = -0.05; head = -0.12; }
+    else if (st === 'windup') { const k = ease(ts / d.windup); pitch = 0.06 * k; head = 0.32 * k; }
+    else if (st === 'strike') { const k = clamp(ts / d.strike, 0, 1); pitch = lerp(0.06, -0.08, k); head = lerp(0.32, -0.5, k); }
+    else if (st === 'recover') { const k = ease(ts / d.recover); pitch = lerp(-0.08, 0, k); head = lerp(-0.5, 0, k); }
+    else if (st === 'rest') { head = 0.1 * Math.sin(ts * 14) * Math.max(0, 1 - ts * 0.8) + 0.05; }
+    else if (st === 'dying') head = 0.25 * this.deathK;
     const p = this.sPitch.update(dt, pitch);
+    P.headA = clamp(this.sHead.update(dt, head), -0.7, 0.6);
     const bob = this.sBob.update(dt, 0);
     P.pitch = p * 0.6;
-    P.dy = clamp(bob * 0.5, -0.05 * H, 0.05 * H) + 0.02 * H * this.runK + this.deathK * 0.3 * H;
+    P.dy = clamp(bob * 0.5, -0.05 * H, 0.05 * H) + 0.02 * H * this.runK + this.deathK * 0.3 * H
+      + Math.sin(this.time * 2.2) * 0.008 * H * (1 - this.runK) * (1 - this.deathK);   // 가만히 있을 때 숨쉬기
     P.roll = this.deathK * 0.1;
     const c = Math.cos(P.pitch), s = Math.sin(P.pitch), py = -0.6 * H;
     P.tb = (x, y) => { const X = x * H, Y = y * H - py; return [X * c - Y * s, X * s + Y * c + py + P.dy]; };
+    const hc = Math.cos(P.headA), hs = Math.sin(P.headA);
+    P.th = (x, y) => { const X = x - HP[0], Y = y - HP[1]; return P.tb(HP[0] + X * hc - Y * hs, HP[1] + X * hs + Y * hc); };
     // 다리 IK (로컬)
     P.legs = {};
     for (const id in LEGS) {
@@ -362,6 +376,7 @@ export class Rhino extends Unit {
     const W = this.flash > 0;
     const col = (k) => (W ? '#fff' : c[k]);
     const T = (pts) => pts.map(([x, y]) => P.tb(x, y));
+    const TH = (pts) => pts.map(([x, y]) => P.th(x, y));
     ctx.save();
     ctx.globalAlpha = this.alpha;
     ctx.translate(this.x + ox, this.y + oy);
@@ -369,49 +384,35 @@ export class Rhino extends Unit {
     if (P.roll) ctx.rotate(-P.roll);
     ctx.lineCap = 'round'; ctx.lineJoin = 'round';
 
-    // 먼 다리 (어둡게)
-    for (const id of ['FF', 'HF']) {
-      poly(ctx, legShape(P.legs[id], H), 0.025 * H);
-      ctx.fillStyle = col('far'); ctx.fill(); ctx.lineWidth = 1.8; ctx.strokeStyle = OUT; ctx.stroke();
-    }
-    const body = T(BODY), ear = T(EAR), legsN = [legShape(P.legs.FN, H), legShape(P.legs.HN, H)];
-    // 한 실루엣: 외곽선 먼저, 채우기 나중
-    ctx.strokeStyle = OUT; ctx.lineWidth = 3.6;
-    for (const s of [body, ear]) { poly(ctx, s, 0.05 * H); ctx.stroke(); }
-    for (const s of legsN) { poly(ctx, s, 0.025 * H); ctx.stroke(); }
-    ctx.fillStyle = col('body');
-    for (const s of [body, ear]) { poly(ctx, s, 0.05 * H); ctx.fill(); }
-    // 배 쪽 그늘
-    if (!W) {
-      ctx.save(); poly(ctx, body, 0.05 * H); ctx.clip();
-      const [b0x, b0y] = P.tb(-1.3, -0.42), [b1x, b1y] = P.tb(0.0, -0.52), [b2x, b2y] = P.tb(0.62, -0.44);
-      ctx.globalAlpha = 0.45; ctx.fillStyle = c.far;
-      ctx.beginPath(); ctx.moveTo(b0x, b0y); ctx.quadraticCurveTo(b1x, b1y, b2x, b2y); ctx.lineTo(b2x, H); ctx.lineTo(b0x, H); ctx.fill();
-      ctx.restore();
-    }
-    // 가까운 다리: 몸 위에 얹고 윤곽은 배 아래쪽만
-    const cut = P.tb(0, -0.6)[1];
-    for (const s of legsN) {
-      poly(ctx, s, 0.025 * H); ctx.fillStyle = col('body'); ctx.fill();
-      if (!W) { ctx.save(); poly(ctx, s, 0.025 * H); ctx.clip(); ctx.globalAlpha = 0.35; ctx.fillStyle = c.far; ctx.fillRect(-2 * H, -0.34 * H + P.dy * 0.3, 4 * H, H); ctx.restore(); }
-      ctx.save(); ctx.beginPath(); ctx.rect(-2 * H, cut, 4 * H, 2 * H); ctx.clip();
-      poly(ctx, s, 0.025 * H); ctx.lineWidth = 1.8; ctx.strokeStyle = OUT; ctx.stroke(); ctx.restore();
-    }
-    // 콧구멍
-    const [nx, ny] = P.tb(1.235, -0.335);
-    ctx.fillStyle = OUT; ctx.beginPath(); ctx.ellipse(nx, ny, 0.05 * H, 0.024 * H, -0.6 + P.pitch, 0, Math.PI * 2); ctx.fill();
+    // 먼 다리 + 몸통 + 머리 + 귀를 한 실루엣으로 (외곽선 먼저, 채우기 나중)
+    drawMerged(ctx, [
+      { t: legPart(P.legs.FF, H), color: col('far') },
+      { t: legPart(P.legs.HF, H), color: col('far') },
+      { t: T(TORSO2), color: col('body') },
+      { t: TH(EAR2), color: col('body') },
+      { t: TH(HEAD2), color: col('body') },
+    ]);
     // 귀 안쪽
-    poly(ctx, T(EAR_IN), 0.01 * H); ctx.fillStyle = col('far'); ctx.fill();
+    smoothPath(ctx, TH([[.52, -.95], [.53, -1.14], [.6, -1.13], [.61, -.95]])); ctx.fillStyle = col('far'); ctx.fill();
+    // 가까운 다리: 몸 위에 따로 (고릴라 앞팔다리처럼)
+    drawMerged(ctx, [{ t: legPart(P.legs.HN, H), color: col('body') }, { t: legPart(P.legs.FN, H), color: col('body') }]);
     // 꼬리
-    const [t0x, t0y] = P.tb(-1.0, -0.85), [t1x, t1y] = P.tb(-1.08, -0.6);
+    const [t0x, t0y] = P.tb(-0.92, -0.84), [t1x, t1y] = P.tb(-1.04, -0.6);
     const wag = Math.sin(this.time * 3) * 0.03 * H;
     ctx.strokeStyle = OUT; ctx.lineWidth = 1.8; ctx.beginPath(); ctx.moveTo(t0x, t0y); ctx.lineTo(t1x + wag, t1y); ctx.stroke();
-    // 뿔
+    // 뿔 (뾰족한 삼각 도형)
     ctx.lineWidth = 1.7; ctx.strokeStyle = OUT; ctx.fillStyle = col('horn');
-    for (const h of [HORN1, HORN2]) { poly(ctx, T(h), 0.01 * H); ctx.fill(); ctx.stroke(); }
+    for (const h of [[[1.08, -.52], [1.36, -.42], [1.24, -1.04]], [[.88, -.66], [1.06, -.58], [.97, -.86]]]) {
+      const q = TH(h); ctx.beginPath(); ctx.moveTo(q[0][0], q[0][1]);
+      ctx.quadraticCurveTo((q[0][0] + q[2][0]) / 2 + 0.02 * H, (q[0][1] + q[2][1]) / 2, q[2][0], q[2][1]);
+      ctx.lineTo(q[1][0], q[1][1]); ctx.closePath(); ctx.fill(); ctx.stroke();
+    }
+    // 콧구멍
+    const [nx, ny] = P.th(1.33, -0.28);
+    ctx.fillStyle = OUT; ctx.beginPath(); ctx.ellipse(nx, ny, 0.045 * H, 0.022 * H, -0.5 + P.pitch + P.headA, 0, Math.PI * 2); ctx.fill();
     // 눈: 흰자 + 앞쪽 검은자, 윗부분 일자로 잘린 매서운 눈매 (고릴라와 같은 방식)
-    const [ex, ey] = P.tb(0.8, -0.52);
-    ctx.save(); ctx.translate(ex, ey); ctx.rotate(P.pitch);
+    const [ex, ey] = P.th(0.84, -0.6);
+    ctx.save(); ctx.translate(ex, ey); ctx.rotate(P.pitch + P.headA);
     ctx.save(); ctx.beginPath();
     ctx.moveTo(-0.07 * H, -0.055 * H); ctx.lineTo(0.07 * H, -0.015 * H); ctx.lineTo(0.08 * H, 0.07 * H); ctx.lineTo(-0.08 * H, 0.07 * H); ctx.closePath(); ctx.clip();
     ctx.beginPath(); ctx.ellipse(0, 0, 0.055 * H, 0.042 * H, 0, 0, Math.PI * 2); ctx.fillStyle = W ? '#fff' : '#f1ede4'; ctx.fill();
@@ -423,8 +424,8 @@ export class Rhino extends Unit {
     ctx.beginPath(); ctx.moveTo(-0.065 * H, -0.055 * H - mad); ctx.lineTo(0.065 * H, -0.02 * H + mad); ctx.stroke();
     ctx.restore();
     // 입
-    const [m0x, m0y] = P.tb(1.33, -0.25), [m1x, m1y] = P.tb(1.2, -0.24);
-    ctx.lineWidth = 1.3; ctx.strokeStyle = OUT; ctx.beginPath(); ctx.moveTo(m0x, m0y); ctx.lineTo(m1x, m1y); ctx.stroke();
+    const [m0x, m0y] = P.th(1.43, -0.16), [m1x, m1y] = P.th(1.25, -0.15);
+    ctx.lineWidth = 1.5; ctx.strokeStyle = OUT; ctx.beginPath(); ctx.moveTo(m0x, m0y); ctx.lineTo(m1x, m1y); ctx.stroke();
     ctx.restore();
   }
 
@@ -452,12 +453,19 @@ function legShape(L, H) {
     [fx - n2x * wf, fy - n2y * wf - 0.06 * H], [kx - nkx * wk, ky - nky * wk], [rx - n1x * wr, ry - n1y * wr],
   ];
 }
+// 모서리를 둥글린 다각형 (짧은 변에서도 튀지 않게 반경을 변 길이에 맞춰 줄임)
 function poly(ctx, pts, r) {
-  if (r < 0.03 * 60) { ctx.beginPath(); ctx.moveTo(pts[0][0], pts[0][1]); for (let i = 1; i < pts.length; i++) ctx.lineTo(pts[i][0], pts[i][1]); ctx.closePath(); return; }
-  const n = pts.length, m = (a, b) => [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
+  const n = pts.length;
   ctx.beginPath();
-  const s = m(pts[n - 1], pts[0]); ctx.moveTo(s[0], s[1]);
-  for (let i = 0; i < n; i++) { const b = pts[i], c = m(b, pts[(i + 1) % n]); ctx.arcTo(b[0], b[1], c[0], c[1], r); }
+  for (let i = 0; i < n; i++) {
+    const a = pts[(i + n - 1) % n], b = pts[i], c = pts[(i + 1) % n];
+    const la = Math.hypot(a[0] - b[0], a[1] - b[1]) || 1, lc = Math.hypot(c[0] - b[0], c[1] - b[1]) || 1;
+    const rr = Math.min(r, la * 0.45, lc * 0.45);
+    const p1x = b[0] + (a[0] - b[0]) / la * rr, p1y = b[1] + (a[1] - b[1]) / la * rr;
+    const p2x = b[0] + (c[0] - b[0]) / lc * rr, p2y = b[1] + (c[1] - b[1]) / lc * rr;
+    if (i === 0) ctx.moveTo(p1x, p1y); else ctx.lineTo(p1x, p1y);
+    ctx.quadraticCurveTo(b[0], b[1], p2x, p2y);
+  }
   ctx.closePath();
 }
 
@@ -471,4 +479,38 @@ function drawFlyingShield(ctx, p, x, y) {
   ctx.save(); ctx.translate(x, y - (p.flat ? 0.1 * H : 0.25 * H)); ctx.rotate(p.rot);
   drawShield(ctx, 0, 0, 0, H, false, p.colors);
   ctx.restore();
+}
+
+// --- 도형 조합 (고릴라와 같은 방식) ---
+function smoothPath(ctx, q) {
+  const n = q.length;
+  ctx.beginPath();
+  ctx.moveTo((q[n - 1][0] + q[0][0]) / 2, (q[n - 1][1] + q[0][1]) / 2);
+  for (let i = 0; i < n; i++) { const a = q[i], b = q[(i + 1) % n]; ctx.quadraticCurveTo(a[0], a[1], (a[0] + b[0]) / 2, (a[1] + b[1]) / 2); }
+  ctx.closePath();
+}
+// 외곽선을 전부 먼저, 채우기를 나중에 → 겹친 부위 사이 선이 사라져 한 덩어리
+function drawMerged(ctx, parts) {
+  for (let pass = 0; pass < 2; pass++) for (const p of parts) {
+    smoothPath(ctx, p.t);
+    if (pass) { ctx.fillStyle = p.color; ctx.fill(); } else { ctx.lineWidth = 3.6; ctx.strokeStyle = OUT; ctx.stroke(); }
+  }
+}
+// 굵은 기둥 다리: 뿌리(둥근 캡) → 무릎 → 살짝 넓어지는 뭉툭한 발
+function legPart(L, H) {
+  const [ax, ay] = L.r, [jx, jy] = L.k, [ex, ey] = L.f;
+  // 굵은 허벅지 → 가는 발목 → 넓적한 발 (코끼리 발처럼 바닥으로 퍼짐)
+  const w = L.front ? [0.36 * H, 0.2 * H, 0.15 * H] : [0.44 * H, 0.21 * H, 0.15 * H];
+  const n = (dx, dy) => { const d = Math.hypot(dx, dy) || 1; return [-dy / d, dx / d]; };
+  const n1 = n(jx - ax, jy - ay), n2 = n(ex - jx, ey - jy);
+  let nj = [n1[0] + n2[0], n1[1] + n2[1]]; const dj = Math.hypot(nj[0], nj[1]) || 1; nj = [nj[0] / dj, nj[1] / dj];
+  const A = [], B = [];
+  const add = (x, y, nn, ww) => { A.push([x + nn[0] * ww / 2, y + nn[1] * ww / 2]); B.push([x - nn[0] * ww / 2, y - nn[1] * ww / 2]); };
+  add(ax, ay, n1, w[0]); add(jx, jy, nj, w[1]); add(ex, ey - 0.1 * H, n2, w[2]);
+  // 발: 발목 아래로 넓게 퍼지고 바닥은 평평, 앞쪽이 조금 더 나옴
+  const foot = [[ex - 0.12 * H, ey - 0.02 * H], [ex - 0.12 * H, ey + 0.012 * H], [ex + 0.14 * H, ey + 0.012 * H], [ex + 0.14 * H, ey - 0.02 * H]];
+  const d0 = Math.hypot(jx - ax, jy - ay) || 1, ux = (ax - jx) / d0, uy = (ay - jy) / d0, r0 = w[0] / 2;
+  const cap = [];
+  for (let i = 1; i < 6; i++) { const t = (i / 6) * Math.PI, cx = Math.cos(t), sn = Math.sin(t); cap.push([ax + (-n1[0] * cx + ux * sn) * r0, ay + (-n1[1] * cx + uy * sn) * r0]); }
+  return [...A, ...foot, ...B.reverse(), ...cap];
 }

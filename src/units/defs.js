@@ -135,7 +135,7 @@ export const DEFS = {
   },
   rhino: {
     name: '코뿔소',
-    height: 60,          // 어깨 높이 = 사람 키 (시안 v4), 몸길이 약 2.3H
+    height: 57,          // 어깨 높이 (사람 키 60의 95%, 사용자 지정), 몸길이 약 2.3H
     hp: 360,
     mass: 6,
     speed: 42,           // px/s 평소 느릿느릿
