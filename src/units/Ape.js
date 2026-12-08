@@ -144,7 +144,18 @@ export class Ape extends Unit {
 
     // --- 물리: 가속/감속 ---
     const dl = Math.hypot(dvx, dvy), cl = Math.hypot(this.vx, this.vy);
-    const acc = this.attacking ? d.attackDecel : dl > cl ? d.accel : d.decel;
+    let acc = this.attacking ? d.attackDecel : dl > cl ? d.accel : d.decel;
+    // 추격 공격: 팔을 드는 동안에도 달아나는 목표를 계속 쫓음 (멈춰서 헛치는 것 방지, 사용자 요청)
+    const ct = this.target;
+    if ((this.state === 'windup' || this.state === 'strike') && ct && ct.alive) {
+      const ax = ct.x + (ct.vx || 0) * 0.15 - this.x, ay = ct.y + (ct.vy || 0) * 0.15 - this.y;
+      if (Math.abs(ax) > d.range * H * 0.8 || Math.abs(ay) * 1.8 > d.aoe * H * 0.6) {
+        const gx = ax - Math.sign(ax || this.facing) * d.range * H * 0.8;
+        const gl = Math.hypot(gx, ay) || 1;
+        const sp = Math.min(d.runSpeed * this.variance.speed, Math.max(maxS, Math.hypot(ct.vx || 0, ct.vy || 0) * 1.3));
+        dvx = (gx / gl) * sp; dvy = (ay / gl) * sp; acc = d.accel * 1.5;
+      }
+    }
     const ex = dvx - this.vx, ey = dvy - this.vy, el = Math.hypot(ex, ey);
     const step = acc * dt;
     if (el <= step) { this.vx = dvx; this.vy = dvy; } else { this.vx += (ex / el) * step; this.vy += (ey / el) * step; }
@@ -222,7 +233,8 @@ export class Ape extends Unit {
     const p = this.pose;
     this.handStart.N = { x: p.handN.x - this.x, y: p.handN.y - this.y };
     this.handStart.F = { x: p.handF.x - this.x, y: p.handF.y - this.y };
-    if (!this.running) { this.vx *= 0.3; this.vy *= 0.3; }
+    const away = this.target && ((this.target.vx || 0) * Math.sign(this.target.x - this.x) > 15 || this.target.fleeing);
+    if (!this.running && !away) { this.vx *= 0.3; this.vy *= 0.3; }
     this.chargeHit = this.running;   // 돌진에서 이어진 첫 타격
     this.running = false;
     this.setState('windup');
@@ -254,7 +266,8 @@ export class Ape extends Unit {
       const f = this.facing, ax = (o.x - this.x) * f, sx = (s.x - this.x) * f;
       const cx = this.x + f * clamp(ax, 0, sx);
       const dx = o.x - (ax < sx ? cx : s.x), dy = (o.y - s.y) * 1.8;
-      if (dx * dx + dy * dy < (R + o.radius) ** 2) {
+      const main = o === this.target ? 1.25 : 1;   // 노린 상대는 판정을 조금 넉넉하게
+      if (dx * dx + dy * dy < (R * main + o.radius) ** 2) {
         let dmg = d.damage * (this.rageT > 0 ? d.rageMul : 1);
         // 돌진 첫 타격: 솔져는 즉사 아니면 기절
         const charge = this.chargeHit && o.type === 'soldier';

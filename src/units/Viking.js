@@ -103,7 +103,7 @@ export class Viking extends Unit {
       // 도끼를 드는 동안에도 도망가는 상대를 쫓아감
       if (this.state === 'windup' && t && t.alive) {
         const dx = t.x - this.x, dy = t.y - this.y, l = Math.hypot(dx, dy) || 1;
-        if (Math.hypot(dx, dy * 1.4) > (d.range * H + t.radius) * 0.75) { dvx = (dx / l) * d.runSpeed * vs * 0.7; dvy = (dy / l) * d.runSpeed * vs * 0.7; acc = d.accel; }
+        if (Math.hypot(dx, dy * 1.4) > (d.range * H + t.radius) * 0.6) { dvx = (dx / l) * d.runSpeed * vs; dvy = (dy / l) * d.runSpeed * vs * 1.2; acc = d.accel; }
       }
     }
     if (this.state === 'hit') { dvx = 0; dvy = 0; }
@@ -115,18 +115,24 @@ export class Viking extends Unit {
 
     // --- 상태 ---
     const st = this.state, ts = this.stateTime;
-    if (st === 'windup' && ts >= d.windup) {
+    const tw = this.target;
+    const far = st === 'windup' && tw && tw.alive && Math.hypot(tw.x - this.x, (tw.y - this.y) * 1.4) > d.range * H + tw.radius + 1.6 * H;
+    if (far && ts >= d.windup * 0.8) {
+      // 상대가 너무 멀어졌으면 헛스윙 대신 도끼 내리고 계속 쫓음
+      this.setState('move');
+    } else if (st === 'windup' && ts >= d.windup) {
       this.setState('strike');
       // 내려찍으며 한 걸음 앞으로 뛰어듦
       const tt = this.target;
       let ly = 0, lu = d.lunge * 0.5;
       if (tt && tt.alive) {
-        ly = clamp((tt.y - this.y) / H, -0.5, 0.5);
+        const py = tt.y + tt.vy * d.strike;
+        ly = clamp((py - this.y) / H, -0.7, 0.7);
         // 남은 거리만큼 뛰어듦 (도끼날 끝이 상대에 닿게)
-        const gap = Math.abs(tt.x + tt.vx * d.strike - this.x) - (d.range * H * 0.7);
+        const gap = Math.abs(tt.x + (tt.vx + tt.kx) * d.strike - this.x) - (d.range * H * 0.6);
         lu = clamp(gap / d.strike, d.lunge * 0.4, d.lunge * 1.8);
       }
-      this.vx = this.facing * lu; this.vy = ly * lu * 0.6;
+      this.vx = this.facing * lu; this.vy = (ly * H) / (d.strike + 0.05);
       SFX.axeSwing(this.x);
     } else if (st === 'strike' && ts >= d.strike) { this.impact(); this.setState('recover'); }
     else if (st === 'recover' && ts >= d.recover) { this.cooldown = d.cooldown * this.variance.cooldown; this.setState('idle'); }
@@ -164,14 +170,13 @@ export class Viking extends Unit {
     for (const o of w.units) {
       if (o === this || !o.alive || !isFoe(this, o)) continue;
       const ax = (o.x - this.x) * f, ay = Math.abs(o.y - this.y) * 1.6;
-      if (ax > -0.15 * H - o.radius && ax < R + o.radius && ay < d.width * H + o.radius) {
-        const shieldBefore = o.shieldHits;
+      const main = o === this.target ? 1.25 : 1;   // 노린 상대는 판정을 조금 넉넉하게
+      if (ax > -0.15 * H - o.radius && ax < R * main + o.radius && ay < d.width * H * main + o.radius) {
+        // 탱커 방패: 막히면 금 0.5회만 (고릴라보다 느리게 부숨). takeHit 안에서 +1 되므로 미리 빼 둠
+        const sh = o.shieldOn && o.shieldHits != null;
+        if (sh) o.shieldHits += d.shieldBonus;
         o.takeHit(d.damage * rnd(0.9, 1.1), o.x - this.x || f, (o.y - this.y) * 0.3, d.knock * (o.fleeing ? 1.4 : 1));
-        // 방패에 막히면 한 번 더 금 간 셈 (방패를 빨리 부숨)
-        if (o.blocked && o.shieldHits > shieldBefore && o.alive && o.shieldOn) {
-          o.shieldHits += d.shieldBonus;
-          if (o.shieldHits >= o.shieldLimit) o.loseShield();
-        }
+        if (sh && !o.blocked && o.shieldOn) o.shieldHits -= d.shieldBonus;
         if (o.alive && !o.blocked && o.type === 'soldier') o.stun?.(d.stun);
         o.freeze = 4;
         hit++;
