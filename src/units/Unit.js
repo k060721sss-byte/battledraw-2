@@ -1,4 +1,5 @@
 import { DEFS } from './defs.js';
+import * as SFX from '../audio/Sfx.js';
 
 let NEXT_ID = 1;
 const rnd = (a, b) => a + Math.random() * (b - a);
@@ -52,6 +53,7 @@ export class Unit {
     this.flash = 2;
     // light: 총알 같은 가벼운 피격 → 경직(onHit) 없이 onLightHit만
     if (light) this.onLightHit?.(dirx / n, diry / n, k); else this.onHit?.(dirx / n, diry / n, k);
+    if (!this.blocked) (light ? SFX.bulletHit : SFX.hit)(this.x);
     if (this.hp <= 0) { this.hp = 0; this.setState('dying'); this.onDie?.(dirx / n, k); }
   }
 

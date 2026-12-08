@@ -6,6 +6,7 @@ import { clamp, lerp } from '../anim/Ease.js';
 import { findTarget, separation, isFoe } from '../ai/Steering.js';
 import * as FX from '../fx/effects.js';
 import { initMorale, updateMorale } from '../ai/Morale.js';
+import * as SFX from '../audio/Sfx.js';
 
 const OUT = '#1a1a1a';
 const OW = 3.2;
@@ -161,6 +162,7 @@ export class Tanker extends Unit {
     if (hit) {
       this.freeze = 3;
       w.camera.shake(2);
+      SFX.bash(this.x + f * 0.45 * H);
       FX.impact(w.particles, this.x + f * 0.45 * H, this.y + 0.001, 0.45 * H, H / 40);
       FX.dust(w.particles, this.x + f * 0.4 * H, this.y, 3, 0.6);
     }
@@ -180,6 +182,7 @@ export class Tanker extends Unit {
       FX.impact(this.world.particles, this.x + this.facing * 0.36 * H, this.y + 0.002, rnd(0.3, 0.65) * H, H / 48);
       if (!light) { this.world.camera.shake(1.5); FX.dust(this.world.particles, this.x + this.facing * 0.3 * H, this.y, 2, 0.5); this.shieldHits++; }
       this.blocked = true;
+      (light ? SFX.shieldPing : SFX.shieldClang)(this.x);
     } else this.blocked = false;
     if (!this.shieldOn && light) dmg = Math.max(dmg, this.hp);   // 방패 없으면 총 한 발에 사망
     super.takeHit(dmg, dirx, diry, force, light);
@@ -200,6 +203,7 @@ export class Tanker extends Unit {
       FX.impact(w.particles, cx, cy + 0.002, 0.45 * H, H / 30);
       FX.dust(w.particles, cx, cy, 6, 0.9);
       w.camera.shake(3);
+      SFX.shieldBreak(cx);
       this.stun(d.breakStun);
     } else {
       // 방패를 앞으로 떨굼: 앞 아래 모서리 기준으로 넘어져 바닥에 남음
@@ -207,6 +211,7 @@ export class Tanker extends Unit {
       this.dropped = w.particles.spawn({ kind: 'custom', drawFn: drawDroppedShield, x: px, y: cy - 0.01, z: 0,
         cx: px + f * 0.25 * H, cy, facing: f, H, colors: d.colors, owner: this, maxLife: 1e9, layer: 'ground' });
       this.sLean.impulse(-1.5);
+      SFX.shieldDrop(px);
     }
     this.mode = this.stubborn ? 'hold' : 'flee';
     this.panicT = this.stubborn ? 0 : d.panicTime;   // 처음 3초는 전력 질주
@@ -280,6 +285,7 @@ export class Tanker extends Unit {
 
   pickUp(sh) {
     sh.on = false; this.dropped = null;
+    SFX.shieldPick(this.x);
     const d = this.def;
     this.shieldOn = true; this.shieldHits = 0; this.shieldLimit = randInt(d.shieldBreakMin, d.shieldBreakMax);
     this.mode = ''; this.fleeing = false; this.fear = 0; this.hiding = false;
@@ -318,7 +324,7 @@ export class Tanker extends Unit {
       if (this.deathA >= 1.5) {
         this.deathA = 1.5;
         if (this.deathV > 0.8) {
-          if (!this.landed) { this.landed = true; FX.dust(this.world.particles, this.x - this.facing * 0.6 * H, this.y, 6, 0.8); this.world.camera.shake(1.5); }
+          if (!this.landed) { this.landed = true; SFX.bodyFall(this.x); FX.dust(this.world.particles, this.x - this.facing * 0.6 * H, this.y, 6, 0.8); this.world.camera.shake(1.5); }
           this.deathV = -this.deathV * 0.2;
         } else this.deathV = 0;
       }

@@ -1,0 +1,252 @@
+// 효과음: Web Audio로 코드에서 직접 합성 (외부 음원 파일 없음)
+// 첫 클릭/키 입력 때 AudioContext 생성 (브라우저 자동재생 정책)
+
+let ac = null, master = null, noiseBuf = null;
+let muted = (() => { try { return localStorage.getItem('bd-mute') === '1'; } catch { return false; } })();
+let panFn = () => 0;
+const VOL = 0.55;
+const rnd = (a, b) => a + Math.random() * (b - a);
+
+// 녹음 소리(선택): src/audio/samples/<이름>[_번호].mp3 를 넣으면 그 소리가 합성음 대신 재생됨
+// 예: gun_1.mp3, gun_2.mp3 → gunshot()에서 무작위로 하나
+const SAMPLE_URLS = {};
+for (const [p, url] of Object.entries(import.meta.glob('./samples/*.{mp3,ogg,wav}', { eager: true, query: '?url', import: 'default' }))) {
+  const name = p.split('/').pop().replace(/\.\w+$/, '').replace(/_\d+$/, '');
+  (SAMPLE_URLS[name] || (SAMPLE_URLS[name] = [])).push(url);
+}
+const samples = {};
+function loadSamples() {
+  for (const [name, urls] of Object.entries(SAMPLE_URLS)) {
+    samples[name] = [];
+    for (const u of urls) fetch(u).then((r) => r.arrayBuffer()).then((b) => ac.decodeAudioData(b)).then((buf) => samples[name].push(buf)).catch(() => {});
+  }
+}
+// 녹음이 있으면 재생하고 true
+function sample(name, x, gain = 1) {
+  const list = samples[name];
+  if (!SAMPLE_URLS[name]) return false;   // 녹음이 아예 없는 소리만 합성음
+  if (!list || !list.length) return true;  // 아직 디코딩 중이면 조용히 건너뜀
+  const s = ac.createBufferSource();
+  s.buffer = list[(Math.random() * list.length) | 0];
+  s.playbackRate.value = rnd(0.95, 1.05);
+  s.connect(out(x, gain)); s.start();
+  return true;
+}
+
+export function unlock() {
+  if (ac) { if (ac.state === 'suspended') ac.resume(); return; }
+  const AC = window.AudioContext || window.webkitAudioContext;
+  if (!AC) return;
+  ac = new AC();
+  // 컴프레서로 많은 소리가 겹쳐도 깨지지 않게
+  const comp = ac.createDynamicsCompressor();
+  comp.threshold.value = -14; comp.knee.value = 12; comp.ratio.value = 6; comp.attack.value = 0.003; comp.release.value = 0.15;
+  master = ac.createGain(); master.gain.value = muted ? 0 : VOL;
+  master.connect(comp); comp.connect(ac.destination);
+  noiseBuf = ac.createBuffer(1, ac.sampleRate, ac.sampleRate);
+  const ch = noiseBuf.getChannelData(0);
+  for (let i = 0; i < ch.length; i++) ch[i] = Math.random() * 2 - 1;
+  loadSamples();
+}
+export const isMuted = () => muted;
+export function setMuted(m) {
+  muted = m;
+  try { localStorage.setItem('bd-mute', m ? '1' : '0'); } catch {}
+  if (master) master.gain.setTargetAtTime(m ? 0 : VOL, ac.currentTime, 0.02);
+}
+// 월드 x → 좌우 패닝(-1..1)
+export function setPan(fn) { panFn = fn; }
+
+// 같은 소리 동시 재생 제한: win초 안에 max개까지만
+const gates = {};
+function gate(name, max, win = 0.06) {
+  if (!ac || muted) return false;
+  const now = ac.currentTime, g = gates[name] || (gates[name] = []);
+  while (g.length && now - g[0] > win) g.shift();
+  if (g.length >= max) return false;
+  g.push(now);
+  return true;
+}
+
+function out(x, gain = 1) {
+  const g = ac.createGain(); g.gain.value = gain;
+  if (x != null && ac.createStereoPanner) {
+    const p = ac.createStereoPanner();
+    p.pan.value = Math.max(-1, Math.min(1, panFn(x)));
+    g.connect(p); p.connect(master);
+  } else g.connect(master);
+  return g;
+}
+function env(param, t, a, peak, d) {
+  param.setValueAtTime(0.0001, t);
+  param.exponentialRampToValueAtTime(peak, t + a);
+  param.exponentialRampToValueAtTime(0.0001, t + a + d);
+}
+// 음 하나: 주파수 f0→f1, 길이 dur
+function tone(dst, { f0, f1 = f0, dur, type = 'sine', gain = 0.5, a = 0.004, t = 0 }) {
+  const t0 = ac.currentTime + t;
+  const o = ac.createOscillator(), g = ac.createGain();
+  o.type = type;
+  o.frequency.setValueAtTime(f0, t0);
+  if (f1 !== f0) o.frequency.exponentialRampToValueAtTime(f1, t0 + dur);
+  env(g.gain, t0, a, gain, dur);
+  o.connect(g); g.connect(dst);
+  o.start(t0); o.stop(t0 + a + dur + 0.05);
+}
+// 잡음: 필터 주파수 f0→f1
+function noise(dst, { f0, f1 = f0, q = 0.8, ftype = 'lowpass', dur, gain = 0.5, a = 0.002, t = 0 }) {
+  const t0 = ac.currentTime + t;
+  const s = ac.createBufferSource(); s.buffer = noiseBuf;
+  s.playbackRate.value = rnd(0.9, 1.1);
+  const f = ac.createBiquadFilter(); f.type = ftype; f.Q.value = q;
+  f.frequency.setValueAtTime(f0, t0);
+  if (f1 !== f0) f.frequency.exponentialRampToValueAtTime(f1, t0 + dur);
+  const g = ac.createGain(); env(g.gain, t0, a, gain, dur);
+  s.connect(f); f.connect(g); g.connect(dst);
+  s.start(t0, Math.random() * 0.5); s.stop(t0 + a + dur + 0.05);
+}
+// 금속: 비정수배 배음 여러 개
+function metal(dst, { base, dur, gain = 0.3, t = 0, ratios = [1, 2.41, 3.83, 5.29] }) {
+  ratios.forEach((r, i) => tone(dst, { f0: base * r * rnd(0.99, 1.01), dur: dur / (1 + i * 0.4), type: i ? 'sine' : 'triangle', gain: gain / (1 + i * 0.7), a: 0.002, t }));
+}
+
+// ---------- 소리 목록 ----------
+const PLACE_PITCH = { ape: 330, soldier: 620, tanker: 440, dummy: 520 };
+export function place(type, x) {
+  if (!gate('place', 2, 0.04)) return;
+  if (sample('place_' + type, x) || sample('place', x)) return;
+  const d = out(x, 0.7), p = (PLACE_PITCH[type] || 500) * rnd(0.97, 1.03);
+  tone(d, { f0: p, f1: p * 1.6, dur: 0.07, gain: 0.35 });
+  noise(d, { f0: 3000, ftype: 'bandpass', q: 1.5, dur: 0.02, gain: 0.15 });
+}
+
+// 고릴라 내려찍기
+export function apeSlam(x, hit) {
+  if (!gate('slam', 3, 0.08)) return;
+  if (sample('ape_slam', x)) return;
+  const d = out(x, 1);
+  tone(d, { f0: 120, f1: 38, dur: 0.38, gain: 0.9, a: 0.003 });
+  noise(d, { f0: 900, f1: 120, dur: 0.32, gain: 0.6 });
+  if (hit) noise(d, { f0: 1400, ftype: 'bandpass', q: 1.2, dur: 0.09, gain: 0.6 });
+}
+// 고릴라 질주 발구름
+export function apeStep(x) {
+  if (!gate('apeStep', 3, 0.08)) return;
+  if (sample('ape_step', x)) return;
+  const d = out(x, 0.5);
+  tone(d, { f0: 95, f1: 45, dur: 0.12, gain: 0.5 });
+  noise(d, { f0: 500, f1: 150, dur: 0.08, gain: 0.25 });
+}
+// 고릴라 처치 후 분노 (으르렁)
+export function apeRage(x) {
+  if (!gate('rage', 1, 0.5)) return;
+  if (sample('ape_rage', x)) return;
+  const d = out(x, 0.6), f = ac.createBiquadFilter();
+  f.type = 'lowpass'; f.frequency.value = 700; f.Q.value = 4; f.connect(d);
+  tone(f, { f0: 140, f1: 85, dur: 0.45, type: 'sawtooth', gain: 0.45, a: 0.04 });
+  tone(f, { f0: 147, f1: 90, dur: 0.45, type: 'sawtooth', gain: 0.35, a: 0.05 });
+}
+
+// 솔져 소총
+export function gunshot(x) {
+  if (!gate('gun', 4, 0.05)) return;
+  if (sample('gun', x)) return;
+  const d = out(x, 0.75);
+  noise(d, { f0: 4000, f1: 900, ftype: 'bandpass', q: 0.7, dur: 0.11, gain: 0.7, a: 0.001 });
+  noise(d, { f0: 8000, ftype: 'highpass', dur: 0.03, gain: 0.35, a: 0.001 });
+  tone(d, { f0: 180, f1: 60, dur: 0.07, gain: 0.5, a: 0.001 });
+}
+
+// 몸에 맞음
+export function hit(x) {
+  if (!gate('hit', 3, 0.05)) return;
+  if (sample('hit', x)) return;
+  const d = out(x, 0.7);
+  noise(d, { f0: 1100, f1: 300, dur: 0.08, gain: 0.55 });
+  tone(d, { f0: 150, f1: 70, dur: 0.08, gain: 0.45 });
+}
+export function bulletHit(x) {
+  if (!gate('bhit', 3, 0.05)) return;
+  if (sample('bullet_hit', x)) return;
+  const d = out(x, 0.45);
+  noise(d, { f0: 1800, f1: 600, ftype: 'bandpass', q: 1, dur: 0.05, gain: 0.5 });
+}
+// 쓰러져 땅에 닿음
+export function bodyFall(x, heavy = false) {
+  return;   // 쓰러짐 소리는 마음에 드는 게 없어서 아직 없음 (사용자 결정 2026-12-08)
+  if (!gate('fall', 3, 0.08)) return;
+  if (sample(heavy ? 'fall_heavy' : 'fall', x) || (heavy && sample('fall', x, 1.2))) return;
+  const d = out(x, heavy ? 0.9 : 0.6);
+  noise(d, { f0: heavy ? 500 : 700, f1: 120, dur: heavy ? 0.3 : 0.2, gain: 0.6 });
+  tone(d, { f0: heavy ? 80 : 110, f1: 40, dur: heavy ? 0.28 : 0.18, gain: 0.55 });
+}
+
+// 탱커병: 방패에 총알 "팅"
+export function shieldPing(x) {
+  if (!gate('ping', 3, 0.05)) return;
+  if (sample('shield_ping', x)) return;
+  const d = out(x, 0.35);
+  metal(d, { base: rnd(1700, 2100), dur: 0.18, gain: 0.3, ratios: [1, 1.48, 2.13] });
+  noise(d, { f0: 5000, ftype: 'highpass', dur: 0.02, gain: 0.25 });
+}
+// 방패로 근접 공격 막음 "깡"
+export function shieldClang(x) {
+  if (!gate('clang', 2, 0.08)) return;
+  if (sample('shield_clang', x)) return;
+  const d = out(x, 0.75);
+  metal(d, { base: rnd(420, 480), dur: 0.6, gain: 0.4 });
+  noise(d, { f0: 3000, ftype: 'bandpass', q: 1, dur: 0.06, gain: 0.5 });
+  tone(d, { f0: 130, f1: 60, dur: 0.12, gain: 0.4 });
+}
+// 방패 밀치기 "퍽"
+export function bash(x) {
+  if (!gate('bash', 3, 0.06)) return;
+  if (sample('bash', x)) return;
+  const d = out(x, 0.8);
+  tone(d, { f0: 170, f1: 55, dur: 0.13, gain: 0.7 });
+  noise(d, { f0: 1600, f1: 300, dur: 0.1, gain: 0.5 });
+  metal(d, { base: 300, dur: 0.15, gain: 0.12 });
+}
+// 방패 깨짐
+export function shieldBreak(x) {
+  if (!gate('break', 2, 0.1)) return;
+  if (sample('shield_break', x)) return;
+  const d = out(x, 0.9);
+  metal(d, { base: 380, dur: 0.5, gain: 0.35 });
+  noise(d, { f0: 6000, f1: 1500, ftype: 'highpass', dur: 0.45, gain: 0.45 });
+  noise(d, { f0: 800, f1: 150, dur: 0.2, gain: 0.5 });
+  for (let i = 0; i < 4; i++) metal(d, { base: rnd(1500, 3200), dur: 0.12, gain: 0.12, ratios: [1, 1.6], t: 0.08 + i * rnd(0.05, 0.1) });
+}
+// 방패 버려서 바닥에 떨어짐
+export function shieldDrop(x) {
+  if (!gate('drop', 2, 0.1)) return;
+  if (sample('shield_drop', x)) return;
+  const d = out(x, 0.6);
+  metal(d, { base: 260, dur: 0.35, gain: 0.25, t: 0.12 });
+  noise(d, { f0: 600, f1: 150, dur: 0.15, gain: 0.4, t: 0.12 });
+}
+// 방패 다시 주움
+export function shieldPick(x) {
+  if (!gate('pick', 2, 0.1)) return;
+  if (sample('shield_pick', x)) return;
+  const d = out(x, 0.4);
+  metal(d, { base: 700, dur: 0.15, gain: 0.2, ratios: [1, 2.4] });
+}
+
+// 승리 팡파르 / 무승부
+export function win(draw) {
+  if (!gate('win', 1, 1)) return;
+  if (sample(draw ? 'draw' : 'win', null)) return;
+  const d = out(null, 0.5);
+  if (draw) {
+    tone(d, { f0: 392, dur: 0.25, type: 'triangle', gain: 0.4 });
+    tone(d, { f0: 311, dur: 0.5, type: 'triangle', gain: 0.4, t: 0.25 });
+    return;
+  }
+  const notes = [523.25, 659.25, 783.99, 1046.5];
+  notes.forEach((f, i) => {
+    const last = i === notes.length - 1;
+    tone(d, { f0: f, dur: last ? 0.6 : 0.13, type: 'triangle', gain: 0.4, t: i * 0.11 });
+    tone(d, { f0: f * 2, dur: last ? 0.4 : 0.08, type: 'sine', gain: 0.08, t: i * 0.11 });
+  });
+}

@@ -6,6 +6,7 @@ import { clamp, lerp } from '../anim/Ease.js';
 import { findTarget, separation } from '../ai/Steering.js';
 import * as FX from '../fx/effects.js';
 import { initMorale, updateMorale, addFear, scareAllies, MORALE } from '../ai/Morale.js';
+import * as SFX from '../audio/Sfx.js';
 
 const OUT = '#1a1a1a';
 const OW = 3.2;                 // 외곽선 굵기 (월드 단위)
@@ -151,6 +152,7 @@ export class Soldier extends Unit {
     const P = this.P, f = this.facing, H = this.H, w = this.world, d = this.def;
     const mx = this.x + f * P.muzzle.x, mz = -P.muzzle.y;
     FX.muzzleFlash(w.particles, mx, this.y, mz, f, this.variance.scale);
+    SFX.gunshot(mx);
     FX.shell(w.particles, this.x + f * P.R.x, this.y, -P.R.y, -f);
     this.sRecoil.impulse(9);
     this.sLean.impulse(-0.8);
@@ -201,7 +203,7 @@ export class Soldier extends Unit {
       if (this.deathA >= 1.5) {
         this.deathA = 1.5;
         if (this.deathV > 0.8) {
-          if (!this.landed) { this.landed = true; FX.dust(this.world.particles, this.x - this.facing * 0.6 * H, this.y, 6, 0.8); }
+          if (!this.landed) { this.landed = true; SFX.bodyFall(this.x); FX.dust(this.world.particles, this.x - this.facing * 0.6 * H, this.y, 6, 0.8); }
           this.deathV = -this.deathV * 0.25;
         } else this.deathV = 0;
       }

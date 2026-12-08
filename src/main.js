@@ -2,6 +2,7 @@ import { World, TEAMS } from './core/World.js';
 import { DEFS } from './units/defs.js';
 import { createPalette } from './ui/Palette.js';
 import { drawCounter } from './ui/Counter.js';
+import * as SFX from './audio/Sfx.js';
 
 const canvas = document.getElementById('game');
 const ctx = canvas.getContext('2d');
@@ -122,8 +123,9 @@ function act(x, y, first) {
   if (!first && Math.hypot(x - lastPlace.x, y - lastPlace.y) < 28) return;
   lastPlace = { x, y };
   world.spawn(tool, x, y);
+  SFX.place(tool, x);
 }
-canvas.addEventListener('pointerdown', (e) => { down = true; act(e.clientX / ZOOM, e.clientY / ZOOM, true); });
+canvas.addEventListener('pointerdown', (e) => { SFX.unlock(); down = true; act(e.clientX / ZOOM, e.clientY / ZOOM, true); });
 canvas.addEventListener('pointermove', (e) => { if (down) act(e.clientX / ZOOM, e.clientY / ZOOM, false); });
 window.addEventListener('pointerup', () => (down = false));
 
@@ -140,6 +142,7 @@ function updateWinBanner() {
   winEl.querySelector('.t').textContent = draw ? '무승부' : `${TEAMS[w].name} 승리`;
   winEl.querySelector('.s').textContent = draw ? '양팀 모두 전멸' : `생존 ${world.teamCount(w)}`;
   winEl.classList.add('show');
+  SFX.win(draw);
 }
 $('b-new').onclick = () => world.clear();
 
@@ -147,6 +150,13 @@ $('b-new').onclick = () => world.clear();
 const teamEl = $('o-team');
 teamEl.checked = world.teamMode;
 teamEl.onchange = () => world.setTeamMode(teamEl.checked);
+
+// --- 소리 켜기/끄기 (오른쪽 아래) ---
+const sndEl = $('o-sound');
+sndEl.checked = !SFX.isMuted();
+sndEl.onchange = () => { SFX.unlock(); SFX.setMuted(!sndEl.checked); };
+window.addEventListener('keydown', () => SFX.unlock());
+SFX.setPan((x) => ((x * ZOOM) / SW) * 1.4 - 0.7);
 
 // --- 루프: 60Hz 고정 업데이트 + 렌더 보간 ---
 const STEP = 1 / 60;

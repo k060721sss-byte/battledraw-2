@@ -5,6 +5,7 @@ import { Gait } from '../anim/Gait.js';
 import { Ease, clamp, lerp } from '../anim/Ease.js';
 import { findTarget, separation, isFoe } from '../ai/Steering.js';
 import * as FX from '../fx/effects.js';
+import * as SFX from '../audio/Sfx.js';
 
 const OUT = '#1a1a1a';
 const rnd = (a, b) => a + Math.random() * (b - a);
@@ -99,7 +100,11 @@ export class Ape extends Unit {
     if (!this.attacking && this.state !== 'hit') {
       const t = this.target;
       if (t) {
-        const side = Math.sign(this.x - t.x) || this.facing;
+        // 접근 방향: 기본은 내가 있는 쪽. 그쪽 자리에 다른 고릴라가 있으면 반대쪽으로 (몰려서 못 때리는 것 방지)
+        let side = Math.sign(this.x - t.x) || this.facing;
+        if (this.slotT !== t) { this.slotT = t; this.slotSide = 0; }
+        if (this.slotSide) side = this.slotSide;
+        else if (this.slotTaken(t, side) && !this.slotTaken(t, -side)) side = this.slotSide = -side;
         const gx = t.x + side * d.range * H * 0.95, gy = t.y;
         const dx = gx - this.x, dy = gy - this.y;
         const dist = Math.hypot(dx, dy);
@@ -114,7 +119,9 @@ export class Ape extends Unit {
           const top = this.running ? d.runSpeed * this.variance.speed : maxS;
           const s = this.running ? top : top * Math.min(1, dist / 30);
           // 돌진 중엔 목표 몸통을 향해 곧장 (거의 부딪힐 듯이)
-          const ax = this.running ? t.x - this.x : dx, ay = this.running ? t.y - this.y : dy;
+          // 가까워지면(1.2H) 몸통 말고 공격 자리(같은 높이 옆)로 → 위아래로 겹쳐서 못 때리는 것 방지
+          const body = this.running && Math.hypot(t.x - this.x, t.y - this.y) > 1.2 * H;
+          const ax = body ? t.x - this.x : dx, ay = body ? t.y - this.y : dy;
           const al = Math.hypot(ax, ay) || 1;
           dvx = (ax / al) * s; dvy = (ay / al) * s;
         }
@@ -124,7 +131,7 @@ export class Ape extends Unit {
         // 내려찍는 순간 목표가 있을 자리를 예측해서 판정
         const lead = d.windup + d.strike;
         const px = t.x + (t.vx || 0) * lead, py = t.y + (t.vy || 0) * lead;
-        const inRange = Math.abs(px - this.x) < d.range * H * 1.15 + slide && Math.abs(py - this.y) < 0.25 * H;
+        const inRange = Math.abs(px - this.x) < d.range * H * 1.15 + slide && Math.abs(py - this.y) * 1.8 < (d.aoe * H + t.radius) * 0.85;   // 착지 판정과 같은 높이 허용
         if (this.chargeLock > 0) this.chargeLock -= dt;
         if (inRange && this.cooldown <= 0 && !(this.chargeLock > 0)) this.startWindup();
         else if (dist < 0.5 * H) this.facing = -side;
@@ -192,6 +199,7 @@ export class Ape extends Unit {
             // 앞으로 뻗은 양팔이 땅에 닿는 순간 그 팔을 짚고 도약 → 몸이 떠오르고 앞이 들림
             if (l.near) { this.chargeLock = 0; this.hopT = 0; this.hopDur = Math.min(0.5, (Math.max(0, (l.px - this.x) * this.facing - 0.02 * H)) / Math.max(speed, 40)); this.sPitch.impulse(-1.2); }
             FX.dust(P, l.x, l.y, 3, 0.7);
+            if (l.near) SFX.apeStep(l.x);
           } else {
             // 뒷다리 착지: 몸이 내려앉고 다시 앞으로 숙이며 팔을 뻗을 준비
             if (l.near) { if (this.hopT !== undefined) this.hopT = Math.max(this.hopT, this.hopDur * 0.85); this.sBodyY.impulse(1.0 * H); this.sPitch.impulse(1.4); }
@@ -224,6 +232,16 @@ export class Ape extends Unit {
     return { x: this.x + this.facing * this.def.range * this.H, y: this.y };
   }
 
+  // t의 side쪽 공격 자리에 다른 고릴라가 서 있나
+  slotTaken(t, side) {
+    const H = this.H, gx = t.x + side * this.def.range * H * 0.95;
+    for (const o of this.world.units) {
+      if (o === this || o.type !== this.type || !o.alive || isFoe(this, o)) continue;
+      if (Math.abs(o.x - gx) < 0.45 * H && Math.abs(o.y - t.y) < 0.3 * H) return true;
+    }
+    return false;
+  }
+
   impact() {
     const d = this.def, H = this.H, w = this.world;
     const hN = this.slamHands.N, hF = this.slamHands.F;
@@ -232,7 +250,10 @@ export class Ape extends Unit {
     let hit = 0;
     for (const o of w.units) {
       if (o === this || !o.alive || !isFoe(this, o)) continue;
-      const dx = o.x - s.x, dy = (o.y - s.y) * 1.8;
+      // 판정: 착지 지점 원 + 몸 앞~착지 지점 사이 (바로 코앞에 붙은 적도 맞게)
+      const f = this.facing, ax = (o.x - this.x) * f, sx = (s.x - this.x) * f;
+      const cx = this.x + f * clamp(ax, 0, sx);
+      const dx = o.x - (ax < sx ? cx : s.x), dy = (o.y - s.y) * 1.8;
       if (dx * dx + dy * dy < (R + o.radius) ** 2) {
         let dmg = d.damage * (this.rageT > 0 ? d.rageMul : 1);
         // 돌진 첫 타격: 솔져는 즉사 아니면 기절
@@ -251,6 +272,7 @@ export class Ape extends Unit {
     FX.dust(w.particles, s.x, s.y, 12, 1.3);
     FX.slamRing(w.particles, s.x, s.y, R);
     w.camera.shake(hit ? 6 : 3.5);
+    SFX.apeSlam(s.x, hit);
     this.sSquash.impulse(-2.2);   // 약 6% 눌림
     this.sBodyY.impulse(1.4 * H);
   }
@@ -260,6 +282,7 @@ export class Ape extends Unit {
     const d = this.def;
     this.hp = Math.min(this.maxHp, this.hp + this.maxHp * d.killHeal);
     this.rageT = d.rageTime;
+    SFX.apeRage(this.x);
     this.chargeNext = true;
   }
 
@@ -291,6 +314,7 @@ export class Ape extends Unit {
         if (this.deathV > 0.8) {
           if (!this.landed) {
             this.landed = true;
+            SFX.bodyFall(this.x, true);
             FX.dust(this.world.particles, this.x - this.facing * 0.6 * H, this.y, 10, 1.1);
             this.world.camera.shake(3);
           }
