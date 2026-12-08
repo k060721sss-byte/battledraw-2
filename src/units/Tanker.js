@@ -630,3 +630,4 @@ function drawShard(ctx, p, x, y, t) {
   ctx.fillStyle = c.steel; ctx.fill(); ctx.lineWidth = 1.6; ctx.strokeStyle = OUT; ctx.stroke();
   ctx.restore();
 }
+export { drawShield };

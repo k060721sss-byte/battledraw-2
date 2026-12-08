@@ -160,9 +160,20 @@ export const DEFS = {
     brakeDecel: 300,     // 미끄러지며 멈춤
     restTime: 1.1,       // 멈춘 뒤 숨 고르기(초)
     cooldown: 1.6,       // 다음 돌진까지
-    chargeDamage: 70,    // 최고 속도 기준 (솔져 즉사)
+    chargeDamage: 70,    // 사람 외(고릴라 등)에게 뿔 정면 피해 (최고 속도 기준)
     chargeKnock: 520,
     chargeStun: 1.2,
+    hornW: 0.16,         // ×H, 뿔 정면 판정 반폭 (여기 걸린 사람: 솔져·바이킹 즉사, 탱커 규칙)
+    sideW: 0.4,          // ×H, 몸통 옆 판정 반폭 (스치면 옆으로 튕김)
+    tankerKill: 0.9,     // 탱커 뿔 정면: 방패 날아가며 90% 즉사, 나머지 기절 (사용자 지정)
+    tankerStun: 3.0,
+    sideDamage: 30,      // 몸통 옆에 스친 적 (솔져 체력 절반, 사용자: 꽤 아프게)
+    sideKnock: 300,
+    sideStun: 1.0,
+    hornSlow: 0.85,      // 뿔로 한 명 받을 때마다 속도 ×0.85
+    sideSlow: 0.95,      // 옆으로 튕길 때마다 ×0.95
+    minHorn: 3,          // 빽빽한 무리에서도 뿔로 최소 3명까지는 받고 나서야 멈출 수 있음 (사용자 지정)
+    stopSpeed: 0.5,      // 최고 속도의 절반 아래로 떨어지면 돌진 멈춤
     stopMass: 2.5,       // 이 이상 무거운 상대(탱커·고릴라)에 부딪히면 멈춤
     shieldBonus: 1,      // 탱커 방패에 막히면 금 1회 추가
     spring: { f: 1.6, z: 0.55 },

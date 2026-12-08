@@ -5,6 +5,7 @@ import { clamp, lerp } from '../anim/Ease.js';
 import { findTarget, separation, isFoe } from '../ai/Steering.js';
 import * as FX from '../fx/effects.js';
 import * as SFX from '../audio/Sfx.js';
+import { drawShield } from './Tanker.js';
 
 const OUT = '#1a1a1a';
 const rnd = (a, b) => a + Math.random() * (b - a);
@@ -106,7 +107,7 @@ export class Rhino extends Unit {
       if (this.stateTime > d.aimTime) {
         if (t) this.heading = Math.atan2((t.y - this.y) * 1.2, t.x - this.x);
         this.facing = Math.sign(Math.cos(this.heading)) || this.facing;
-        this.chargeDist = 0; this.hitSet.clear(); this.aimX = t ? t.x : this.x + this.facing * 4 * H;
+        this.chargeDist = 0; this.hitSet.clear(); this.hornCount = 0; this.aimX = t ? t.x : this.x + this.facing * 4 * H;
         this.chargeLimit = Math.max(d.chargeMax * H, (t ? Math.hypot(t.x - this.x, t.y - this.y) : 0) + 3 * H);
         this.setState('charge');
         SFX.apeRage(this.x);
@@ -158,49 +159,82 @@ export class Rhino extends Unit {
     this.computePose(dt);
   }
 
-  // 돌진 충돌: 코앞 영역의 적은 한 번씩 받아 날림. 무거운 상대(탱커·고릴라)에 막히면 멈춤
+  // 돌진 충돌 (사용자 규칙):
+  // 뿔 정면(좁은 폭)에 걸린 사람 → 솔져·바이킹 즉사, 탱커는 방패가 날아가며 90% 즉사 / 10% 3초 기절.
+  // 몸통 옆에 스친 적 → 옆으로 튕겨 넘어짐(짧은 기절, 피해 적게).
+  // 받을 때마다 기세(속도)가 줄고, 절반 아래면 멈춤. 무거운 상대(고릴라 등)에 막히면 튕기며 멈춤.
   chargeHits() {
     const d = this.def, H = this.H, w = this.world;
     const c = Math.cos(this.heading), s = Math.sin(this.heading);
     const speed = Math.hypot(this.vx, this.vy);
     if (speed < d.chargeSpeed * 0.35) return;
     const pow = clamp(speed / d.chargeSpeed, 0.4, 1);
-    let stopped = false, hit = 0;
+    let stopped = false, horn = 0, side = 0;
     for (const o of w.units) {
       if (o === this || !o.alive || !isFoe(this, o) || this.hitSet.has(o)) continue;
       const rx = o.x - this.x, ry = o.y - this.y;
-      const ax = rx * c + ry * s, ay = Math.abs(-rx * s + ry * c) * 1.5;
-      if (ax < 0.5 * H || ax > 1.45 * H + o.radius || ay > 0.32 * H + o.radius) continue;
+      const ax = rx * c + ry * s, lat = (-rx * s + ry * c) * 1.5, al = Math.abs(lat);
+      if (ax < 0.5 * H || ax > 1.45 * H + o.radius || al > d.sideW * H + o.radius) continue;
       this.hitSet.add(o);
-      // 옆으로 튕겨내기: 진행 방향 + 옆 성분
-      const side = Math.sign(-rx * s + ry * c) || (Math.random() < 0.5 ? -1 : 1);
-      const kx = c - s * side * 0.6, ky = s + c * side * 0.6;
-      const shieldBefore = o.shieldHits;
-      o.takeHit(d.chargeDamage * pow * rnd(0.9, 1.1), kx, ky * 2, d.chargeKnock * pow);
-      if (o.blocked && o.shieldHits > shieldBefore && o.alive && o.shieldOn) {
-        o.shieldHits += d.shieldBonus;
-        if (o.shieldHits >= o.shieldLimit) o.loseShield();
-      }
-      if (o.alive && !o.blocked && o.type !== 'ape') o.stun?.(d.chargeStun);
+      const sd = Math.sign(lat) || (Math.random() < 0.5 ? -1 : 1);
+      const human = o.type === 'soldier' || o.type === 'viking' || o.type === 'tanker';
       o.freeze = 3;
-      hit++;
-      if ((o.def.mass ?? 1) >= d.stopMass || o.blocked) stopped = true;
+      if (al < d.hornW * H + o.radius * 0.5) {
+        // 뿔 정면
+        horn++;
+        const kx = c - s * sd * 0.35, ky = s + c * sd * 0.35;
+        if (o.type === 'tanker') {
+          if (o.shieldOn) this.flingShield(o, sd);
+          if (Math.random() < d.tankerKill) o.takeHit(o.hp + 999, kx, ky * 2, d.chargeKnock * pow);
+          else { o.takeHit(d.sideDamage, kx, ky * 2, d.chargeKnock * pow * 0.6); if (o.alive) o.stun?.(d.tankerStun); }
+        } else if (human) {
+          o.takeHit(o.hp + 999, kx, ky * 2, d.chargeKnock * pow);
+        } else {
+          o.takeHit(d.chargeDamage * pow * rnd(0.9, 1.1), kx, ky * 2, d.chargeKnock * pow);
+          if (o.alive && o.type !== 'ape') o.stun?.(d.chargeStun);
+          if ((o.def.mass ?? 1) >= d.stopMass) stopped = true;
+        }
+      } else {
+        // 몸통 옆: 옆으로 튕겨냄
+        side++;
+        const kx = c * 0.4 - s * sd, ky = s * 0.4 + c * sd;
+        if (o.type === 'tanker' && o.shieldOn) o.blocked = false;
+        o.takeHit(d.sideDamage * pow, kx, ky * 2, d.sideKnock * pow);
+        if (o.alive && o.type !== 'ape') o.stun?.(d.sideStun);
+        if ((o.def.mass ?? 1) >= d.stopMass * 1.5) stopped = true;
+      }
     }
-    if (!hit) return;
+    if (!horn && !side) return;
+    this.hornCount = (this.hornCount || 0) + horn;
     const bx = this.x + this.facing * 1.25 * H;
-    FX.impact(w.particles, bx, this.y + 0.002, 0.35 * H, H / 30);
-    FX.dust(w.particles, bx, this.y, 5, 1.1);
-    w.camera.shake(stopped ? 6 : 4);
+    if (horn) FX.impact(w.particles, bx, this.y + 0.002, 0.35 * H, H / 30);
+    FX.dust(w.particles, bx, this.y, 3 + horn * 2, 1.1);
+    w.camera.shake(stopped ? 6 : horn ? 4 : 2);
     SFX.apeSlam(bx, true);
-    this.freeze = 2;
-    this.sPitch.impulse(-2.5);
-    if (stopped) {
-      // 정면으로 막힘: 튕겨나며 멈춤
-      this.vx *= -0.25; this.vy *= -0.25;
-      this.setState('rest');
-    } else {
-      this.vx *= 0.85; this.vy *= 0.85;
+    if (horn) { this.freeze = 2; this.sPitch.impulse(-2.5); }
+    // 기세 소모
+    const k = d.hornSlow ** horn * d.sideSlow ** side;
+    this.vx *= k; this.vy *= k;
+    // 최소 minHorn명을 뿔로 받기 전엔 기세가 꺾이지 않음 (속도 하한 유지)
+    if (this.hornCount < d.minHorn) {
+      const sp = Math.hypot(this.vx, this.vy), lo = d.chargeSpeed * (d.stopSpeed + 0.08);
+      if (sp < lo && sp > 0) { this.vx *= lo / sp; this.vy *= lo / sp; }
     }
+    if (stopped) {
+      this.vx *= -0.3; this.vy *= -0.3;
+      this.setState('rest');
+    } else if (this.hornCount >= d.minHorn && Math.hypot(this.vx, this.vy) < d.chargeSpeed * d.stopSpeed) this.setState('brake');
+  }
+
+  // 탱커 방패가 뿔에 걸려 빙글빙글 날아감 (바닥에 남지만 주울 수 없음)
+  flingShield(o, sd) {
+    const H = o.H, f = this.facing;
+    o.shieldOn = false; o.blocked = false; o.dropped = null;
+    o.mode = 'flee'; o.panicT = o.def.panicTime;
+    this.world.particles.spawn({ kind: 'custom', drawFn: drawFlyingShield, x: o.x + f * 0.2 * H, y: o.y + 0.01, z: 0.5 * H,
+      vx: f * rnd(120, 200) - Math.sin(this.heading) * 0, vy: sd * rnd(30, 70), vz: rnd(260, 340), gravity: 900, bounce: 0.25,
+      rot: 0, rotVel: f * rnd(10, 16), maxLife: 1e9, H, colors: o.def.colors, layer: 'ground' });
+    SFX.shieldBreak(o.x);
   }
 
   gore() {
@@ -425,4 +459,16 @@ function poly(ctx, pts, r) {
   const s = m(pts[n - 1], pts[0]); ctx.moveTo(s[0], s[1]);
   for (let i = 0; i < n; i++) { const b = pts[i], c = m(b, pts[(i + 1) % n]); ctx.arcTo(b[0], b[1], c[0], c[1], r); }
   ctx.closePath();
+}
+
+function drawFlyingShield(ctx, p, x, y) {
+  // 공중에선 빙글빙글, 바닥에 멈추면 옆으로 납작하게 누움
+  const H = p.H;
+  if (p.z === 0 && p.vz === 0) {
+    if (!p.flat) { p.flat = true; p.rot = Math.PI / 2 * (Math.sin(p.rot) >= 0 ? 1 : -1); }
+    p.rotVel = 0;
+  }
+  ctx.save(); ctx.translate(x, y - (p.flat ? 0.1 * H : 0.25 * H)); ctx.rotate(p.rot);
+  drawShield(ctx, 0, 0, 0, H, false, p.colors);
+  ctx.restore();
 }

@@ -43,12 +43,33 @@ buildPaper();
 // 배포 빌드에선 디버그 UI 숨김 (주소 끝에 ?debug 붙이면 보임)
 const DEV = import.meta.env.DEV || new URLSearchParams(location.search).has('debug');
 const opts = { debug: false, slow: false };
-let tool = 'soldier';
+let tool = 'soldier', prevTool = 'soldier', eraseBtn = null, palEl = null;
 createPalette(document.getElementById('palette'), [
   { label: '사람', items: [{ id: 'soldier', label: '솔져', icon: unitIcon('soldier', 40) }, { id: 'tanker', label: '방패병', icon: unitIcon('tanker', 40) }, { id: 'viking', label: '바이킹', icon: unitIcon('viking', 40) }] },
   { label: '동물', items: [{ id: 'ape', label: '고릴라', icon: unitIcon('ape', 40) }, { id: 'rhino', label: '코뿔소', icon: unitIcon('rhino', 40) }] },
   ...(DEV ? [{ label: '도구', items: [{ id: 'dummy', label: '허수아비' }, { id: 'hit', label: '때리기' }] }] : []),
-], (id) => (tool = id));
+], (id) => { tool = id; prevTool = id; setErase(false); });
+
+// 지우개 / 전체 비우기 (작은 아이콘 버튼)
+palEl = document.getElementById('palette');
+const tools2 = document.createElement('div'); tools2.className = 'tools2';
+const ICON = {
+  erase: '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M8.5 19.5 3.8 14.8a1.6 1.6 0 0 1 0-2.3l8.4-8.4a1.6 1.6 0 0 1 2.3 0l5.7 5.7a1.6 1.6 0 0 1 0 2.3L12 19.5"/><path d="M8.5 19.5H21M7 9l8 8"/></svg>',
+  clear: '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 12.2a1.6 1.6 0 0 0 1.6 1.4h6.8a1.6 1.6 0 0 0 1.6-1.4L18 7M9 7V4.6A.6.6 0 0 1 9.6 4h4.8a.6.6 0 0 1 .6.6V7"/></svg>',
+};
+eraseBtn = document.createElement('button'); eraseBtn.innerHTML = ICON.erase; eraseBtn.dataset.tip = '지우개'; eraseBtn.setAttribute('aria-label', '지우개');
+const clearBtn = document.createElement('button'); clearBtn.innerHTML = ICON.clear; clearBtn.dataset.tip = '전체 비우기'; clearBtn.setAttribute('aria-label', '전체 비우기');
+tools2.append(eraseBtn, clearBtn);
+const sep2 = document.createElement('i');
+palEl.append(sep2, tools2);
+function setErase(on) {
+  if (!eraseBtn) return;
+  eraseBtn.classList.toggle('on', on); palEl.classList.toggle('erasing', on);
+  canvas.style.cursor = on ? 'cell' : '';
+  tool = on ? 'erase' : prevTool;
+}
+eraseBtn.onclick = () => setErase(tool !== 'erase');
+clearBtn.onclick = () => { world.clear(); };
 
 const dbg = document.getElementById('debug');
 if (!DEV) { dbg.style.display = 'none'; document.getElementById('help').style.display = 'none'; }
@@ -131,6 +152,13 @@ function sceneN(nApe, nDummy) {
 let down = false, lastPlace = { x: -999, y: 0 };
 function act(x, y, first) {
   const b = world.bounds;
+  if (tool === 'erase') {
+    for (const u of world.units) {
+      if (u.remove) continue;
+      if ((u.x - x) ** 2 + (u.y - u.H * 0.5 - y) ** 2 < 46 * 46) u.remove = true;
+    }
+    return;
+  }
   if (tool === 'hit') {
     if (!first) return;
     let best = null, bd = 50 * 50;
