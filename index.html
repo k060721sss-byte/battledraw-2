@@ -32,6 +32,14 @@
   #win button { font: 500 13px inherit; font-family: inherit; color: #fff; background: #1c1c1f; border: 0; border-radius: 8px;
     padding: 8px 14px; cursor: pointer; }
   #win button:hover { background: #33333a; }
+  #team { position: fixed; right: 14px; bottom: 14px; display: flex; align-items: center; gap: 8px; cursor: pointer; user-select: none;
+    font: 500 12px "Inter", system-ui, sans-serif; color: #55555e; background: #fff; border: 1px solid #e6e6e9; border-radius: 999px;
+    padding: 6px 8px 6px 12px; box-shadow: 0 2px 12px rgba(0,0,0,.06); }
+  #team input { display: none; }
+  #team .sw { width: 28px; height: 16px; border-radius: 999px; background: #d0d0d6; position: relative; transition: background .2s; }
+  #team .sw::after { content: ''; position: absolute; left: 2px; top: 2px; width: 12px; height: 12px; border-radius: 50%; background: #fff; transition: transform .2s; }
+  #team input:checked + .sw { background: #1c1c1f; }
+  #team input:checked + .sw::after { transform: translateX(12px); }
 </style>
 </head>
 <body>
@@ -40,6 +48,7 @@
 <div id="palette"></div>
 <div id="win"><span class="dot"></span><div><div class="t"></div><div class="s"></div></div><button id="b-new">새 전투</button></div>
 <div id="debug"></div>
+<label id="team">팀전<input type="checkbox" id="o-team"><span class="sw"></span></label>
 <script type="module" src="/src/main.js"></script>
 </body>
 </html>

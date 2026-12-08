@@ -29,12 +29,18 @@ export class World {
     this.battle = false;      // 양팀 모두 살아있는 상태를 한 번이라도 거쳤는지
     this.winner = null;       // 0 | 1 | 'draw' | null
     this.groundA = 1;         // 팀 바닥색 투명도
+    this.teamMode = true;     // false면 팀 없이 종류별 난전
   }
-  spawn(type, x, y, team = x < this.midX ? 0 : 1) {
+  spawn(type, x, y, team = this.teamMode ? (x < this.midX ? 0 : 1) : null) {
     const u = new TYPES[type](this, x, y);
     u.team = team;
     this.units.push(u);
     return u;
+  }
+  // 팀전 on/off: 기존 유닛도 위치 기준으로 팀 재지정 (off면 팀 없음)
+  setTeamMode(on) {
+    this.teamMode = on; this.battle = false; this.winner = null;
+    for (const u of this.units) u.team = on ? (u.x < this.midX ? 0 : 1) : null;
   }
   clear() { this.battle = false; this.winner = null; this.units.length = 0; this.particles.clear(); this.bullets.clear(); }
   teamCount(team, type) { let n = 0; for (const u of this.units) if (u.team === team && u.alive && (!type || u.type === type)) n++; return n; }
@@ -88,7 +94,7 @@ export class World {
     ctx.save();
     ctx.translate(this.camera.ox, this.camera.oy);
     const pool = this.particles.pool;
-    this.drawMidLine(ctx);
+    if (this.teamMode) this.drawMidLine(ctx);
     for (const p of pool) if (p.on && p.layer === 'ground') drawParticle(ctx, p);
     for (const u of this.units) u.drawShadow(ctx, a);
     for (const u of this.units) this.drawTeamRing(ctx, u, a);

@@ -15,14 +15,17 @@ function roundRect(ctx, x, y, w, h, r) {
 }
 
 // 왼쪽 아래 팀별 카운터 (밝은 카드, 얇은 선)
-export function drawCounter(ctx, world, h, fps) {
-  const rows = TEAMS.map((t, i) => ({
+export function drawCounter(ctx, world, h, fps, showStats = true) {
+  const rows = !world.teamMode
+    ? KINDS.map((k) => ({ name: k.label, color: '#8a8a93', n: world.count(k.type), detail: '' })).filter((r) => r.n)
+    : TEAMS.map((t, i) => ({
     ...t, n: world.teamCount(i),
     detail: KINDS.map((k) => [k.label, world.teamCount(i, k.type)]).filter(([, n]) => n).map(([l, n]) => `${l} ${n}`).join(' · '),
   }));
   ctx.save();
   ctx.font = `500 12px ${FONT}`;
   let w = 150;
+  if (!rows.length) rows.push({ name: '유닛 없음', color: '#d0d0d6', n: 0, detail: '' });
   for (const r of rows) w = Math.max(w, 64 + ctx.measureText(r.detail).width + 16);
   const x = 14, rh = 40, hh = rows.length * rh + 26, y = h - 14 - hh;
   ctx.shadowColor = 'rgba(0,0,0,0.06)'; ctx.shadowBlur = 12; ctx.shadowOffsetY = 2;
@@ -39,6 +42,6 @@ export function drawCounter(ctx, world, h, fps) {
     ctx.fillText(r.detail || '—', x + 28, ry + 28);
   });
   ctx.fillStyle = '#b0b0b8'; ctx.font = `500 10.5px ${FONT}`;
-  ctx.fillText(`${fps} fps · 파티클 ${world.particles.count}`, x + 14, y + hh - 10);
+  if (showStats) ctx.fillText(`${fps} fps · 파티클 ${world.particles.count}`, x + 14, y + hh - 10);
   ctx.restore();
 }

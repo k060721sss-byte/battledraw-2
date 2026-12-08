@@ -23,6 +23,8 @@ window.addEventListener('resize', resize);
 resize();
 
 // --- 설정 / 디버그 ---
+// 배포 빌드에선 디버그 UI 숨김 (주소 끝에 ?debug 붙이면 보임)
+const DEV = import.meta.env.DEV || new URLSearchParams(location.search).has('debug');
 const opts = { debug: false, slow: false };
 let tool = 'ape';
 createPalette(document.getElementById('palette'), [
@@ -31,9 +33,10 @@ createPalette(document.getElementById('palette'), [
   { id: 'tanker', label: '탱커병' },
   { id: 'dummy', label: '허수아비' },
   { id: 'hit', label: '때리기' },
-], (id) => (tool = id));
+].filter((t) => DEV || (t.id !== 'dummy' && t.id !== 'hit')), (id) => (tool = id));
 
 const dbg = document.getElementById('debug');
+if (!DEV) { dbg.style.display = 'none'; document.getElementById('help').style.display = 'none'; }
 dbg.innerHTML = `
   <b>디버그</b>
   <label>착지점 표시 [D]<input type="checkbox" id="o-debug"></label>
@@ -62,6 +65,7 @@ $('b-ta').onclick = () => sceneTanker(6, 0, 1);
 $('b-clr').onclick = () => world.clear();
 
 window.addEventListener('keydown', (e) => {
+  if (!DEV) return;
   if (e.key === 'd' || e.key === 'D') { opts.debug = !opts.debug; $('o-debug').checked = opts.debug; }
   if (e.key === 's' || e.key === 'S') { opts.slow = !opts.slow; $('o-slow').checked = opts.slow; }
   if (e.key === 'a' || e.key === 'A') for (const u of world.units) if (u.type === 'ape' && u.alive && !u.attacking) u.startWindup();
@@ -139,6 +143,11 @@ function updateWinBanner() {
 }
 $('b-new').onclick = () => world.clear();
 
+// --- 팀전 토글 (오른쪽 아래) ---
+const teamEl = $('o-team');
+teamEl.checked = world.teamMode;
+teamEl.onchange = () => world.setTeamMode(teamEl.checked);
+
 // --- 루프: 60Hz 고정 업데이트 + 렌더 보간 ---
 const STEP = 1 / 60;
 let acc = 0, last = performance.now(), fps = 60, fpsAcc = 0, fpsN = 0;
@@ -155,10 +164,10 @@ function frame(now) {
   ctx.setTransform(dpr * ZOOM, 0, 0, dpr * ZOOM, 0, 0);
   world.render(ctx, acc / STEP, opts.debug);
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-  drawCounter(ctx, world, SH, fps);
+  drawCounter(ctx, world, SH, fps, DEV);
   updateWinBanner();
   requestAnimationFrame(frame);
 }
-scene1();
+if (DEV) scene1();
 window.__world = world; window.__scenes = { scene1, sceneSoldier, sceneN, sceneTanker }; window.__zoom = ZOOM;
 requestAnimationFrame(frame);
