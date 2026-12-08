@@ -56,7 +56,7 @@ export const DEFS = {
     },
   },
   tanker: {
-    name: '탱커병',
+    name: '방패병',
     height: 60,          // 솔져와 같은 키, 폭은 약 1.8배
     hp: 170,
     mass: 2.5,
@@ -74,6 +74,8 @@ export const DEFS = {
     bashPush: 160,       // 방패 앞으로 튀어나가는 양 (스프링 충격)
     blockBullet: 0.1,    // 앞에서 온 총알 데미지 배수
     blockMelee: 0.5,     // 앞에서 온 근접 데미지 배수
+    blockKnock: 2.0,     // 방패로 막은 근접 넉백 배수 (고릴라 한 방에 약 0.5H 밀림, 이전 0.5)
+    meleeKnock: 2.5,     // 방패 없이 맞은 근접 넉백 배수
     shieldBreakMin: 3,   // 고릴라 근접을 앞에서 막을 수 있는 횟수 (탱커마다 min~max 랜덤)
     shieldBreakMax: 5,
     stubborn: 0.2,       // 방패 잃어도 안 도망가고 버티다 죽는 비율
@@ -98,6 +100,73 @@ export const DEFS = {
       skin: '#efc49c', boot: '#3a3330', belt: '#3e3326', helm: '#7d838a', helmBand: '#666c73',
       steel: '#9aa1a8', steelDark: '#6c737b', steelEdge: '#c3c8cd',
     },
+  },
+  viking: {
+    name: '바이킹',
+    height: 70,          // 솔져(60)보다 조금 크고 고릴라(84)보다 작게 (사용자 지정)
+    hp: 120,
+    mass: 1.5,
+    speed: 80,           // px/s 걷기·틈 보기 (솔져 52보다 빠름)
+    runSpeed: 140,       // px/s 달리기 (고릴라 질주 160보다 조금 느림)
+    runDist: 1.6,        // ×H, 목표가 이보다 멀면 달림
+    accel: 420,
+    decel: 500,
+    attackDecel: 380,    // 내려찍기 중 감속 (앞으로 뛰어든 뒤 멈춤)
+    radius: 0.32,        // ×H
+    range: 0.85,         // ×H, 도끼 사거리 (몸 앞 ~ 도끼날)
+    width: 0.35,         // ×H, 앞쪽 판정 폭 (여러 명 동시 타격)
+    lungeDist: 0.5,      // ×H, 이 거리만큼 앞에서 미리 도끼를 듦
+    lunge: 150,          // 내려찍을 때 앞으로 뛰어드는 속도
+    damage: 48,          // 강함: 솔져(60) 두 방, 방패로 막아도 24
+    vsApe: 0.7,          // 고릴라 상대 데미지 배율 (바이킹 2명도 고릴라 1마리를 못 이기게, 사용자 지정)
+    knock: 230,
+    stun: 0.5,           // 맞은 솔져 휘청(초)
+    shieldBonus: -0.5,   // 탱커 방패에 막히면 금 0.5회만 (고릴라 1회보다 느리게 부숨, 사용자 지정)
+    windup: 0.55,        // 도끼 머리 위로 들기 (느린 편)
+    strike: 0.13,
+    recover: 0.5,
+    cooldown: 0.9,
+    spring: { f: 3.0, z: 0.5 },
+    colors: {
+      tunic: '#9a4a34', tunicFar: '#7a3826', pants: '#6a5a44', pantsFar: '#52463a', fur: '#8a7356',
+      skin: '#efc49c', beard: '#c4682e', helm: '#8b9096', helmBand: '#6c737b', horn: '#ece3cf', hornFar: '#cfc4ad',
+      boot: '#4a3a2a', belt: '#3e3326', wood: '#8a5a32', steel: '#b4bac0',
+    },
+  },
+  rhino: {
+    name: '코뿔소',
+    height: 60,          // 어깨 높이 = 사람 키 (시안 v4), 몸길이 약 2.3H
+    hp: 360,
+    mass: 6,
+    speed: 42,           // px/s 평소 느릿느릿
+    accel: 120,
+    decel: 200,
+    radius: 0.55,        // ×H
+    range: 0.55,         // ×H, 들이받기 사거리 (코끝 기준 추가 거리)
+    damage: 30,          // 가까운 적 들이받기
+    knock: 260,
+    windup: 0.45,
+    strike: 0.14,
+    recover: 0.5,
+    goreCooldown: 0.9,
+    chargeMin: 2.4,      // ×H, 이보다 멀면 돌진 준비
+    chargeRange: 20,     // ×H, 이 안이면 돌진
+    aimTime: 0.8,        // 땅 긁으며 노려보기(초)
+    chargeSpeed: 240,    // px/s 돌진 최고 속도 (고릴라 질주 160보다 빠름)
+    chargeAccel: 380,    // 가속
+    turnRate: 0.6,       // rad/s 돌진 중 방향 전환 (느림)
+    chargeMax: 8,        // ×H, 최소 돌진 거리 (목표까지 거리 + 3H와 비교해 큰 쪽)
+    overrun: 1.5,        // ×H, 목표를 이만큼 지나치면 멈춤
+    brakeDecel: 300,     // 미끄러지며 멈춤
+    restTime: 1.1,       // 멈춘 뒤 숨 고르기(초)
+    cooldown: 1.6,       // 다음 돌진까지
+    chargeDamage: 70,    // 최고 속도 기준 (솔져 즉사)
+    chargeKnock: 520,
+    chargeStun: 1.2,
+    stopMass: 2.5,       // 이 이상 무거운 상대(탱커·고릴라)에 부딪히면 멈춤
+    shieldBonus: 1,      // 탱커 방패에 막히면 금 1회 추가
+    spring: { f: 1.6, z: 0.55 },
+    colors: { body: '#8e8a86', far: '#6f6b68', horn: '#d8cfbe' },
   },
   dummy: {
     name: '허수아비',

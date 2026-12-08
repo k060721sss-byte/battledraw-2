@@ -1,47 +1,32 @@
 import { TEAMS } from '../core/World.js';
 
+// 종류가 늘어도 깔끔하도록: 상단 한 줄 요약 바(세그먼트) + 클릭하면 펼쳐지는 목록
 const KINDS = [
-  { type: 'ape', label: '고릴라' },
-  { type: 'soldier', label: '솔져' },
-  { type: 'tanker', label: '탱커병' },
-  { type: 'dummy', label: '허수아비' },
+  { type: 'ape', label: '고릴라', color: '#7a5c3e' },
+  { type: 'soldier', label: '솔져', color: '#4a6b8a' },
+  { type: 'tanker', label: '방패병', color: '#6a7a4e' },
+  { type: 'viking', label: '바이킹', color: '#a0523d' },
+  { type: 'rhino', label: '코뿔소', color: '#8e8a86' },
+  { type: 'dummy', label: '허수아비', color: '#9a9a9a' },
 ];
-const FONT = '"Inter", system-ui, -apple-system, sans-serif';
 
-function roundRect(ctx, x, y, w, h, r) {
-  ctx.beginPath();
-  ctx.moveTo(x + r, y); ctx.arcTo(x + w, y, x + w, y + h, r); ctx.arcTo(x + w, y + h, x, y + h, r);
-  ctx.arcTo(x, y + h, x, y, r); ctx.arcTo(x, y, x + w, y, r); ctx.closePath();
-}
-
-// 왼쪽 아래 팀별 카운터 (밝은 카드, 얇은 선)
-export function drawCounter(ctx, world, h, fps, showStats = true) {
-  const rows = !world.teamMode
-    ? KINDS.map((k) => ({ name: k.label, color: '#8a8a93', n: world.count(k.type), detail: '' })).filter((r) => r.n)
-    : TEAMS.map((t, i) => ({
-    ...t, n: world.teamCount(i),
-    detail: KINDS.map((k) => [k.label, world.teamCount(i, k.type)]).filter(([, n]) => n).map(([l, n]) => `${l} ${n}`).join(' · '),
-  }));
-  ctx.save();
-  ctx.font = `500 12px ${FONT}`;
-  let w = 150;
-  if (!rows.length) rows.push({ name: '유닛 없음', color: '#d0d0d6', n: 0, detail: '' });
-  for (const r of rows) w = Math.max(w, 64 + ctx.measureText(r.detail).width + 16);
-  const x = 14, rh = 40, hh = rows.length * rh + 26, y = h - 14 - hh;
-  ctx.shadowColor = 'rgba(0,0,0,0.06)'; ctx.shadowBlur = 12; ctx.shadowOffsetY = 2;
-  roundRect(ctx, x, y, w, hh, 10); ctx.fillStyle = '#fff'; ctx.fill();
-  ctx.shadowColor = 'transparent';
-  ctx.strokeStyle = '#e6e6e9'; ctx.lineWidth = 1; ctx.stroke();
-  rows.forEach((r, i) => {
-    const ry = y + 10 + i * rh;
-    ctx.fillStyle = r.color; ctx.beginPath(); ctx.arc(x + 16, ry + 11, 4, 0, Math.PI * 2); ctx.fill();
-    ctx.fillStyle = '#1c1c1f'; ctx.font = `600 13px ${FONT}`; ctx.textBaseline = 'middle';
-    ctx.fillText(r.name, x + 28, ry + 11);
-    ctx.textAlign = 'right'; ctx.fillText(String(r.n), x + w - 14, ry + 11); ctx.textAlign = 'left';
-    ctx.fillStyle = '#8a8a93'; ctx.font = `500 11.5px ${FONT}`;
-    ctx.fillText(r.detail || '—', x + 28, ry + 28);
-  });
-  ctx.fillStyle = '#b0b0b8'; ctx.font = `500 10.5px ${FONT}`;
-  if (showStats) ctx.fillText(`${fps} fps · 파티클 ${world.particles.count}`, x + 14, y + hh - 10);
-  ctx.restore();
+export function createHud(world, showStats) {
+  const el = document.getElementById('hud');
+  el.innerHTML = `<div class="bar"><span class="tot"></span><div class="seg"></div><span class="chev">▾</span></div><div class="list"></div>`;
+  const tot = el.querySelector('.tot'), seg = el.querySelector('.seg'), list = el.querySelector('.list');
+  el.querySelector('.bar').onclick = () => el.classList.toggle('open');
+  let sig = '';
+  return function update(fps) {
+    const groups = world.teamMode
+      ? TEAMS.map((t, i) => ({ name: t.name, color: t.color, n: world.teamCount(i), sub: KINDS.map((k) => [k.label, world.teamCount(i, k.type)]).filter(([, n]) => n).map(([l, n]) => `${l} ${n}`).join(' · ') }))
+      : KINDS.map((k) => ({ name: k.label, color: k.color, n: world.count(k.type), sub: '' })).filter((g) => g.n);
+    const total = groups.reduce((a, g) => a + g.n, 0);
+    const s = groups.map((g) => g.name + g.n).join() + (showStats ? fps : '');
+    if (s === sig) return;
+    sig = s;
+    tot.textContent = total ? `${total}` : '—';
+    seg.innerHTML = total ? groups.filter((g) => g.n).map((g) => `<i style="flex:${g.n};background:${g.color}"></i>`).join('') : '<i style="flex:1;background:#ddd7c6"></i>';
+    list.innerHTML = groups.map((g) => `<div class="row"><b style="background:${g.color}"></b><span>${g.name}</span><em>${g.n}</em>${g.sub ? `<small>${g.sub}</small>` : ''}</div>`).join('')
+      + (showStats ? `<div class="fps">${fps} fps · 파티클 ${world.particles.count}</div>` : '');
+  };
 }

@@ -1,7 +1,8 @@
 import { World, TEAMS } from './core/World.js';
 import { DEFS } from './units/defs.js';
 import { createPalette } from './ui/Palette.js';
-import { drawCounter } from './ui/Counter.js';
+import { unitIcon } from './ui/icons.js';
+import { createHud } from './ui/Counter.js';
 import * as SFX from './audio/Sfx.js';
 
 const canvas = document.getElementById('game');
@@ -20,21 +21,34 @@ function resize() {
   world.midX = W / 2;
   world.bounds = { x0: 30 / ZOOM, y0: 110 / ZOOM, x1: W - 30 / ZOOM, y1: H - 90 / ZOOM };
 }
-window.addEventListener('resize', resize);
+// 바닥: 종이 지도 느낌 (옅은 모눈 + 가장자리 어둡게)
+const paper = document.createElement('canvas');
+function buildPaper() {
+  paper.width = SW * dpr; paper.height = SH * dpr;
+  const g = paper.getContext('2d'); g.scale(dpr, dpr);
+  g.fillStyle = '#f4f0e6'; g.fillRect(0, 0, SW, SH);
+  g.strokeStyle = '#e6e0d0'; g.lineWidth = 1; g.beginPath();
+  for (let x = 0; x <= SW; x += 48) { g.moveTo(x + .5, 0); g.lineTo(x + .5, SH); }
+  for (let y = 0; y <= SH; y += 48) { g.moveTo(0, y + .5); g.lineTo(SW, y + .5); }
+  g.stroke();
+  const v = g.createRadialGradient(SW / 2, SH / 2, Math.min(SW, SH) * .35, SW / 2, SH / 2, Math.max(SW, SH) * .75);
+  v.addColorStop(0, 'rgba(120,100,60,0)'); v.addColorStop(1, 'rgba(120,100,60,.2)');
+  g.fillStyle = v; g.fillRect(0, 0, SW, SH);
+}
+window.addEventListener('resize', () => { resize(); buildPaper(); });
 resize();
+buildPaper();
 
 // --- 설정 / 디버그 ---
 // 배포 빌드에선 디버그 UI 숨김 (주소 끝에 ?debug 붙이면 보임)
 const DEV = import.meta.env.DEV || new URLSearchParams(location.search).has('debug');
 const opts = { debug: false, slow: false };
-let tool = 'ape';
+let tool = 'soldier';
 createPalette(document.getElementById('palette'), [
-  { id: 'ape', label: '고릴라' },
-  { id: 'soldier', label: '솔져' },
-  { id: 'tanker', label: '탱커병' },
-  { id: 'dummy', label: '허수아비' },
-  { id: 'hit', label: '때리기' },
-].filter((t) => DEV || (t.id !== 'dummy' && t.id !== 'hit')), (id) => (tool = id));
+  { label: '사람', items: [{ id: 'soldier', label: '솔져', icon: unitIcon('soldier', 40) }, { id: 'tanker', label: '방패병', icon: unitIcon('tanker', 40) }, { id: 'viking', label: '바이킹', icon: unitIcon('viking', 40) }] },
+  { label: '동물', items: [{ id: 'ape', label: '고릴라', icon: unitIcon('ape', 40) }, { id: 'rhino', label: '코뿔소', icon: unitIcon('rhino', 40) }] },
+  ...(DEV ? [{ label: '도구', items: [{ id: 'dummy', label: '허수아비' }, { id: 'hit', label: '때리기' }] }] : []),
+], (id) => (tool = id));
 
 const dbg = document.getElementById('debug');
 if (!DEV) { dbg.style.display = 'none'; document.getElementById('help').style.display = 'none'; }
@@ -45,7 +59,7 @@ dbg.innerHTML = `
   <label>스프링 f <span id="v-f"></span><input type="range" id="o-f" min="0.5" max="6" step="0.1"></label>
   <label>스프링 z <span id="v-z"></span><input type="range" id="o-z" min="0.1" max="1.5" step="0.05"></label>
   <label>팔꿈치 한계 <span id="v-e"></span><input type="range" id="o-e" min="5" max="120" step="5"></label>
-  <div class="row"><button id="b-1">1:3 테스트</button><button id="b-s">고릴라 vs 솔져</button><button id="b-20">20 vs 20</button><button id="b-100">100마리</button><button id="b-t">탱커 vs 솔져</button><button id="b-ta">탱커 vs 고릴라</button><button id="b-clr">지우기</button></div>`;
+  <div class="row"><button id="b-1">1:3 테스트</button><button id="b-s">고릴라 vs 솔져</button><button id="b-20">20 vs 20</button><button id="b-100">100마리</button><button id="b-t">탱커 vs 솔져</button><button id="b-ta">탱커 vs 고릴라</button><button id="b-v">바이킹 vs 솔져</button><button id="b-vt">바이킹 vs 탱커</button><button id="b-va">바이킹 vs 고릴라</button><button id="b-r">코뿔소 vs 솔져</button><button id="b-rt">코뿔소 vs 탱커</button><button id="b-ra">코뿔소 vs 고릴라</button><button id="b-clr">지우기</button></div>`;
 const $ = (id) => document.getElementById(id);
 const sp = DEFS.ape.spring;
 $('o-f').value = sp.f; $('o-z').value = sp.z;
@@ -63,6 +77,12 @@ $('b-20').onclick = () => sceneN(20, 20);
 $('b-100').onclick = () => sceneN(100, 30);
 $('b-t').onclick = () => sceneTanker(4, 10);
 $('b-ta').onclick = () => sceneTanker(6, 0, 1);
+$('b-v').onclick = () => sceneVs('viking', 5, 'soldier', 10);
+$('b-vt').onclick = () => sceneVs('viking', 5, 'tanker', 4);
+$('b-va').onclick = () => sceneVs('viking', 6, 'ape', 1);
+$('b-r').onclick = () => sceneVs('rhino', 2, 'soldier', 12);
+$('b-rt').onclick = () => sceneVs('rhino', 2, 'tanker', 4);
+$('b-ra').onclick = () => sceneVs('rhino', 1, 'ape', 2);
 $('b-clr').onclick = () => world.clear();
 
 window.addEventListener('keydown', (e) => {
@@ -87,6 +107,13 @@ function sceneTanker(nT, nSol, nApe = 0) {
   for (let i = 0; i < nSol; i++) world.spawn('soldier', W * 0.7 + Math.random() * W * 0.15, b.y0 + h * (0.15 + 0.7 * Math.random()));
   for (let i = 0; i < nApe; i++) world.spawn('ape', W * 0.75 + Math.random() * W * 0.1, b.y0 + h * (0.4 + 0.2 * Math.random()));
 }
+function sceneVs(a, nA, b2, nB) {
+  world.clear();
+  const b = world.bounds, h = b.y1 - b.y0;
+  for (let i = 0; i < nA; i++) world.spawn(a, W * 0.15 + Math.random() * W * 0.1, b.y0 + h * (0.2 + 0.6 * Math.random()));
+  for (let i = 0; i < nB; i++) world.spawn(b2, W * 0.68 + Math.random() * W * 0.15, b.y0 + h * (0.2 + 0.6 * Math.random()));
+}
+if (DEV) window.__sceneVs = sceneVs;
 function sceneSoldier(nApe, nSol) {
   world.clear();
   const b = world.bounds, h = b.y1 - b.y0;
@@ -159,6 +186,8 @@ window.addEventListener('keydown', () => SFX.unlock());
 SFX.setPan((x) => ((x * ZOOM) / SW) * 1.4 - 0.7);
 
 // --- 루프: 60Hz 고정 업데이트 + 렌더 보간 ---
+const hud = createHud(world, DEV);
+let hudT = 0;
 const STEP = 1 / 60;
 let acc = 0, last = performance.now(), fps = 60, fpsAcc = 0, fpsN = 0;
 function frame(now) {
@@ -170,11 +199,11 @@ function frame(now) {
   while (acc >= STEP) { world.update(STEP); acc -= STEP; }
 
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-  ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, SW, SH);
+  ctx.drawImage(paper, 0, 0, SW, SH);
   ctx.setTransform(dpr * ZOOM, 0, 0, dpr * ZOOM, 0, 0);
   world.render(ctx, acc / STEP, opts.debug);
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-  drawCounter(ctx, world, SH, fps, DEV);
+  if (hudT++ % 10 === 0) hud(fps);
   updateWinBanner();
   requestAnimationFrame(frame);
 }
