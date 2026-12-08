@@ -1,0 +1,67 @@
+import { DEFS } from './defs.js';
+
+let NEXT_ID = 1;
+const rnd = (a, b) => a + Math.random() * (b - a);
+
+// 공통: 위치·속도·넉백·체력·상태·개체 편차
+export class Unit {
+  constructor(world, type, x, y) {
+    this.id = NEXT_ID++;
+    this.world = world;
+    this.type = type;
+    this.def = DEFS[type];
+    this.x = x; this.y = y; this.prevX = x; this.prevY = y;
+    this.vx = 0; this.vy = 0;
+    this.kx = 0; this.ky = 0;            // 넉백 속도(따로 감쇠)
+    this.facing = Math.random() < 0.5 ? -1 : 1;
+    this.hp = this.maxHp = this.def.hp;
+    this.state = 'idle';
+    this.stateTime = 0;
+    this.target = null;
+    this.retarget = Math.random() * 0.3;
+    this.freeze = 0;                    // 히트스톱 남은 프레임
+    this.flash = 0;                     // 흰색 깜빡임 남은 프레임
+    this.alpha = 1;
+    this.remove = false;
+    this.variance = {
+      scale: rnd(0.95, 1.05),
+      speed: rnd(0.92, 1.08),
+      phase: Math.random() * Math.PI * 2,
+      cooldown: rnd(0.9, 1.1),
+    };
+    this.time = this.variance.phase;
+  }
+  get alive() { return this.state !== 'dying' && this.state !== 'dead'; }
+  get radius() { return (this.def.radius ?? 0.3) * this.def.height * this.variance.scale; }
+  setState(s) { this.state = s; this.stateTime = 0; }
+  // 기절: 'hit' 상태를 sec초 동안 유지 (각 유닛의 hit 종료 조건이 stunDur를 봄)
+  stun(sec) {
+    if (!this.alive) return;
+    this.stunDur = Math.max(this.stunDur || 0, sec);
+    this.setState('hit');
+    this.target = null;
+  }
+
+  // 넉백은 질량에 반비례
+  takeHit(dmg, dirx, diry, force, light = false) {
+    if (!this.alive) return;
+    const n = Math.hypot(dirx, diry) || 1;
+    const k = force / (this.def.mass ?? 1);
+    this.kx += (dirx / n) * k; this.ky += (diry / n) * k * 0.5;
+    this.hp -= dmg;
+    this.flash = 2;
+    // light: 총알 같은 가벼운 피격 → 경직(onHit) 없이 onLightHit만
+    if (light) this.onLightHit?.(dirx / n, diry / n, k); else this.onHit?.(dirx / n, diry / n, k);
+    if (this.hp <= 0) { this.hp = 0; this.setState('dying'); this.onDie?.(dirx / n, k); }
+  }
+
+  integrate(dt) {
+    this.x += (this.vx + this.kx) * dt;
+    this.y += (this.vy + this.ky) * dt;
+    const f = Math.exp(-7 * dt);
+    this.kx *= f; this.ky *= f;
+    const b = this.world.bounds;
+    this.x = Math.max(b.x0, Math.min(b.x1, this.x));
+    this.y = Math.max(b.y0, Math.min(b.y1, this.y));
+  }
+}

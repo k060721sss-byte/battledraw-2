@@ -1,0 +1,105 @@
+import { Particles } from '../fx/Particles.js';
+import { drawParticle } from '../fx/effects.js';
+import { Camera } from './Camera.js';
+import { SpatialHash } from '../ai/Steering.js';
+import { Ape } from '../units/Ape.js';
+import { Dummy } from '../units/Dummy.js';
+import { Soldier } from '../units/Soldier.js';
+import { Tanker } from '../units/Tanker.js';
+import { Bullets } from './Bullets.js';
+
+// 팀전: 0 = 파랑(왼쪽), 1 = 빨강(오른쪽)
+export const TEAMS = [
+  { name: '파랑팀', color: '#4c6ef5', ground: '#e3e9ff' },
+  { name: '빨강팀', color: '#f03e3e', ground: '#ffe3e3' },
+];
+
+const TYPES = { ape: Ape, dummy: Dummy, soldier: Soldier, tanker: Tanker };
+
+export class World {
+  constructor() {
+    this.units = [];
+    this.particles = new Particles();
+    this.camera = new Camera();
+    this.grid = new SpatialHash(64);
+    this.bounds = { x0: 0, y0: 0, x1: 800, y1: 600 };
+    this.sorted = [];
+    this.bullets = new Bullets(this);
+    this.midX = 400;          // 팀 경계선 (main에서 화면 가운데로 갱신)
+    this.battle = false;      // 양팀 모두 살아있는 상태를 한 번이라도 거쳤는지
+    this.winner = null;       // 0 | 1 | 'draw' | null
+    this.groundA = 1;         // 팀 바닥색 투명도
+  }
+  spawn(type, x, y, team = x < this.midX ? 0 : 1) {
+    const u = new TYPES[type](this, x, y);
+    u.team = team;
+    this.units.push(u);
+    return u;
+  }
+  clear() { this.battle = false; this.winner = null; this.units.length = 0; this.particles.clear(); this.bullets.clear(); }
+  teamCount(team, type) { let n = 0; for (const u of this.units) if (u.team === team && u.alive && (!type || u.type === type)) n++; return n; }
+  count(type) { let n = 0; for (const u of this.units) if (u.type === type && u.alive) n++; return n; }
+
+  update(dt) {
+    this.grid.clear();
+    for (const u of this.units) if (u.alive) this.grid.insert(u);
+    for (const u of this.units) u.update(dt);
+    this.bullets.update(dt);
+    this.particles.update(dt);
+    this.camera.update(dt);
+    // 승패: 양팀이 맞붙은 뒤 한쪽이 전멸하면 승리
+    const a = this.teamCount(0), b = this.teamCount(1);
+    if (a && b) { this.battle = true; this.winner = null; }
+    else if (this.battle) { this.battle = false; this.winner = a ? 0 : b ? 1 : 'draw'; }
+    const pre = !this.battle && this.winner == null;   // 시작 전
+    this.groundA += ((pre ? 1 : 0) - this.groundA) * Math.min(1, dt * 4);
+    if (this.units.some((u) => u.remove)) this.units = this.units.filter((u) => !u.remove);
+  }
+
+  // 가운데 점선 (팀 경계)
+  drawMidLine(ctx) {
+    const b = this.bounds;
+    ctx.save();
+    // 팀 영역 바닥: 아주 옅은 팀색
+    // 시작 전에만 보이고 전투가 시작되면 서서히 사라짐
+    if (this.groundA > 0.01) {
+      ctx.globalAlpha = this.groundA * 0.45;
+      ctx.fillStyle = TEAMS[0].ground; ctx.fillRect(this.midX - 1e4, -1e4, 1e4, 2e4);
+      ctx.fillStyle = TEAMS[1].ground; ctx.fillRect(this.midX, -1e4, 1e4, 2e4);
+      ctx.globalAlpha = 1;
+    }
+    ctx.strokeStyle = 'rgba(0,0,0,0.12)'; ctx.lineWidth = 1.5; ctx.setLineDash([6, 8]);
+    ctx.beginPath(); ctx.moveTo(this.midX, b.y0 - 60); ctx.lineTo(this.midX, b.y1 + 40); ctx.stroke();
+    ctx.restore();
+  }
+  // 발밑 팀 링: 얇은 선 + 옅은 채움
+  drawTeamRing(ctx, u, a) {
+    if (u.team == null || !u.alive) return;
+    const { ox, oy } = u.interp(a);
+    const r = Math.max(u.radius * 1.25, 12), c = TEAMS[u.team].color;
+    ctx.save();
+    ctx.beginPath(); ctx.ellipse(u.x + ox, u.y + oy, r, r * 0.32, 0, 0, Math.PI * 2);
+    ctx.globalAlpha = 0.14; ctx.fillStyle = c; ctx.fill();
+    ctx.globalAlpha = 0.85; ctx.strokeStyle = c; ctx.lineWidth = 2; ctx.stroke();
+    ctx.restore();
+  }
+
+  render(ctx, a, debug) {
+    ctx.save();
+    ctx.translate(this.camera.ox, this.camera.oy);
+    const pool = this.particles.pool;
+    this.drawMidLine(ctx);
+    for (const p of pool) if (p.on && p.layer === 'ground') drawParticle(ctx, p);
+    for (const u of this.units) u.drawShadow(ctx, a);
+    for (const u of this.units) this.drawTeamRing(ctx, u, a);
+    // y 정렬: 아래쪽이 앞
+    const s = this.sorted; s.length = 0;
+    for (const u of this.units) s.push(u);
+    s.sort((p, q) => p.y - q.y);
+    for (const u of s) u.draw(ctx, a);
+    if (debug) for (const u of s) u.drawDebug(ctx);
+    this.bullets.draw(ctx);
+    for (const p of pool) if (p.on && p.layer !== 'ground') drawParticle(ctx, p);
+    ctx.restore();
+  }
+}

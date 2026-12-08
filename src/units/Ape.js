@@ -1,0 +1,709 @@
+import { Unit } from './Unit.js';
+import { Spring } from '../anim/Spring.js';
+import { solve2 } from '../anim/IK.js';
+import { Gait } from '../anim/Gait.js';
+import { Ease, clamp, lerp } from '../anim/Ease.js';
+import { findTarget, separation, isFoe } from '../ai/Steering.js';
+import * as FX from '../fx/effects.js';
+
+const OUT = '#1a1a1a';
+const rnd = (a, b) => a + Math.random() * (b - a);
+const sep = { x: 0, y: 0 };
+const ik = {};
+const TAU = Math.PI * 2;
+// a0→a1로 dir 방향(+1/-1)으로 도는 각도 변화량
+function sweep(a0, a1, dir) {
+  let d = (((a1 - a0) % TAU) + TAU) % TAU;
+  if (dir < 0) d -= TAU;
+  return d;
+}
+
+// 고릴라: 반4족 너클 보행 + 양팔 내려찍기
+export class Ape extends Unit {
+  constructor(world, x, y) {
+    super(world, 'ape', x, y);
+    const H = (this.H = this.def.height * this.variance.scale);
+    this.L = { a1: 0.295 * H, a2: 0.285 * H, l1: 0.19 * H, l2: 0.19 * H };
+    this.reach = this.L.a1 + this.L.a2;
+    // 팔꿈치 최대 굽힘 → 팔이 가질 수 있는 최소 길이
+    this.vault = 0;
+    this.running = false; this.gallop = false;
+    this.slamHands = { N: { x, y }, F: { x, y } };
+    // 대각선 쌍: (앞팔+뒷다리) / (뒷팔+앞다리)
+    this.gait = new Gait([
+      { id: 'armN', kind: 'arm', near: true, group: 0, ggroup: 0 },
+      { id: 'legF', kind: 'leg', near: false, group: 0, ggroup: 1 },
+      { id: 'armF', kind: 'arm', near: false, group: 1, ggroup: 0 },
+      { id: 'legN', kind: 'leg', near: true, group: 1, ggroup: 1 },
+    ]);
+    this.gait.lastGroup = Math.random() < 0.5 ? 0 : 1;
+    this.arms = { N: this.gait.limbs[0], F: this.gait.limbs[2] };
+    this.legs = { N: this.gait.limbs[3], F: this.gait.limbs[1] };
+    this.syncSprings(true);
+    this.cooldown = rnd(0, 0.4);
+    this.lookT = rnd(1, 3); this.lookTarget = 0;
+    this.handStart = { N: { x: 0, y: 0 }, F: { x: 0, y: 0 } };
+    this.slam = null;
+    this.deathA = 0; this.deathV = 0; this.ghosted = false; this.landed = false;
+    this.pose = { handN: null, handF: null };
+    this.gait.reset((l) => this.ideal(l));
+    this.computePose(1 / 60);
+  }
+
+  syncSprings(force) {
+    const { f, z } = this.def.spring;
+    if (!force && f === this._f && z === this._z) return;
+    this._f = f; this._z = z;
+    if (force) {
+      this.sBodyY = new Spring(f, z); this.sLean = new Spring(f, z);
+      this.sHead = new Spring(f * 1.6, 0.6); this.sSquash = new Spring(f * 2.2, 0.45, 0, 0);
+      this.sPitch = new Spring(f * 1.4, 0.5);
+    } else {
+      this.sBodyY.set(f, z); this.sLean.set(f, z); this.sHead.set(f * 1.6, 0.6); this.sSquash.set(f * 2.2, 0.45); this.sPitch.set(f * 1.4, 0.5);
+    }
+  }
+
+  // 몸통 기준 이상적인 발/주먹 위치 (월드)
+  ideal(l) {
+    const H = this.H, f = this.facing;
+    let lx = l.kind === 'arm' ? (l.near ? 0.21 : 0.25) * H : (l.near ? -0.17 : -0.24) * H;
+    // 갤럽: 팔은 더 멀리 앞으로 뻗고, 다리는 몸 아래로 당겨 들어옴
+    // 갤럽 팔: 멀리 뻗어 짚고 → 짚은 채 몸 쪽으로 당김 → 어깨 아래쯤에서 들어 다시 앞으로
+    if (this.gallop) lx = l.kind === 'arm' ? (l.near ? 0.6 : 0.55) * H : (l.near ? -0.09 : -0.13) * H;
+    const dy = (l.near ? 0.05 : -0.05) * H;
+    return { x: this.x + f * lx, y: this.y + dy };
+  }
+
+  get attacking() { return this.state === 'windup' || this.state === 'strike' || this.state === 'recover'; }
+
+  update(dt) {
+    this.prevX = this.x; this.prevY = this.y;
+    if (this.freeze > 0) { this.freeze--; return; }   // 히트스톱
+    if (this.rageT > 0) this.rageT -= dt;
+    if (this.flash > 0) this.flash--;
+    this.syncSprings(false);
+    this.time += dt; this.stateTime += dt;
+    const d = this.def, H = this.H;
+    const maxS = d.speed * this.variance.speed;
+
+    if (this.state === 'dying') { this.updateDying(dt); return; }
+
+    // --- AI ---
+    this.retarget -= dt;
+    if (this.retarget <= 0 || (this.target && !this.target.alive)) {
+      this.retarget = 0.3;
+      this.target = findTarget(this, this.world.units);
+    }
+    this.cooldown -= dt;
+    let dvx = 0, dvy = 0;
+    if (!this.attacking && this.state !== 'hit') {
+      const t = this.target;
+      if (t) {
+        const side = Math.sign(this.x - t.x) || this.facing;
+        const gx = t.x + side * d.range * H * 0.95, gy = t.y;
+        const dx = gx - this.x, dy = gy - this.y;
+        const dist = Math.hypot(dx, dy);
+        // 멀면 질주, 가까워지면 걷기로 (히스테리시스)
+        // 멀면 돌진 시작. 한번 돌진하면 공격할 때까지 속도를 줄이지 않음
+        if (dist > d.runDist * H) this.running = true;
+        // 도망치는 목표는 걸어서 쫓지 않고 바로 돌진 (같은 속도로 졸졸 따라가는 잡기놀이 방지)
+        if (t.fleeing && dist > 0.3 * H) this.running = true;
+        // 처치 직후엔 가까운 대상이라도 돌진 (최소 한 번은 팔 짚고 도약한 뒤 공격)
+        if (this.chargeNext) { this.chargeNext = false; this.running = true; this.chargeLock = 0.8; }
+        if (dist > 3) {
+          const top = this.running ? d.runSpeed * this.variance.speed : maxS;
+          const s = this.running ? top : top * Math.min(1, dist / 30);
+          // 돌진 중엔 목표 몸통을 향해 곧장 (거의 부딪힐 듯이)
+          const ax = this.running ? t.x - this.x : dx, ay = this.running ? t.y - this.y : dy;
+          const al = Math.hypot(ax, ay) || 1;
+          dvx = (ax / al) * s; dvy = (ay / al) * s;
+        }
+        // 돌진 중이면 미끄러질 거리만큼 미리 공격 시작 → 멈추는 지점에서 내려찍음
+        const v = Math.hypot(this.vx, this.vy);
+        const slide = this.running ? (v * v) / (2 * d.attackDecel) : 0;
+        // 내려찍는 순간 목표가 있을 자리를 예측해서 판정
+        const lead = d.windup + d.strike;
+        const px = t.x + (t.vx || 0) * lead, py = t.y + (t.vy || 0) * lead;
+        const inRange = Math.abs(px - this.x) < d.range * H * 1.15 + slide && Math.abs(py - this.y) < 0.25 * H;
+        if (this.chargeLock > 0) this.chargeLock -= dt;
+        if (inRange && this.cooldown <= 0 && !(this.chargeLock > 0)) this.startWindup();
+        else if (dist < 0.5 * H) this.facing = -side;
+      }
+      separation(this, this.world.grid, sep);
+      dvx += sep.x * maxS * 2.5; dvy += sep.y * maxS * 2.5;
+      const sp = Math.hypot(this.vx, this.vy);
+      if (!this.attacking) this.setStateKeep(sp > 6 ? 'move' : 'idle');
+    }
+
+    // --- 물리: 가속/감속 ---
+    const dl = Math.hypot(dvx, dvy), cl = Math.hypot(this.vx, this.vy);
+    const acc = this.attacking ? d.attackDecel : dl > cl ? d.accel : d.decel;
+    const ex = dvx - this.vx, ey = dvy - this.vy, el = Math.hypot(ex, ey);
+    const step = acc * dt;
+    if (el <= step) { this.vx = dvx; this.vy = dvy; } else { this.vx += (ex / el) * step; this.vy += (ey / el) * step; }
+    this.integrate(dt);
+    if (!this.attacking && Math.abs(this.vx) > 14) {
+      const nf = Math.sign(this.vx);
+      if (nf !== this.facing && !(this.target && Math.hypot(this.target.x - this.x, this.target.y - this.y) < H)) this.facing = nf;
+    }
+
+    // --- 상태 진행 ---
+    const st = this.state, t = this.stateTime;
+    if (st === 'windup' && t >= d.windup) this.setState('strike');
+    else if (st === 'strike' && t >= d.strike) { this.impact(); this.setState('recover'); }
+    else if (st === 'recover' && t >= d.recover) {
+      this.gait.plant('armN', this.slamHands.N.x, this.slamHands.N.y);
+      this.gait.plant('armF', this.slamHands.F.x, this.slamHands.F.y);
+      this.cooldown = d.cooldown * this.variance.cooldown;
+      this.setState('move');
+    } else if (st === 'hit' && t >= 0.25) this.setState('move');
+
+    // --- 걸음 ---
+    const speed = Math.hypot(this.vx + this.kx, this.vy + this.ky);
+    if (!this.attacking) {
+      const was = this.gallop;
+      // 질주를 시작하면 바로 갤럽으로 (걷다가 넘어가는 어중간한 구간 없이)
+      if (this.running && speed > maxS * 0.5) this.gallop = true;
+      else if (!this.running && speed < maxS * 1.05) this.gallop = false;
+      // 갤럽 첫 동작은 반드시 팔을 앞으로 뻗는 것부터
+      if (this.gallop && !was) { this.gait.lastGroup = 1; this.gallopKick = true; }
+    } else this.gallop = false;
+    const gal = this.gallop;
+    this.gait.update(dt, (l) => this.ideal(l), {
+      enabled: !this.attacking,
+      gallop: gal,
+      // 갤럽 순서: 팔 착지(도약) → 짚은 채 팔이 뒤로 → 뒷다리가 앞으로 → 팔이 위+앞으로
+      legDur: () => this.hopDur || 0.3,
+      gate: (g, need) => {
+        const f = this.facing, aN = this.arms.N;
+        const handX = (aN.px - this.x) * f;
+        if (g === 1) return !aN.stepping && !this.gallopKick; // 팔이 닿자마자 뒷다리가 떠서 도약 동안 천천히 앞으로
+        if (this.gallopKick) { this.gallopKick = false; return true; }
+        return handX <= 0.04 * H || need > 1.6;
+      },
+      stride: gal ? 0.62 * H : 0.36 * H * (1 + Math.min(1, speed / maxS) * 0.4),
+      vx: this.vx + this.kx, vy: this.vy + this.ky, speed,
+      liftH: (gal ? 0.3 : 0.13) * H,
+      onLand: (l) => {
+        const P = this.world.particles;
+        if (gal) {
+          // 갤럽: 양팔 "쿵" → 상체 앞으로 숙음, 양다리 "쿵" → 상체 다시 들림
+          if (l.kind === 'arm') {
+            // 앞으로 뻗은 양팔이 땅에 닿는 순간 그 팔을 짚고 도약 → 몸이 떠오르고 앞이 들림
+            if (l.near) { this.chargeLock = 0; this.hopT = 0; this.hopDur = Math.min(0.5, (Math.max(0, (l.px - this.x) * this.facing - 0.02 * H)) / Math.max(speed, 40)); this.sPitch.impulse(-1.2); }
+            FX.dust(P, l.x, l.y, 3, 0.7);
+          } else {
+            // 뒷다리 착지: 몸이 내려앉고 다시 앞으로 숙이며 팔을 뻗을 준비
+            if (l.near) { if (this.hopT !== undefined) this.hopT = Math.max(this.hopT, this.hopDur * 0.85); this.sBodyY.impulse(1.0 * H); this.sPitch.impulse(1.4); }
+            FX.dust(P, l.x, l.y, 2, 0.6);
+          }
+        } else if (l.kind === 'arm') {
+          this.sBodyY.impulse(0.9 * H);   // 주먹 디딜 때 상체가 묵직하게 내려앉음
+          if (speed > 45 && Math.random() < 0.5) FX.dust(P, l.x, l.y, 2, 0.5);
+        } else this.sBodyY.impulse(0.3 * H);
+      },
+    });
+    this.computePose(dt);
+  }
+
+  setStateKeep(s) { if (this.state !== s) { this.state = s; this.stateTime = 0; } }
+
+  startWindup() {
+    if (this.target) this.facing = Math.sign(this.target.x - this.x) || this.facing;
+    this.computePose(0);
+    const p = this.pose;
+    this.handStart.N = { x: p.handN.x - this.x, y: p.handN.y - this.y };
+    this.handStart.F = { x: p.handF.x - this.x, y: p.handF.y - this.y };
+    if (!this.running) { this.vx *= 0.3; this.vy *= 0.3; }
+    this.chargeHit = this.running;   // 돌진에서 이어진 첫 타격
+    this.running = false;
+    this.setState('windup');
+  }
+
+  slamPoint() {
+    return { x: this.x + this.facing * this.def.range * this.H, y: this.y };
+  }
+
+  impact() {
+    const d = this.def, H = this.H, w = this.world;
+    const hN = this.slamHands.N, hF = this.slamHands.F;
+    const s = (this.slam = { x: (hN.x + hF.x) / 2, y: this.y });
+    const R = d.aoe * H;
+    let hit = 0;
+    for (const o of w.units) {
+      if (o === this || !o.alive || !isFoe(this, o)) continue;
+      const dx = o.x - s.x, dy = (o.y - s.y) * 1.8;
+      if (dx * dx + dy * dy < (R + o.radius) ** 2) {
+        let dmg = d.damage * (this.rageT > 0 ? d.rageMul : 1);
+        // 돌진 첫 타격: 솔져는 즉사 아니면 기절
+        const charge = this.chargeHit && o.type === 'soldier';
+        const kill = charge && Math.random() < d.chargeKill;
+        if (kill) dmg = Math.max(dmg, o.hp);
+        o.takeHit(dmg, o.x - this.x, o.y - this.y, d.knock * (o.fleeing ? 1.4 : 1));   // 도망치다 등에 맞으면 더 멀리
+        if (charge && !kill && o.alive) o.stun?.(d.chargeStun);
+        o.freeze = 3;
+        hit++;
+        if (!o.alive) this.onKill();
+      }
+    }
+    this.chargeHit = false;
+    if (hit) this.freeze = 3;
+    FX.dust(w.particles, s.x, s.y, 12, 1.3);
+    FX.slamRing(w.particles, s.x, s.y, R);
+    w.camera.shake(hit ? 6 : 3.5);
+    this.sSquash.impulse(-2.2);   // 약 6% 눌림
+    this.sBodyY.impulse(1.4 * H);
+  }
+
+  // 처치 보상: 최대 체력 15% 회복 + 3초간 공격력 증가
+  onKill() {
+    const d = this.def;
+    this.hp = Math.min(this.maxHp, this.hp + this.maxHp * d.killHeal);
+    this.rageT = d.rageTime;
+    this.chargeNext = true;
+  }
+
+  onHit(dx, dy, k) {
+    this.sLean.impulse(dx * this.facing * k * 0.6);
+    this.sBodyY.impulse(-k * 0.3);
+    if (this.state === 'idle' || this.state === 'move') this.setState('hit');
+    if (this.state !== 'dying') FX.stars(this.world.particles, this, this.H * 1.0);
+  }
+
+  onDie(dx, k) {
+    this.facing = -(Math.sign(dx) || 1);     // 맞은 방향으로 뒤로 넘어짐
+    this.deathV = 0.8 + k / 250;
+    this.flash = 3;
+    this.target = null;
+    this.world.camera.shake(4);
+  }
+
+  updateDying(dt) {
+    const t = this.stateTime, H = this.H;
+    this.vx *= Math.exp(-6 * dt); this.vy *= Math.exp(-6 * dt);
+    this.integrate(dt);
+    // 간이 래그돌: 무릎이 꺾인 뒤 중력처럼 가속하며 넘어짐, 바닥에서 한 번 튐
+    if (t > 0.06) {
+      this.deathV += (4 + 14 * Math.sin(this.deathA)) * dt;
+      this.deathA += this.deathV * dt;
+      if (this.deathA >= 1.45) {
+        this.deathA = 1.45;
+        if (this.deathV > 0.8) {
+          if (!this.landed) {
+            this.landed = true;
+            FX.dust(this.world.particles, this.x - this.facing * 0.6 * H, this.y, 10, 1.1);
+            this.world.camera.shake(3);
+          }
+          this.deathV = -this.deathV * 0.22;
+        } else this.deathV = 0;
+      }
+    }
+    if (!this.ghosted && t > 0.5) {
+      this.ghosted = true;
+      FX.ghost(this.world.particles, this.x - this.facing * 0.5 * H, this.y, 0.35 * H, null, this.variance.scale * 1.2);
+    }
+    if (t > 2.6) this.alpha = Math.max(0, 1 - (t - 2.6) / 0.8);
+    if (t > 3.4) this.remove = true;
+    this.gait.update(dt, (l) => this.ideal(l), { enabled: false, liftH: 0 });
+    this.computePose(dt);
+  }
+
+  computePose(dt) {
+    const H = this.H, f = this.facing, d = this.def, st = this.state, t = this.stateTime;
+    const P = this.pose;
+    const maxS = d.speed * this.variance.speed;
+    const eb = (d.elbowMax * Math.PI) / 180;
+    this.minD = Math.sqrt(this.L.a1 ** 2 + this.L.a2 ** 2 + 2 * this.L.a1 * this.L.a2 * Math.cos(eb));
+    const kb = (d.kneeMax * Math.PI) / 180;
+    this.legMinD = Math.sqrt(this.L.l1 ** 2 + this.L.l2 ** 2 + 2 * this.L.l1 * this.L.l2 * Math.cos(kb));
+    let raise = 0, slam = 0, q = 0;
+    if (st === 'windup') raise = Ease.outCubic(clamp(t / d.windup, 0, 1));
+    else if (st === 'strike') { q = Ease.inQuad(clamp(t / d.strike, 0, 1)); raise = 1 - q; slam = q; }
+    else if (st === 'recover') slam = 1 - Ease.inOutSine(clamp(t / d.recover, 0, 1));
+
+    let armLift = this.arms.N.lift + this.arms.F.lift;
+    const speedN = Math.min(1, Math.hypot(this.vx, this.vy) / maxS);
+    const dying = st === 'dying';
+    const step = dt || 1 / 60;
+    const by = dt ? this.sBodyY.update(step, -armLift * (this.gallop ? 0 : 0.3) + (dying ? 0.1 * H : 0)) : this.sBodyY.y;
+    const pitch = dt ? this.sPitch.update(step, this.gallop ? 0.12 : 0) : this.sPitch.y;
+    const lean = dt ? this.sLean.update(step, clamp((this.vx * f) / maxS, -1, 2.2) * 0.06 * H) : this.sLean.y;
+    const sq = dt ? this.sSquash.update(step, 0) : this.sSquash.y;
+    if (dt) {
+      this.lookT -= dt;
+      if (this.lookT <= 0) { this.lookT = rnd(1.5, 4); this.lookTarget = st === 'idle' && Math.random() < 0.6 ? rnd(-1, 1) : 0; }
+      this.sHead.update(step, this.lookTarget);
+    }
+    const look = this.sHead.y;
+    const breath = Math.sin(this.time * 2.3) * (1 - speedN);
+
+    const x = this.x, y = this.y;
+    // 질주 자세: 사족 동물처럼 상체를 낮추고 앞으로 숙여 등이 수평에 가까워짐
+    if (dt) this.runPose = lerp(this.runPose || 0, this.gallop ? 1 : 0, 1 - Math.exp(-6 * step));
+    const rp = this.runPose || 0;
+    P.squash = 1 + sq * 0.03;
+    P.breath = 1 + breath * 0.015;
+    P.hips = { x: x - f * (0.21 - rp * 0.09) * H + lean * 0.3, y: y - (0.34 - rp * 0.0) * H + by * 0.4 };
+    P.chest = {
+      x: x + f * (0.06 * H - raise * 0.07 * H + slam * 0.10 * H) + lean,
+      y: y - 0.55 * H + by - raise * 0.22 * H + slam * 0.09 * H,
+    };
+    P.chest.x += f * rp * 0.1 * H; P.chest.y += rp * 0.07 * H;
+    // 도약: 앞으로 뻗은 팔이 닿은 순간부터 몸이 포물선으로 떠올랐다 내려옴
+    let hop = 0;
+    if (this.hopT !== undefined && this.hopT < this.hopDur) {
+      if (dt) this.hopT += dt;
+      const k = Math.min(1, this.hopT / this.hopDur);
+      hop = Math.sin(Math.PI * k) * 0.14 * H * (this.gallop ? 1 : 0);
+    }
+    P.chest.y -= hop; P.hips.y -= hop * 0.8;
+    // 질주 중 팔(어깨)을 앞쪽 위로 들어 올리는 만큼 상체가 앞으로 숙여짐
+    const swing = this.gallop ? Math.min(1, armLift / (0.6 * H)) : 0;
+    this.swingS = dt ? lerp(this.swingS || 0, swing, 1 - Math.exp(-14 * step)) : this.swingS || 0;
+    P.chestRot = f * (0.32 - raise * 0.55 + slam * 0.3 + pitch + rp * 0.18 + this.swingS * 0.16);
+    P.head = {
+      x: P.chest.x + f * (0.21 * H - raise * 0.05 * H + slam * 0.04 * H + look * 0.025 * H),
+      y: P.chest.y + 0.01 * H - raise * 0.06 * H + slam * 0.07 * H + rp * 0.04 * H + (this.swingS || 0) * 0.05 * H,
+    };
+    P.look = look;
+    P.shN = { x: P.chest.x + f * (0.07 * H - raise * 0.04 * H), y: P.chest.y - 0.05 * H };
+    P.shF = { x: P.chest.x + f * (0.18 * H - raise * 0.04 * H), y: P.chest.y - 0.08 * H };
+    P.hipN = { x: P.hips.x + f * 0.05 * H, y: P.hips.y + 0.03 * H };
+    P.hipF = { x: P.hips.x - f * 0.02 * H, y: P.hips.y - 0.03 * H };
+
+    // --- 팔: 팔꿈치는 거의 펴고(최대 굽힘 제한) 어깨 회전으로 움직임 ---
+    const walkHand = (limb) => ({ x: limb.x, y: limb.y - limb.lift });
+    let gN = walkHand(this.arms.N), gF = walkHand(this.arms.F);
+    // 너클 보행 볼트: 짚은 팔이 거의 펴진 막대라서, 몸이 그 팔 위로 넘어가며 들림
+    // 반대로 멀리 뻗어 짚은 팔이 닿지 않으면 상체가 그쪽으로 낮아짐
+    let vault = 0;
+    if (!this.attacking && !dying) {
+      let lift = 0, drop = 0;
+      const maxD = this.reach * 0.98;
+      for (const [g, sh, l] of [[gN, P.shN, this.arms.N], [gF, P.shF, this.arms.F]]) {
+        const dx = g.x - sh.x, cur = g.y - sh.y;
+        if (!this.gallop && Math.abs(dx) < this.minD) lift = Math.max(lift, Math.sqrt(this.minD * this.minD - dx * dx) - cur);
+        if (!this.gallop && !l.stepping && Math.abs(dx) < maxD) drop = Math.max(drop, cur - Math.sqrt(maxD * maxD - dx * dx));
+      }
+      vault = lift > 0 ? lift : -Math.min(drop, 0.12 * H);
+    }
+    this.vault = dt ? lerp(this.vault, vault, 1 - Math.exp(-18 * step)) : this.vault;
+    const v = this.vault;
+    for (const k of ['chest', 'head', 'shN', 'shF']) P[k].y -= v;
+    P.hips.y -= v * 0.35; P.hipN.y -= v * 0.35; P.hipF.y -= v * 0.35;
+
+    const R = this.reach * 0.98;
+    const hand = (key, g, near) => {
+      const sh = near ? P.shN : P.shF;
+      if (dying) {
+        const tgt = { x: sh.x + f * 0.3 * H, y: sh.y + 0.6 * H };
+        const prev = P[key] || g;
+        const k = 1 - Math.exp(-7 * step);
+        return { x: lerp(prev.x, tgt.x, k), y: lerp(prev.y, tgt.y, k) };
+      }
+      if (!this.attacking) return g;
+      if (st === 'recover') return this.slamHands[near ? 'N' : 'F'];
+      const aUp = -Math.PI / 2 - f * (near ? 0.45 : 0.3);
+      if (st === 'windup') {
+        const hs = this.handStart[near ? 'N' : 'F'];
+        const sx = x + hs.x, sy = y + hs.y;
+        const a0 = Math.atan2(sy - sh.y, sx - sh.x), d0 = Math.hypot(sx - sh.x, sy - sh.y);
+        const a = a0 + sweep(a0, aUp, -f) * raise;
+        const r = lerp(d0, R, raise);
+        return { x: sh.x + Math.cos(a) * r, y: sh.y + Math.sin(a) * r };
+      }
+      // strike: 어깨를 축으로 위에서 앞쪽 땅까지 한 번에 휘두름
+      const gy = y + (near ? 0.05 : -0.05) * H;
+      const th = Math.asin(clamp((gy - sh.y) / R, -1, 1));
+      const aDown = f > 0 ? th : Math.PI - th;
+      const a = aUp + sweep(aUp, aDown, f) * q;
+      this.slamHands[near ? 'N' : 'F'] = { x: sh.x + Math.cos(aDown) * R, y: gy };
+      return { x: sh.x + Math.cos(a) * R, y: sh.y + Math.sin(a) * R };
+    };
+    P.handN = hand('handN', gN, true);
+    P.handF = hand('handF', gF, false);
+    // 질주 중 공중에 든 팔은 팔꿈치를 펴고 어깨로만 휘두름 (주먹이 안쪽으로 말리지 않게)
+    if (this.gallop && !this.attacking && !dying) {
+      for (const [k, l, sh] of [['handN', this.arms.N, P.shN], ['handF', this.arms.F, P.shF]]) {
+        if (!l.stepping) continue;
+        const h = P[k], dx = h.x - sh.x, dy = h.y - sh.y, d = Math.hypot(dx, dy) || 1;
+        const want = this.reach * 0.97;
+        if (d < want) P[k] = { x: sh.x + (dx / d) * want, y: sh.y + (dy / d) * want };
+      }
+    }
+    P.footN = { x: this.legs.N.x, y: this.legs.N.y - this.legs.N.lift };
+    P.footF = { x: this.legs.F.x, y: this.legs.F.y - this.legs.F.lift };
+    // 질주 중 뒷다리: 이동에 크게 관여하지 않음. 서 있는 자리 근처에서
+    // 팔을 뻗을 땐 살짝 뒤로, 도약 중엔 살짝 들려 앞으로 따라옴 (엉덩이 회전 작게)
+    if (this.gallop) {
+      const hopK = this.hopT !== undefined && this.hopT < this.hopDur ? this.hopT / this.hopDur : -1;
+      const reachK = clamp(((this.arms.N.x - x) * f - 0.3 * H) / (0.3 * H), 0, 1);
+      for (const [k, l] of [['footN', this.legs.N], ['footF', this.legs.F]]) {
+        const base = this.ideal({ kind: 'leg', near: l.near });
+        let off = -0.14 * H * reachK, lift = 0;
+        if (hopK >= 0) { off = lerp(-0.14 * H, 0.06 * H, hopK); lift = Math.sin(Math.PI * hopK) * 0.11 * H; }
+        P[k] = { x: base.x + f * off, y: base.y - lift };
+      }
+    }
+    // 돌진 후 공격하며 미끄러지는 동안: 발이 뒤에 박혀 다리가 늘어나지 않게 계속 종종걸음으로 따라옴
+    const sv = Math.hypot(this.vx, this.vy);
+    if (this.attacking && sv > 8 && !dying) {
+      const k01 = Math.min(1, sv / 80);
+      for (const [k, l, ph] of [['footN', this.legs.N, 0], ['footF', this.legs.F, Math.PI]]) {
+        const base = this.ideal({ kind: 'leg', near: l.near });
+        const lift = Math.max(0, Math.sin(this.time * 20 + ph)) * 0.07 * H * k01;
+        P[k] = { x: base.x, y: base.y - lift };
+        l.px = l.x = base.x; l.py = l.y = base.y;   // 멈추면 그 자리에 딛음
+      }
+    }
+    if (false) {
+      for (const [k, l, hp] of [['footN', this.legs.N, P.hipN], ['footF', this.legs.F, P.hipF]]) {
+        if (!l.stepping) continue;
+        const w = Math.sin(Math.PI * Math.min(1, l.t / l.dur)) * 0.75;
+        const tuck = { x: hp.x + f * 0.08 * H, y: hp.y + 0.26 * H };
+        P[k] = { x: lerp(P[k].x, tuck.x, w), y: lerp(P[k].y, tuck.y, w) };
+      }
+    }
+    P.raise = raise;
+  }
+
+  // --- 그리기 ---
+  interp(a) {
+    this.drawX = lerp(this.prevX, this.x, a);
+    this.drawY = lerp(this.prevY, this.y, a);
+    return { ox: this.drawX - this.x, oy: this.drawY - this.y };
+  }
+
+  drawShadow(ctx, a) {
+    const { ox, oy } = this.interp(a);
+    const H = this.H;
+    const lie = this.deathA / 1.45;
+    ctx.globalAlpha = 0.16 * this.alpha;
+    ctx.fillStyle = '#000';
+    ctx.beginPath();
+    ctx.ellipse(this.x + ox + this.facing * (0.1 - lie * 0.45) * H, this.y + oy + 0.01 * H, (0.48 + lie * 0.25) * H, 0.12 * H, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.globalAlpha = 1;
+  }
+
+  draw(ctx, a) {
+    const { ox, oy } = this.interp(a);
+    const P = this.pose, H = this.H, f = this.facing;
+    const c = this.def.colors;
+    const white = this.flash > 0;
+    const body = white ? '#fff' : c.body, far = white ? '#fff' : c.far, face = white ? '#fff' : c.plate;
+    ctx.save();
+    ctx.globalAlpha = this.alpha;
+    ctx.translate(ox, oy);
+    if (this.deathA > 0) {
+      const px = this.x - f * 0.12 * H, py = this.y;
+      ctx.translate(px, py); ctx.rotate(-f * this.deathA); ctx.translate(-px, -py);
+    }
+    if (P.squash !== 1) {
+      ctx.translate(this.x, this.y); ctx.scale(1 / P.squash, P.squash); ctx.translate(-this.x, -this.y);
+    }
+    ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+
+    // 뒤쪽 팔다리 + 몸통 + 머리를 하나의 실루엣으로 (외곽선 먼저, 채우기 나중)
+    const back = [
+      this.legPart(P.hipF, P.footF, far),
+      this.armPart(P.shF, P.handF, far),
+      { p: this.torsoPath(P), color: body },
+      { p: this.headPath(P), color: body },
+      this.browPart(P, body),
+    ];
+    drawMerged(ctx, back);
+    // 실버백: 등 위쪽의 밝은 털 (몸통 안으로 잘라 그림)
+    if (!white) {
+      ctx.save();
+      smoothPath(ctx, this.torsoPath(P)); ctx.clip();
+      const Hp = P.hips, C = P.chest;
+      ctx.fillStyle = this.def.colors.silver;
+      ctx.beginPath();
+      ctx.ellipse((Hp.x + C.x) / 2 - f * 0.02 * H, (Hp.y + C.y) / 2 - 0.17 * H, 0.2 * H, 0.09 * H, Math.atan2(C.y - Hp.y, C.x - Hp.x), 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
+    this.drawFace(ctx, P, face);
+    // 앞쪽 다리·팔 (몸통 위에 겹치므로 따로 외곽선)
+    drawMerged(ctx, [this.legPart(P.hipN, P.footN, body), this.armPart(P.shN, P.handN, body)]);
+    ctx.restore();
+  }
+
+  // 몸통: 엉덩이~등~어깨~가슴을 하나의 매끈한 곡선으로 (타원 두 개를 붙이면 등에 혹이 생김)
+  torsoPath(P) {
+    const H = this.H, f = this.facing, C = P.chest, Hp = P.hips, b = P.breath;
+    const r = P.chestRot - f * 0.32, cr = Math.cos(r), sr = Math.sin(r);
+    const c = (lx, ly) => { const x = f * lx * H * b, y = ly * H * b; return [C.x + x * cr - y * sr, C.y + x * sr + y * cr]; };
+    const h = (lx, ly) => [Hp.x + f * lx * H, Hp.y + ly * H];
+    return [h(-0.13, 0.08), h(-0.16, -0.04), h(-0.11, -0.12), c(-0.22, -0.17), c(0.04, -0.25), c(0.3, -0.02), c(0.2, 0.2), h(0.24, 0.22), h(0.04, 0.18), h(-0.08, 0.14)];
+  }
+
+  // 머리: 뒤쪽 위로 뾰족 솟은 정수리(시상릉), 목 없이 어깨에 붙음
+  headPath(P) {
+    const H = this.H, f = this.facing, h = P.head;
+    const q = (lx, ly) => [h.x + f * lx * H, h.y + ly * H];
+    return [q(0.0, -0.18), q(-0.22, -0.17), q(-0.14, 0.0), q(-0.1, 0.13), q(0.12, 0.19), q(0.2, 0.12), q(0.25, -0.07), q(0.13, -0.165)];
+  }
+
+  // 눈썹 선반: 머리 실루엣에 붙어서 앞으로 튀어나온 처마
+  browPart(P, color) {
+    const H = this.H, f = this.facing, h = P.head, mad = this.attacking ? 0.015 : 0;
+    const X = (v) => h.x + f * v * H;
+    return { l: [X(0.0), h.y - 0.1 * H, X(0.13), h.y - 0.095 * H, X(0.245), h.y - (0.07 - mad) * H], w: 0.065 * H, color };
+  }
+
+  armPart(sh, hand, color) {
+    solve2(sh.x, sh.y, hand.x, hand.y, this.L.a1, this.L.a2, this.facing, ik, this.minD);
+    const H = this.H;
+    // 어깨는 두껍고 손목으로 갈수록 가늘어지는 기둥 + 각진 주먹(너클)
+    return { t: taper([sh.x, sh.y, ik.jx, ik.jy, ik.ex, ik.ey], [0.3 * H, 0.21 * H, 0.15 * H], 'fist', this.facing, H), color };
+  }
+
+  legPart(hip, foot, color) {
+    solve2(hip.x, hip.y, foot.x, foot.y, this.L.l1, this.L.l2, -this.facing, ik, this.legMinD);
+    const H = this.H;
+    return { t: taper([hip.x, hip.y, ik.jx, ik.jy, ik.ex, ik.ey], [0.23 * H, 0.17 * H, 0.16 * H], 'foot', this.facing, H), color };
+  }
+
+  drawFace(ctx, P, face) {
+    const H = this.H, f = this.facing, h = P.head;
+    const X = (v) => h.x + f * v * H, Y = (v) => h.y + v * H;
+    const white = this.flash > 0;
+    // 얼굴판: 위는 일자(눈썹 선반), 아래로 좁아지며 주둥이가 앞으로 불룩한 방패 모양. 털보다 밝음
+    ctx.beginPath();
+    ctx.moveTo(X(0.07), Y(0.0));
+    ctx.quadraticCurveTo(X(0.07), Y(-0.05), X(0.12), Y(-0.05));
+    ctx.quadraticCurveTo(X(0.18), Y(-0.05), X(0.22), Y(-0.04));
+    ctx.quadraticCurveTo(X(0.29), Y(-0.03), X(0.31), Y(0.05));
+    ctx.quadraticCurveTo(X(0.31), Y(0.15), X(0.17), Y(0.15));
+    ctx.quadraticCurveTo(X(0.08), Y(0.14), X(0.07), Y(0.07));
+    ctx.closePath();
+    ctx.fillStyle = face; ctx.fill(); ctx.lineWidth = 1.7; ctx.strokeStyle = OUT; ctx.stroke();
+    // 눈두덩: 눈썹 대신 튀어나온 뼈가 만드는 옅은 그늘 + 눈 위를 덮는 두꺼운 윗눈꺼풀
+    const mad = this.attacking ? 0.012 : 0;
+    const ink = white ? '#999' : '#24201d';
+    // 눈: 흰자 + 앞쪽으로 쏠린 검은 눈동자, 윗부분은 눈썹뼈에 눌려 일자로 잘림 (매서운 눈매)
+    const ex = X(0.15), ey = Y(-0.02), ew = 0.032 * H, eh = 0.026 * H;
+    ctx.save();
+    ctx.beginPath();
+    ctx.moveTo(X(0.1), Y(-0.04)); ctx.lineTo(X(0.21), Y(-0.03 + mad));
+    ctx.lineTo(X(0.22), Y(0.04)); ctx.lineTo(X(0.09), Y(0.04)); ctx.closePath();
+    ctx.clip();
+    ctx.beginPath(); ctx.ellipse(ex, ey, ew, eh, 0, 0, Math.PI * 2);
+    ctx.fillStyle = white ? '#fff' : '#f1ede4'; ctx.fill();
+    ctx.fillStyle = OUT;
+    ctx.beginPath(); ctx.ellipse(ex + f * 0.012 * H, ey + 0.003 * H, 0.015 * H, 0.018 * H, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.ellipse(ex, ey, ew, eh, 0, 0, Math.PI * 2);
+    ctx.lineWidth = 1.3; ctx.strokeStyle = OUT; ctx.stroke();
+    ctx.restore();
+    ctx.strokeStyle = ink; ctx.lineCap = 'round'; ctx.lineWidth = 2.0;
+    ctx.beginPath(); ctx.moveTo(X(0.11), Y(-0.04)); ctx.lineTo(X(0.19), Y(-0.032 + mad)); ctx.stroke();
+    // 코: 콧등 없이 납작하고 넓은 코 덩어리 + 앞을 향한 콧구멍
+    ctx.fillStyle = white ? '#bbb' : '#6b6158';
+    ctx.beginPath(); ctx.ellipse(X(0.245), Y(0.025), 0.05 * H, 0.032 * H, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = ink;
+    ctx.beginPath(); ctx.ellipse(X(0.27), Y(0.032), 0.014 * H, 0.011 * H, 0, 0, Math.PI * 2); ctx.fill();
+    // 입: 양끝이 처진 굳은 입
+    ctx.lineWidth = 1.8;
+    ctx.beginPath(); ctx.moveTo(X(0.2), Y(0.106)); ctx.quadraticCurveTo(X(0.24), Y(0.098), X(0.28), Y(0.102)); ctx.stroke();
+  }
+
+
+
+  drawDebug(ctx) {
+    ctx.fillStyle = '#e33';
+    for (const l of this.gait.limbs) {
+      ctx.beginPath(); ctx.arc(l.px, l.py, 3, 0, Math.PI * 2); ctx.fill();
+    }
+    ctx.strokeStyle = '#38f'; ctx.lineWidth = 1;
+    for (const l of this.gait.limbs) {
+      const p = this.ideal(l);
+      ctx.beginPath(); ctx.arc(p.x, p.y, 4, 0, Math.PI * 2); ctx.stroke();
+    }
+    ctx.fillStyle = '#333'; ctx.font = '10px system-ui';
+    ctx.fillText(this.state, this.x - 14, this.y + 16);
+  }
+}
+
+// 외곽선을 전부 먼저 그리고 채우기를 나중에 → 겹치는 부위 사이 선이 사라져 한 덩어리로 보임
+function drawMerged(ctx, parts) {
+  for (let pass = 0; pass < 2; pass++) {
+    for (const p of parts) {
+      ctx.strokeStyle = pass ? p.color : OUT;
+      ctx.fillStyle = pass ? p.color : OUT;
+      if (p.l) {
+        const [ax, ay, jx, jy, ex, ey] = p.l;
+        ctx.beginPath(); ctx.moveTo(ax, ay); ctx.lineTo(jx, jy); ctx.lineTo(ex, ey);
+        ctx.lineWidth = p.w + (pass ? 0 : 3.6); ctx.stroke();
+        if (p.end) { ctx.beginPath(); ctx.arc(ex, ey - p.end * 0.25, p.end + (pass ? 0 : 2.5), 0, Math.PI * 2); ctx.fill(); }
+      } else if (p.t) {
+        smoothPath(ctx, p.t);
+        if (pass) ctx.fill(); else { ctx.lineWidth = 3.6; ctx.stroke(); }
+      } else if (p.p) {
+        // 닫힌 곡선: 각 변의 중점을 지나는 2차 곡선 (꼭짓점은 조절점)
+        const q = p.p, n = q.length;
+        ctx.beginPath();
+        ctx.moveTo((q[n - 1][0] + q[0][0]) / 2, (q[n - 1][1] + q[0][1]) / 2);
+        for (let i = 0; i < n; i++) {
+          const a = q[i], b = q[(i + 1) % n];
+          ctx.quadraticCurveTo(a[0], a[1], (a[0] + b[0]) / 2, (a[1] + b[1]) / 2);
+        }
+        ctx.closePath();
+        if (pass) ctx.fill(); else { ctx.lineWidth = 3.6; ctx.stroke(); ctx.fill(); }
+      } else {
+        const [x, y, rx, ry, rot] = p.e;
+        ctx.beginPath(); ctx.ellipse(x, y, rx + (pass ? 0 : 2.5), ry + (pass ? 0 : 2.5), rot, 0, Math.PI * 2); ctx.fill();
+      }
+    }
+  }
+}
+
+// 가늘어지는 팔다리 다각형: 관절 3점(A,J,E)과 각 지점 굵기. 끝은 주먹(fist) 또는 발(foot)
+function taper(l, w, end, f, H) {
+  const [ax, ay, jx, jy, ex, ey] = l;
+  const n = (dx, dy) => { const d = Math.hypot(dx, dy) || 1; return [-dy / d, dx / d]; };
+  const n1 = n(jx - ax, jy - ay), n2 = n(ex - jx, ey - jy);
+  let nj = [n1[0] + n2[0], n1[1] + n2[1]]; const dj = Math.hypot(nj[0], nj[1]) || 1; nj = [nj[0] / dj, nj[1] / dj];
+  const L = [], R = [];
+  const add = (x, y, nn, ww) => { L.push([x + nn[0] * ww / 2, y + nn[1] * ww / 2]); R.push([x - nn[0] * ww / 2, y - nn[1] * ww / 2]); };
+  add(ax, ay, n1, w[0]); add(jx, jy, nj, w[1]);
+  const tip = [];
+  const d2l = Math.hypot(ex - jx, ey - jy) || 1, dx = (ex - jx) / d2l, dy = (ey - jy) / d2l;
+  if (end === 'fist') {
+    // 팔뚝 방향 기준의 각진 주먹(너클): 손목에서 살짝 넓어지고 끝은 평평
+    const r = w[2] * 0.62;
+    add(ex - dx * r * 0.9, ey - dy * r * 0.9, n2, w[2]);
+  } else {
+    add(ex, ey - 0.09 * H, n2, w[2]);
+    // 발: 굵은 발목이 발등으로 넓게 이어지고, 발가락·뒤꿈치는 둥글게
+    tip.push([ex + f * 0.08 * H, ey - 0.05 * H], [ex + f * 0.13 * H, ey - 0.02 * H], [ex + f * 0.13 * H, ey + 0.01 * H],
+      [ex + f * 0.09 * H, ey + 0.02 * H], [ex - f * 0.03 * H, ey + 0.02 * H], [ex - f * 0.08 * H, ey + 0.005 * H], [ex - f * 0.085 * H, ey - 0.04 * H]);
+  }
+  // L/R 중 앞쪽(f 방향) 면을 먼저 → 끝 → 뒤쪽 면
+  const front = (L[L.length - 1][0] - R[R.length - 1][0]) * f > 0 ? L : R, back = front === L ? R : L;
+  if (end === 'fist') {
+    const r = w[2] * 0.62, sg = front === L ? 1 : -1, nx = n2[0] * sg, ny = n2[1] * sg;
+    tip.push([ex - dx * r * 0.5 + nx * r, ey - dy * r * 0.5 + ny * r], [ex + dx * r * 0.3 + nx * r * 0.85, ey + dy * r * 0.3 + ny * r * 0.85],
+      [ex + dx * r * 0.3 - nx * r * 0.7, ey + dy * r * 0.3 - ny * r * 0.7], [ex - dx * r * 0.5 - nx * r, ey - dy * r * 0.5 - ny * r]);
+  }
+  // 어깨/엉덩이 쪽은 둥근 반원 캡 (몸통 위에 평평한 윗변이 보이지 않게)
+  const d0 = Math.hypot(jx - ax, jy - ay) || 1, ux = (ax - jx) / d0, uy = (ay - jy) / d0;
+  const cap = [], r0 = w[0] / 2;
+  const fs = front === L ? 1 : -1;  // 앞면 쪽 법선 부호
+  for (let i = 1; i < 6; i++) {
+    const t = (i / 6) * Math.PI;
+    const cx = Math.cos(t), sx = Math.sin(t);
+    // back 쪽 법선 → 위(u) → front 쪽 법선 으로 반원
+    cap.push([ax + (-fs * n1[0] * cx + ux * sx) * r0, ay + (-fs * n1[1] * cx + uy * sx) * r0]);
+  }
+  return [...front, ...tip, ...back.reverse(), ...cap];
+}
+
+function smoothPath(ctx, q) {
+  const n = q.length;
+  ctx.beginPath();
+  ctx.moveTo((q[n - 1][0] + q[0][0]) / 2, (q[n - 1][1] + q[0][1]) / 2);
+  for (let i = 0; i < n; i++) { const a = q[i], b = q[(i + 1) % n]; ctx.quadraticCurveTo(a[0], a[1], (a[0] + b[0]) / 2, (a[1] + b[1]) / 2); }
+  ctx.closePath();
+}

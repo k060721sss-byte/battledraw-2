@@ -1,0 +1,164 @@
+import { World, TEAMS } from './core/World.js';
+import { DEFS } from './units/defs.js';
+import { createPalette } from './ui/Palette.js';
+import { drawCounter } from './ui/Counter.js';
+
+const canvas = document.getElementById('game');
+const ctx = canvas.getContext('2d');
+const world = new World();
+let W = 0, H = 0, dpr = 1;
+// 화면 배율: 유닛을 작게 보이게 (월드 좌표 = 화면 좌표 / ZOOM)
+const ZOOM = 0.6;
+let SW = 0, SH = 0;
+
+function resize() {
+  dpr = Math.min(3, window.devicePixelRatio || 1);
+  SW = window.innerWidth; SH = window.innerHeight;
+  canvas.width = SW * dpr; canvas.height = SH * dpr;
+  W = SW / ZOOM; H = SH / ZOOM;
+  world.midX = W / 2;
+  world.bounds = { x0: 30 / ZOOM, y0: 110 / ZOOM, x1: W - 30 / ZOOM, y1: H - 90 / ZOOM };
+}
+window.addEventListener('resize', resize);
+resize();
+
+// --- 설정 / 디버그 ---
+const opts = { debug: false, slow: false };
+let tool = 'ape';
+createPalette(document.getElementById('palette'), [
+  { id: 'ape', label: '고릴라' },
+  { id: 'soldier', label: '솔져' },
+  { id: 'tanker', label: '탱커병' },
+  { id: 'dummy', label: '허수아비' },
+  { id: 'hit', label: '때리기' },
+], (id) => (tool = id));
+
+const dbg = document.getElementById('debug');
+dbg.innerHTML = `
+  <b>디버그</b>
+  <label>착지점 표시 [D]<input type="checkbox" id="o-debug"></label>
+  <label>슬로모션 0.25x [S]<input type="checkbox" id="o-slow"></label>
+  <label>스프링 f <span id="v-f"></span><input type="range" id="o-f" min="0.5" max="6" step="0.1"></label>
+  <label>스프링 z <span id="v-z"></span><input type="range" id="o-z" min="0.1" max="1.5" step="0.05"></label>
+  <label>팔꿈치 한계 <span id="v-e"></span><input type="range" id="o-e" min="5" max="120" step="5"></label>
+  <div class="row"><button id="b-1">1:3 테스트</button><button id="b-s">고릴라 vs 솔져</button><button id="b-20">20 vs 20</button><button id="b-100">100마리</button><button id="b-t">탱커 vs 솔져</button><button id="b-ta">탱커 vs 고릴라</button><button id="b-clr">지우기</button></div>`;
+const $ = (id) => document.getElementById(id);
+const sp = DEFS.ape.spring;
+$('o-f').value = sp.f; $('o-z').value = sp.z;
+const showSpring = () => { $('v-f').textContent = sp.f.toFixed(1); $('v-z').textContent = sp.z.toFixed(2); };
+showSpring();
+$('o-f').oninput = (e) => { sp.f = +e.target.value; showSpring(); };
+$('o-z').oninput = (e) => { sp.z = +e.target.value; showSpring(); };
+$('o-e').value = DEFS.ape.elbowMax; $('v-e').textContent = DEFS.ape.elbowMax + '°';
+$('o-e').oninput = (e) => { DEFS.ape.elbowMax = +e.target.value; $('v-e').textContent = e.target.value + '°'; };
+$('o-debug').onchange = (e) => (opts.debug = e.target.checked);
+$('o-slow').onchange = (e) => (opts.slow = e.target.checked);
+$('b-1').onclick = () => scene1();
+$('b-s').onclick = () => sceneSoldier(2, 10);
+$('b-20').onclick = () => sceneN(20, 20);
+$('b-100').onclick = () => sceneN(100, 30);
+$('b-t').onclick = () => sceneTanker(4, 10);
+$('b-ta').onclick = () => sceneTanker(6, 0, 1);
+$('b-clr').onclick = () => world.clear();
+
+window.addEventListener('keydown', (e) => {
+  if (e.key === 'd' || e.key === 'D') { opts.debug = !opts.debug; $('o-debug').checked = opts.debug; }
+  if (e.key === 's' || e.key === 'S') { opts.slow = !opts.slow; $('o-slow').checked = opts.slow; }
+  if (e.key === 'a' || e.key === 'A') for (const u of world.units) if (u.type === 'ape' && u.alive && !u.attacking) u.startWindup();
+});
+
+function scene1() {
+  world.clear();
+  const cy = (world.bounds.y0 + world.bounds.y1) / 2;
+  world.spawn('ape', W * 0.25, cy);
+  world.spawn('dummy', W * 0.62, cy - 50);
+  world.spawn('dummy', W * 0.7, cy + 40);
+  world.spawn('dummy', W * 0.78, cy - 10);
+}
+function sceneTanker(nT, nSol, nApe = 0) {
+  world.clear();
+  const b = world.bounds, h = b.y1 - b.y0;
+  for (let i = 0; i < nT; i++) world.spawn('tanker', W * 0.12 + Math.random() * W * 0.08, b.y0 + h * (0.25 + 0.5 * (i + 0.5) / nT));
+  for (let i = 0; i < nSol; i++) world.spawn('soldier', W * 0.7 + Math.random() * W * 0.15, b.y0 + h * (0.15 + 0.7 * Math.random()));
+  for (let i = 0; i < nApe; i++) world.spawn('ape', W * 0.75 + Math.random() * W * 0.1, b.y0 + h * (0.4 + 0.2 * Math.random()));
+}
+function sceneSoldier(nApe, nSol) {
+  world.clear();
+  const b = world.bounds, h = b.y1 - b.y0;
+  for (let i = 0; i < nApe; i++) world.spawn('ape', W * 0.15 + Math.random() * W * 0.1, b.y0 + h * (0.3 + 0.4 * Math.random()));
+  for (let i = 0; i < nSol; i++) world.spawn('soldier', W * 0.65 + Math.random() * W * 0.2, b.y0 + h * (0.15 + 0.7 * Math.random()));
+}
+function sceneN(nApe, nDummy) {
+  world.clear();
+  const b = world.bounds, h = b.y1 - b.y0;
+  for (let i = 0; i < nApe; i++) world.spawn('ape', b.x0 + 40 + Math.random() * W * 0.4, b.y0 + Math.random() * h);
+  for (let i = 0; i < nDummy; i++) world.spawn('dummy', W * 0.6 + Math.random() * W * 0.3, b.y0 + Math.random() * h);
+}
+
+// --- 입력: 클릭/드래그 배치 ---
+let down = false, lastPlace = { x: -999, y: 0 };
+function act(x, y, first) {
+  const b = world.bounds;
+  if (tool === 'hit') {
+    if (!first) return;
+    let best = null, bd = 50 * 50;
+    for (const u of world.units) {
+      if (!u.alive) continue;
+      const d = (u.x - x) ** 2 + (u.y - u.H * 0.5 - y) ** 2;
+      if (d < bd) { bd = d; best = u; }
+    }
+    if (best) {
+      best.takeHit(40, best.x - x || (Math.random() - 0.5), 0, 240);
+      best.freeze = 3;
+      world.camera.shake(2.5);
+    }
+    return;
+  }
+  if (y < b.y0 || y > b.y1) return;
+  if (!first && Math.hypot(x - lastPlace.x, y - lastPlace.y) < 28) return;
+  lastPlace = { x, y };
+  world.spawn(tool, x, y);
+}
+canvas.addEventListener('pointerdown', (e) => { down = true; act(e.clientX / ZOOM, e.clientY / ZOOM, true); });
+canvas.addEventListener('pointermove', (e) => { if (down) act(e.clientX / ZOOM, e.clientY / ZOOM, false); });
+window.addEventListener('pointerup', () => (down = false));
+
+// --- 승리 배너 ---
+const winEl = $('win');
+let shownWinner = null;
+function updateWinBanner() {
+  const w = world.winner;
+  if (w === shownWinner) return;
+  shownWinner = w;
+  if (w == null) { winEl.classList.remove('show'); return; }
+  const draw = w === 'draw';
+  winEl.querySelector('.dot').style.background = draw ? '#b0b0b8' : TEAMS[w].color;
+  winEl.querySelector('.t').textContent = draw ? '무승부' : `${TEAMS[w].name} 승리`;
+  winEl.querySelector('.s').textContent = draw ? '양팀 모두 전멸' : `생존 ${world.teamCount(w)}`;
+  winEl.classList.add('show');
+}
+$('b-new').onclick = () => world.clear();
+
+// --- 루프: 60Hz 고정 업데이트 + 렌더 보간 ---
+const STEP = 1 / 60;
+let acc = 0, last = performance.now(), fps = 60, fpsAcc = 0, fpsN = 0;
+function frame(now) {
+  const real = Math.min(0.25, (now - last) / 1000);
+  last = now;
+  fpsAcc += real; fpsN++;
+  if (fpsAcc > 0.5) { fps = Math.round(fpsN / fpsAcc); fpsAcc = 0; fpsN = 0; }
+  acc += real * (opts.slow ? 0.25 : 1);
+  while (acc >= STEP) { world.update(STEP); acc -= STEP; }
+
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, SW, SH);
+  ctx.setTransform(dpr * ZOOM, 0, 0, dpr * ZOOM, 0, 0);
+  world.render(ctx, acc / STEP, opts.debug);
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  drawCounter(ctx, world, SH, fps);
+  updateWinBanner();
+  requestAnimationFrame(frame);
+}
+scene1();
+window.__world = world; window.__scenes = { scene1, sceneSoldier, sceneN, sceneTanker }; window.__zoom = ZOOM;
+requestAnimationFrame(frame);

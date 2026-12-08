@@ -1,0 +1,110 @@
+// 유닛별 스탯과 공격 타이밍 (초)
+export const DEFS = {
+  ape: {
+    name: '고릴라',
+    height: 84,          // 기준 몸높이 H (px)
+    hp: 230,
+    mass: 3,
+    speed: 104,          // px/s 걷기 (솔져 52의 2배, 사용자 지정)
+    runSpeed: 160,       // px/s 갤럽(질주)
+    runDist: 2.6,        // ×H, 목표가 이보다 멀면 질주
+    accel: 170,
+    decel: 260,
+    attackDecel: 300,    // 공격 동작 중 감속 (돌진 후 미끄러지며 멈춤)
+    radius: 0.42,        // ×H, 분리용 반경
+    range: 0.62,         // ×H, 내려찍기 사거리
+    aoe: 0.42,           // ×H, 착지 범위
+    damage: 45,
+    chargeKill: 0.5,     // 돌진 첫 타격: 솔져 즉사 확률 (나머지는 기절)
+    chargeStun: 2.0,     // 돌진 첫 타격 기절 시간(초)
+    killHeal: 0.15,      // 처치당 최대 체력 대비 회복
+    rageTime: 3.0,       // 처치 후 공격력 증가 지속(초)
+    rageMul: 1.3,        // 그동안 공격력 배수
+    elbowMax: 15,
+    kneeMax: 60,         // 무릎 최대 굽힘(도)        // 팔꿈치 최대 굽힘(도). 작을수록 어깨 위주로 움직임
+    knock: 260,
+    windup: 0.40,
+    strike: 0.10,
+    recover: 0.45,
+    cooldown: 0.55,
+    spring: { f: 2.0, z: 0.8 },
+    colors: { body: '#3f3e45', far: '#2e2d33', plate: '#a89c8c', silver: '#5d5b66' },
+  },
+  soldier: {
+    name: '솔져',
+    height: 60,          // 사람 = 1 기준. 고릴라(84)가 보이는 키로 약 1.5배
+    hp: 60,
+    mass: 1,
+    speed: 52,           // px/s 걷기
+    accel: 260,
+    decel: 380,
+    radius: 0.3,         // ×H
+    range: 4.8,          // ×H, 사격 사거리
+    damage: 12,
+    knock: 70,
+    accuracy: 0.8,       // 명중 확률
+    bulletSpeed: 900,
+    windup: 0.35,        // 조준
+    strike: 0.08,        // 발사
+    recover: 0.45,       // 노리쇠 장전
+    cooldown: 0.7,
+    spring: { f: 3.0, z: 0.55 },
+    colors: {
+      uniform: '#7a8a4e', uniformFar: '#5f6d3b', pants: '#5d6a3c', pantsFar: '#48532e',
+      skin: '#efc49c', skinFar: '#d2a77f', helmet: '#56633a', boot: '#3a3330', belt: '#4a3a2a',
+      wood: '#9a6438', metal: '#3d3d42',
+    },
+  },
+  tanker: {
+    name: '탱커병',
+    height: 60,          // 솔져와 같은 키, 폭은 약 1.8배
+    hp: 170,
+    mass: 2.5,
+    speed: 30,           // px/s 평상시 느릿느릿
+    guardSpeed: 14,      // px/s 경계 자세(웅크림)로 다가갈 때
+    accel: 110,
+    decel: 220,
+    radius: 0.4,         // ×H
+    alertR: 5,           // ×H, 적이 이 안이면 웅크리고 방패 세움
+    range: 0.5,          // ×H, 방패 밀치기 사거리 (+상대 반경)
+    damage: 10,
+    knock: 230,
+    bashStun: 0.6,       // 밀치기에 맞은 상대 휘청(초), 고릴라 제외
+    bashLunge: 150,      // 밀치기 순간 전진 속도
+    bashPush: 160,       // 방패 앞으로 튀어나가는 양 (스프링 충격)
+    blockBullet: 0.1,    // 앞에서 온 총알 데미지 배수
+    blockMelee: 0.5,     // 앞에서 온 근접 데미지 배수
+    shieldBreakMin: 3,   // 고릴라 근접을 앞에서 막을 수 있는 횟수 (탱커마다 min~max 랜덤)
+    shieldBreakMax: 5,
+    stubborn: 0.2,       // 방패 잃어도 안 도망가고 버티다 죽는 비율
+    breakChance: 0.5,    // 나머지 중 방패가 깨지는 확률 (아니면 버리고 도망)
+    breakStun: 0.6,      // 방패 깨질 때 비틀거림(초)
+    nakedSpeed: 50,      // px/s 방패 없이 도망
+    panicSpeed: 145,     // px/s 방패 잃은 직후 전력 질주 (고릴라 질주 160보다 조금 느림, 사용자 지정)
+    panicTime: 3,        // 초, 전력 질주 시간
+    panicAccel: 600,     // 전력 질주 중 가속 (바로 튀어나가게)
+    rallyCount: 3,       // 주변에 방패 든 아군이 이만큼 있으면 버린 방패 주우러 감
+    rallyR: 3,           // ×H
+    allySeekR: 15,       // ×H, 이 안의 방패 든 아군 쪽으로 도망
+    hideDist: 1.2,       // ×H, 아군 뒤(적 반대편)에 숨는 거리
+    fetchSafe: 3,        // ×H, 방패 근처에 고릴라가 이 안이면 주우러 안 감
+    windup: 0.38,
+    strike: 0.14,
+    recover: 0.5,
+    cooldown: 1.0,
+    spring: { f: 2.2, z: 0.6 },
+    colors: {
+      uni: '#6b7346', uniFar: '#525935', pants: '#565d38', pantsFar: '#434929', vest: '#4b4f3a',
+      skin: '#efc49c', boot: '#3a3330', belt: '#3e3326', helm: '#7d838a', helmBand: '#666c73',
+      steel: '#9aa1a8', steelDark: '#6c737b', steelEdge: '#c3c8cd',
+    },
+  },
+  dummy: {
+    name: '허수아비',
+    height: 48,          // 사람 크기 기준 (고릴라가 사람의 약 1.5배)
+    hp: 90,
+    mass: 1,
+    radius: 0.32,
+    hat: '#d9a441',
+  },
+};
