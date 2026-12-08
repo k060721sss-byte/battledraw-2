@@ -106,6 +106,22 @@ $('b-rt').onclick = () => sceneVs('rhino', 2, 'tanker', 4);
 $('b-ra').onclick = () => sceneVs('rhino', 1, 'ape', 2);
 $('b-clr').onclick = () => world.clear();
 
+// 스페이스바: 일시정지 / 재개
+let paused = false;
+const pauseTag = document.createElement('div');
+pauseTag.textContent = '⏸ 일시정지 (스페이스바로 재개)';
+pauseTag.style.cssText = 'position:fixed;top:12px;left:50%;transform:translateX(-50%);padding:6px 14px;border-radius:999px;background:rgba(0,0,0,.65);color:#fff;font:600 13px sans-serif;pointer-events:none;display:none;z-index:50';
+document.body.appendChild(pauseTag);
+window.addEventListener('keydown', (e) => {
+  if (e.code !== 'Space' || e.repeat) return;
+  const t = e.target;
+  if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA')) return;
+  e.preventDefault();
+  if (document.activeElement && document.activeElement.tagName === 'BUTTON') document.activeElement.blur();
+  paused = !paused;
+  pauseTag.style.display = paused ? 'block' : 'none';
+});
+
 window.addEventListener('keydown', (e) => {
   if (!DEV) return;
   if (e.key === 'd' || e.key === 'D') { opts.debug = !opts.debug; $('o-debug').checked = opts.debug; }
@@ -223,8 +239,10 @@ function frame(now) {
   last = now;
   fpsAcc += real; fpsN++;
   if (fpsAcc > 0.5) { fps = Math.round(fpsN / fpsAcc); fpsAcc = 0; fpsN = 0; }
-  acc += real * (opts.slow ? 0.25 : 1);
-  while (acc >= STEP) { world.update(STEP); acc -= STEP; }
+  if (!paused) {
+    acc += real * (opts.slow ? 0.25 : 1);
+    while (acc >= STEP) { world.update(STEP); acc -= STEP; }
+  }
 
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   ctx.drawImage(paper, 0, 0, SW, SH);
