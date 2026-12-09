@@ -39,14 +39,21 @@ export class World {
   spawn(type, x, y, team = this.teamMode ? (x < this.midX ? 0 : 1) : null) {
     const u = new TYPES[type](this, x, y);
     u.team = team;
+    this.faceTeam(u);
     this.units.push(u);
     return u;
+  }
+  // 팀전: 파랑은 오른쪽, 빨강은 왼쪽(상대 진영)을 바라봄
+  faceTeam(u) {
+    if (u.team == null) return;
+    u.facing = u.team === 0 ? 1 : -1;
+    if (u.heading !== undefined) u.heading = u.facing > 0 ? 0 : Math.PI;
   }
   // 팀전 on/off: 기존 유닛도 위치 기준으로 팀 재지정 (off면 팀 없음)
   setTeamMode(on) {
     this.teamMode = on; this.battle = false; this.winner = null; this.time = 0;
     this.phase = on && !this.autoStart ? 'prep' : 'fight';
-    for (const u of this.units) u.team = on ? (u.x < this.midX ? 0 : 1) : null;
+    for (const u of this.units) { u.team = on ? (u.x < this.midX ? 0 : 1) : null; this.faceTeam(u); }
   }
   start() { this.phase = 'fight'; this.time = 0; }
   get canStart() { return this.teamMode && this.phase === 'prep' && this.teamCount(0) > 0 && this.teamCount(1) > 0; }
