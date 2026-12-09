@@ -144,6 +144,8 @@ export const DEFS = {
     radius: 0.55,        // ×H
     range: 0.55,         // ×H, 들이받기 사거리 (코끝 기준 추가 거리)
     damage: 30,          // 가까운 적 들이받기
+    goreSide: 40,        // 들이받기 옆 최대 피해
+    goreBack: 30,        // 들이받기 뒤 최대 피해
     knock: 260,
     windup: 0.45,
     strike: 0.14,
