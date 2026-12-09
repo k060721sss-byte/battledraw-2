@@ -3,6 +3,8 @@ import { Spring } from '../anim/Spring.js';
 import { solve2 } from '../anim/IK.js';
 import { Gait } from '../anim/Gait.js';
 import { clamp, lerp } from '../anim/Ease.js';
+import { dodge } from '../ai/Dodge.js';
+const dgo = { x: 0, y: 0, k: 1 };
 import { findTarget, separation, isFoe } from '../ai/Steering.js';
 import * as FX from '../fx/effects.js';
 import * as SFX from '../audio/Sfx.js';
@@ -93,6 +95,13 @@ export class Viking extends Unit {
     separation(this, this.world.grid, sep);
     dvx += sep.x * d.speed * 1.5; dvy += sep.y * d.speed * 1.5;
     this.running = running;
+
+    // 코뿔소 돌진 회피
+    if (this.state !== 'hit' && dodge(this, dt, dgo)) {
+      if (this.attacking) this.setState('move');
+      this.engaged = false;
+      dvx = dgo.x * maxS * dgo.k; dvy = dgo.y * maxS * dgo.k;
+    }
 
     // --- 물리 ---
     const speed0 = Math.hypot(this.vx, this.vy);

@@ -86,7 +86,8 @@ export class Rhino extends Unit {
       if (t && !this.hitSet.has(t)) {
         const want = Math.atan2((t.y - this.y) * 1.2, t.x - this.x);
         const ax = (t.x - this.x) * Math.cos(this.heading) + (t.y - this.y) * Math.sin(this.heading);
-        if (ax > 0.3 * H) this.heading += clamp(angDiff(this.heading, want), -d.turnRate * dt, d.turnRate * dt);
+        const dg = t.dg && t.dg.delay <= 0 && (t.dg.mode === 'side' || t.dg.mode === 'late');   // 옆으로 피하는 상대는 못 따라감(직진 고정)
+        if (ax > 0.3 * H && !dg) this.heading += clamp(angDiff(this.heading, want), -d.turnRate * dt, d.turnRate * dt);
       }
       const sp = d.chargeSpeed * vs;
       dvx = Math.cos(this.heading) * sp; dvy = Math.sin(this.heading) * sp * 0.75;
@@ -130,7 +131,7 @@ export class Rhino extends Unit {
       const dist = Math.hypot(dx, dy * 1.4), l = Math.hypot(dx, dy) || 1;
       const reach = d.range * H + this.radius + t.radius;   // 몸 반경 + 상대 반경 + 뿔 거리
       this.facing = Math.sign(dx) || this.facing;
-      if (this.cooldown <= 0 && dist > d.chargeMin * H && dist < d.chargeRange * H) this.setState('aim');
+      if (this.cooldown <= 0 && dist > d.chargeMin * H && dist < d.chargeRange * H) { this.chargeId = (this.chargeId || 0) + 1; this.setState('aim'); }
       else if (dist > reach * 0.9) { dvx = (dx / l) * d.speed * vs; dvy = (dy / l) * d.speed * vs; }
       else if (this.cooldown <= 0) this.setState('windup');
     }

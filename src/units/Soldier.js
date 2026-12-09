@@ -3,6 +3,8 @@ import { Spring } from '../anim/Spring.js';
 import { solve2 } from '../anim/IK.js';
 import { Gait } from '../anim/Gait.js';
 import { clamp, lerp } from '../anim/Ease.js';
+import { dodge } from '../ai/Dodge.js';
+const dgo = { x: 0, y: 0, k: 1 };
 import { findTarget, separation } from '../ai/Steering.js';
 import * as FX from '../fx/effects.js';
 import { initMorale, updateMorale, addFear, scareAllies, MORALE } from '../ai/Morale.js';
@@ -108,6 +110,13 @@ export class Soldier extends Unit {
     dvx += sep.x * maxS * sk; dvy += sep.y * maxS * sk;
     const speed0 = Math.hypot(this.vx, this.vy);
     if (!this.attacking && this.state !== 'hit') this.setStateKeep(speed0 > 6 ? 'move' : 'idle');
+
+    // 코뿔소 돌진 회피
+    if (this.state !== 'hit' && dodge(this, dt, dgo)) {
+      if (this.attacking) this.setState('move');
+      this.engaged = false;
+      dvx = dgo.x * maxS * dgo.k; dvy = dgo.y * maxS * dgo.k;
+    }
 
     // --- 물리 ---
     const dl = Math.hypot(dvx, dvy), cl = speed0;
