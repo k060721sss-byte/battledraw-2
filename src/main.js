@@ -59,7 +59,15 @@ const ICON = {
 };
 eraseBtn = document.createElement('button'); eraseBtn.innerHTML = ICON.erase; eraseBtn.dataset.tip = '지우개'; eraseBtn.setAttribute('aria-label', '지우개');
 const clearBtn = document.createElement('button'); clearBtn.innerHTML = ICON.clear; clearBtn.dataset.tip = '전체 비우기'; clearBtn.setAttribute('aria-label', '전체 비우기');
-tools2.append(eraseBtn, clearBtn);
+const sndBtn = document.createElement('button');
+const SND = {
+  on: '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9.5v5h3.5L12 18.5v-13L7.5 9.5H4z"/><path d="M15.5 9a4 4 0 0 1 0 6M18 6.5a7.5 7.5 0 0 1 0 11"/></svg>',
+  off: '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9.5v5h3.5L12 18.5v-13L7.5 9.5H4z"/><path d="M16 9.5l5 5M21 9.5l-5 5"/></svg>',
+};
+function syncSnd() { const m = SFX.isMuted(); sndBtn.innerHTML = m ? SND.off : SND.on; sndBtn.dataset.tip = m ? '소리 켜기' : '소리 끄기'; sndBtn.setAttribute('aria-label', sndBtn.dataset.tip); }
+sndBtn.onclick = () => { SFX.unlock(); SFX.setMuted(!SFX.isMuted()); syncSnd(); };
+syncSnd();
+tools2.append(eraseBtn, clearBtn, sndBtn);
 const sep2 = document.createElement('i');
 palEl.append(sep2, tools2);
 function setErase(on) {
@@ -109,15 +117,16 @@ $('b-clr').onclick = () => world.clear();
 // 일시정지 / 속도 (스페이스바 = 일시정지 토글)
 let paused = false, speed = 1;
 const ctl = $('ctl'), pauseBtn = $('c-pause'), timerEl = $('c-time');
-const speedBtns = [...ctl.querySelectorAll('[data-speed]')];
+const speedBtn = $('c-speed');
 function syncCtl() {
   pauseBtn.textContent = paused ? '▶' : '⏸';
   pauseBtn.classList.toggle('on', paused);
-  for (const b of speedBtns) b.classList.toggle('on', +b.dataset.speed === speed);
+  speedBtn.textContent = `${speed}×`;
+  speedBtn.classList.toggle('on', speed !== 1);
 }
 function setPaused(v) { paused = v; syncCtl(); }
 pauseBtn.onclick = () => setPaused(!paused);
-for (const b of speedBtns) b.onclick = () => { speed = +b.dataset.speed; syncCtl(); };
+speedBtn.onclick = () => { speed = speed === 1 ? 2 : 1; syncCtl(); };
 syncCtl();
 window.addEventListener('keydown', (e) => {
   if (e.code !== 'Space' || e.repeat) return;
@@ -240,10 +249,6 @@ const teamEl = $('o-team');
 teamEl.checked = world.teamMode;
 teamEl.onchange = () => world.setTeamMode(teamEl.checked);
 
-// --- 소리 켜기/끄기 (오른쪽 아래) ---
-const sndEl = $('o-sound');
-sndEl.checked = !SFX.isMuted();
-sndEl.onchange = () => { SFX.unlock(); SFX.setMuted(!sndEl.checked); };
 window.addEventListener('keydown', () => SFX.unlock());
 SFX.setPan((x) => ((x * ZOOM) / SW) * 1.4 - 0.7);
 
