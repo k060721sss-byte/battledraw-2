@@ -212,7 +212,7 @@ export class Rhino extends Unit {
         } else if (human) {
           o.takeHit(o.hp + 999, kx, ky * 2, d.chargeKnock * pow);
         } else {
-          o.takeHit(d.chargeDamage * pow * rnd(0.9, 1.1), kx, ky * 2, d.chargeKnock * pow);
+          o.takeHit(d.chargeDamage * (o.type === 'ape' ? d.apeMul : 1) * pow * rnd(0.9, 1.1), kx, ky * 2, d.chargeKnock * pow);
           if (o.alive && o.type !== 'ape') o.stun?.(d.chargeStun);
           if ((o.def.mass ?? 1) >= d.stopMass) stopped = true;
         }
@@ -270,7 +270,7 @@ export class Rhino extends Unit {
       const ax = (o.x - this.x) * f, ay = Math.abs(o.y - this.y) * 1.6;
       if (ax > -0.1 * H - o.radius && ax < (d.range + 1.1) * H + o.radius && ay < 0.7 * H + o.radius) {
         const zone = ax < 0 ? d.goreBack : ay > 0.35 * H ? d.goreSide : d.damage;   // 뒤 25 / 옆 30 / 정면 40
-        o.takeHit(zone * rnd(0.9, 1.0), f, (o.y - this.y) * 0.02, d.knock);
+        o.takeHit(zone * (o.type === 'ape' ? d.apeMul : 1) * rnd(0.9, 1.0), f, (o.y - this.y) * 0.02, d.knock);
         if (o.alive && !o.blocked && o.type !== 'ape') o.stun?.(0.4);
         o.freeze = 3; hit++;
       }
