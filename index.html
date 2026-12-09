@@ -64,6 +64,16 @@
   #hud .row em { font-style: normal; font-weight: 700; min-width: 12px; }
   #hud .row span { color: #b0b0b8; }
   #hud .fps { font-size: 10.5px; color: #b0b0b8; }
+  #ctl { position: fixed; left: 50%; top: 14px; transform: translateX(-50%); z-index: 5; display: flex; align-items: center; gap: 2px; padding: 3px 6px 3px 12px; border-radius: 999px;
+    background: rgba(255,255,255,.85); border: 1px solid rgba(0,0,0,.08); font-family: "Inter", system-ui, sans-serif; font-size: 12px; color: #1c1c1f; user-select: none; }
+  #ctl #c-time { font-weight: 700; font-variant-numeric: tabular-nums; margin-right: 6px; min-width: 30px; }
+  #ctl button { border: 0; background: none; padding: 3px 7px; border-radius: 999px; font: 600 12px inherit; font-family: inherit; color: #8a8a93; cursor: pointer; }
+  #ctl button:hover { color: #1c1c1f; }
+  #ctl button.on { background: #1c1c1f; color: #fff; }
+  #b-start { position: fixed; left: 50%; top: 46%; transform: translate(-50%, 6px); z-index: 6; padding: 8px 22px; border: 0; border-radius: 999px; background: #1c1c1f; color: #fff;
+    font: 700 14px "Inter", system-ui, sans-serif; cursor: pointer; opacity: 0; pointer-events: none; transition: opacity .2s, transform .2s; box-shadow: 0 4px 14px rgba(0,0,0,.18); }
+  #b-start.show { opacity: 1; pointer-events: auto; transform: translate(-50%, 0); }
+  #b-start:hover { background: #38383d; }
   #title { position: fixed; left: 0; top: 0; z-index: 20; pointer-events: none; transform-origin: 0 0; white-space: nowrap;
     font: 900 80px/.86 "Inter", system-ui, sans-serif; letter-spacing: -.045em; color: #1c1c1f; padding: 30px 20px 20px 14px; visibility: hidden; }
   #title .l { display: block; position: relative; width: max-content; }
@@ -101,6 +111,8 @@ t.animate([
 <canvas id="game"></canvas>
 <div id="help">클릭/드래그: 배치 · 때리기 도구로 유닛 클릭: 피격 테스트<br/>키: [A] 선택 없이 모든 고릴라 공격 · [S] 슬로모 · [D] 디버그 점</div>
 <div id="hud"></div>
+<div id="ctl"><span id="c-time">0:00</span><button id="c-pause" title="일시정지 (스페이스)">⏸</button><button data-speed="0.5">½×</button><button data-speed="1">1×</button><button data-speed="2">2×</button></div>
+<button id="b-start">시작</button>
 <div id="palette"></div>
 <div id="win"><span class="dot"></span><div><div class="t"></div><div class="s"></div></div><button id="b-new">새 전투</button></div>
 <div id="debug"></div>

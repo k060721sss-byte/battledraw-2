@@ -106,21 +106,39 @@ $('b-rt').onclick = () => sceneVs('rhino', 2, 'tanker', 4);
 $('b-ra').onclick = () => sceneVs('rhino', 1, 'ape', 2);
 $('b-clr').onclick = () => world.clear();
 
-// 스페이스바: 일시정지 / 재개
-let paused = false;
-const pauseTag = document.createElement('div');
-pauseTag.textContent = '⏸ 일시정지 (스페이스바로 재개)';
-pauseTag.style.cssText = 'position:fixed;top:12px;left:50%;transform:translateX(-50%);padding:6px 14px;border-radius:999px;background:rgba(0,0,0,.65);color:#fff;font:600 13px sans-serif;pointer-events:none;display:none;z-index:50';
-document.body.appendChild(pauseTag);
+// 일시정지 / 속도 (스페이스바 = 일시정지 토글)
+let paused = false, speed = 1;
+const ctl = $('ctl'), pauseBtn = $('c-pause'), timerEl = $('c-time');
+const speedBtns = [...ctl.querySelectorAll('[data-speed]')];
+function syncCtl() {
+  pauseBtn.textContent = paused ? '▶' : '⏸';
+  pauseBtn.classList.toggle('on', paused);
+  for (const b of speedBtns) b.classList.toggle('on', +b.dataset.speed === speed);
+}
+function setPaused(v) { paused = v; syncCtl(); }
+pauseBtn.onclick = () => setPaused(!paused);
+for (const b of speedBtns) b.onclick = () => { speed = +b.dataset.speed; syncCtl(); };
+syncCtl();
 window.addEventListener('keydown', (e) => {
   if (e.code !== 'Space' || e.repeat) return;
   const t = e.target;
   if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA')) return;
   e.preventDefault();
   if (document.activeElement && document.activeElement.tagName === 'BUTTON') document.activeElement.blur();
-  paused = !paused;
-  pauseTag.style.display = paused ? 'block' : 'none';
+  setPaused(!paused);
 });
+
+// 전투 타이머 + 팀전 시작 버튼
+const startBtn = $('b-start');
+world.autoStart = DEV;
+startBtn.onclick = () => { world.start(); };
+let timerSig = '';
+const fmt = (t) => `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, '0')}`;
+function updateTimer() {
+  const t = fmt(world.time);
+  if (t !== timerSig) { timerSig = t; timerEl.textContent = t; }
+  startBtn.classList.toggle('show', world.canStart);
+}
 
 window.addEventListener('keydown', (e) => {
   if (!DEV) return;
@@ -211,7 +229,7 @@ function updateWinBanner() {
   const draw = w === 'draw';
   winEl.querySelector('.dot').style.background = draw ? '#b0b0b8' : TEAMS[w].color;
   winEl.querySelector('.t').textContent = draw ? '무승부' : `${TEAMS[w].name} 승리`;
-  winEl.querySelector('.s').textContent = draw ? '양팀 모두 전멸' : `생존 ${world.teamCount(w)}`;
+  winEl.querySelector('.s').textContent = draw ? '양팀 모두 전멸' : `생존 ${world.teamCount(w)} · ${fmt(world.time)}`;
   winEl.classList.add('show');
   SFX.win(draw);
 }
@@ -240,7 +258,7 @@ function frame(now) {
   fpsAcc += real; fpsN++;
   if (fpsAcc > 0.5) { fps = Math.round(fpsN / fpsAcc); fpsAcc = 0; fpsN = 0; }
   if (!paused) {
-    acc += real * (opts.slow ? 0.25 : 1);
+    acc += real * speed * (opts.slow ? 0.25 : 1);
     while (acc >= STEP) { world.update(STEP); acc -= STEP; }
   }
 
@@ -250,7 +268,7 @@ function frame(now) {
   world.render(ctx, acc / STEP, opts.debug);
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   if (hudT++ % 10 === 0) hud(fps);
-  updateWinBanner();
+  updateWinBanner(); updateTimer();
   requestAnimationFrame(frame);
 }
 if (DEV) scene1();
