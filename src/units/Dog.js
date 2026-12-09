@@ -136,6 +136,8 @@ export class Dog extends Unit {
       } else if (shielded) {
         this.flankMove(t, vs, fdir);
         dvx = fdir.x; dvy = fdir.y;
+      } else if (this.surround(t, vs, fdir, dt)) {
+        dvx = fdir.x; dvy = fdir.y;
       } else {
         const l = Math.hypot(tdx, tdy) || 1;
         if (td > reach) {
@@ -300,6 +302,64 @@ export class Dog extends Unit {
     const bx = -rx / (Math.hypot(rx, ry) || 1);
     if (!inFront && td < reach * 1.15 && this.cooldown <= 0 && bx * t.facing > -0.15) this.startWindup(t);
     if (l > 0.9 * H && Math.abs(dx) > 0.3 * H) this.faceTo(dx); else this.faceTo(t.x - this.x);
+  }
+
+  // 포위: 거의 가만히 있는 목표에 3마리 이상 붙으면 둘레에 고르게 나눠 서서 여러 방향에서 물기
+  surround(t, vs, out, dt) {
+    const d = this.def, H = this.H;
+    this.tSpd = lerp(this.tSpd ?? 0, Math.hypot(t.vx || 0, t.vy || 0), Math.min(1, dt * 3));
+    if (this.tSpd > d.ringSlow) return false;
+    const mates = [];
+    for (const o of this.world.units) if (o.alive && o.type === 'dog' && o.target === t && !isFoe(this, o) && !o.fleeing) mates.push(o);
+    if (mates.length < d.packMin) return false;
+    mates.sort((a, b) => a.id - b.id);
+    const n = mates.length;
+    if (mates.indexOf(this) < 0) return false;
+    // 기준 각: 무리가 처음 몰려온 쪽 (포위가 풀리면 다시 정함)
+    const now = this.world.time || this.time;
+    if (!t._ring || now - t._ring.t > 1) {
+      let cx = 0, cy = 0; for (const o of mates) { cx += o.x; cy += o.y; }
+      t._ring = { a: Math.atan2((cy / n - t.y) * 1.4, cx / n - t.x), t: now };
+    }
+    t._ring.t = now;
+    // 자리 배정: 다들 덜 돌아가도록 (가까운 자리끼리 짝). 프레임당 한 번만 계산
+    const R0 = t._ring;
+    if (R0.f !== now || R0.n !== n) {
+      R0.f = now; R0.n = n; R0.slot = new Map();
+      const slots = []; for (let i = 0; i < n; i++) slots.push(R0.a + (i - (n - 1) / 2) * (Math.PI * 2 / n));
+      const ang = mates.map((o) => Math.atan2((o.y - t.y) * 1.4, o.x - t.x));
+      const used = new Array(n).fill(false);
+      const dist = (x, y) => Math.abs(Math.atan2(Math.sin(x - y), Math.cos(x - y)));
+      // 탐욕 배정: 가장 가까운 (들개, 자리) 쌍부터
+      const pairs = [];
+      for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) pairs.push([dist(ang[i], slots[j]), i, j]);
+      pairs.sort((p, q) => p[0] - q[0]);
+      for (const [, i, j] of pairs) if (!R0.slot.has(mates[i]) && !used[j]) { R0.slot.set(mates[i], slots[j]); used[j] = true; }
+    }
+    const a = R0.slot.get(this);
+    const reach = d.range * H + this.radius + t.radius;
+    const rx = this.x - t.x, ry = (this.y - t.y) * 1.4, td = Math.hypot(rx, ry);
+    const ca = Math.atan2(ry, rx);
+    let da = a - ca; da = Math.atan2(Math.sin(da), Math.cos(da));
+    let gx, gy;
+    if (Math.abs(da) > 0.5) {
+      // 자리까지 목표 둘레를 돌아서 감 (목표를 가로지르지 않음)
+      const R = Math.max(reach * 1.4, 1.3 * H), sd = Math.sign(da);
+      const ux = rx / (td || 1), uy = ry / (td || 1);
+      const rad = clamp((R - td) / H, -1, 1);
+      gx = -uy * sd + ux * rad; gy = (ux * sd + uy * rad) / 1.4;
+      const l = Math.hypot(gx, gy) || 1, sp = d.runSpeed * vs;
+      out.x = gx / l * sp; out.y = gy / l * sp;
+      this.faceTo(out.x, 0.05);
+    } else {
+      const R = reach * 0.9;
+      gx = t.x + Math.cos(a) * R - this.x; gy = t.y + Math.sin(a) * R / 1.4 - this.y;
+      const l = Math.hypot(gx, gy), sp = (l > 2.5 * H ? d.runSpeed : d.speed * 1.4) * Math.min(1, l / (0.5 * H) + 0.2) * vs;
+      out.x = l > 0.05 * H ? gx / l * sp : 0; out.y = l > 0.05 * H ? gy / l * sp : 0;
+      this.faceTo(t.x - this.x);
+      if (td < reach * 1.2 && this.cooldown <= 0) this.startWindup(t);
+    }
+    return true;
   }
 
   // 코뿔소 돌진(조준·돌진) 경로에 있으면 옆으로 튐. 반응 빠르고 거의 다 피함

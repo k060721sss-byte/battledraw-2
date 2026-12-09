@@ -200,13 +200,14 @@ export const DEFS = {
     recover: 0.3,
     cooldown: 0.55,
     leapSpeed: 260,
-    dodge: 0.35,         // 총알 회피 확률
+    dodge: 0.2,          // 총알 회피 확률 (사용자 요청으로 0.35→0.2)
     dodgeKick: 140,
     packR: 4,            // ×H, 무리로 보는 반경
     packMin: 3,          // 이 이상 모이면 한꺼번에 덤빔
     packHold: 2.5,       // 한 번 덤비기 시작하면 무리가 줄어도 이 시간(초) 동안은 계속
     stalkR: 3.2,         // ×H, 무리가 덜 모였을 땐 이 거리에서 맴돎
     flankR: 0.9,         // ×H, 방패병 등 뒤로 돌아갈 거리
+    ringSlow: 30,        // px/s, 목표가 이보다 느리면 3마리 이상일 때 둘러쌈
     fleeNear: 8,         // ×H, 혼자일 때 적이 이 안이면 도망
     fleeSafe: 11,        // ×H, 이만큼 벌어지면 멈춰서 경계(서성임)
     fleeTurn: 5,         // rad/s, 도망 방향 꺾는 속도 (지그재그 방지)
