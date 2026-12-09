@@ -212,7 +212,7 @@ export class Rhino extends Unit {
         side++;
         const kx = c * 0.4 - s * sd, ky = s * 0.4 + c * sd;
         if (o.type === 'tanker' && o.shieldOn) o.blocked = false;
-        o.takeHit(d.sideDamage * pow, kx, ky * 2, d.sideKnock * pow);
+        o.takeHit(d.sideDamage * (0.7 + 0.3 * pow), kx, ky * 2, d.sideKnock * pow);
         if (o.alive && o.type !== 'ape') o.stun?.(d.sideStun);
         if ((o.def.mass ?? 1) >= d.stopMass * 1.5) stopped = true;
       }

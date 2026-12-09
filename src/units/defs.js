@@ -167,7 +167,7 @@ export const DEFS = {
     sideW: 0.8,          // ×H, 몸통 옆 판정 반폭 (스치면 옆으로 튕김)
     tankerKill: 0.9,     // 탱커 뿔 정면: 방패 날아가며 90% 즉사, 나머지 기절 (사용자 지정)
     tankerStun: 3.0,
-    sideDamage: 30,      // 몸통 옆에 스친 적 (솔져 체력 절반, 사용자: 꽤 아프게)
+    sideDamage: 50,      // 몸통 옆에 스친 적 (솔져 체력 절반, 사용자: 꽤 아프게)
     sideKnock: 300,
     sideStun: 1.0,
     hornSlow: 0.85,      // 뿔로 한 명 받을 때마다 속도 ×0.85
