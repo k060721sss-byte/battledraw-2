@@ -136,7 +136,7 @@ export const DEFS = {
   rhino: {
     name: '코뿔소',
     height: 57,          // 어깨 높이 (사람 키 60의 95%, 사용자 지정), 몸길이 약 2.3H
-    hp: 360,
+    hp: 500,
     mass: 6,
     speed: 42,           // px/s 평소 느릿느릿
     accel: 120,
@@ -152,7 +152,7 @@ export const DEFS = {
     recover: 0.5,
     backSpeed: 70,       // 물러나는 속도 (약 0.8H)
     lungeSpeed: 150,     // 짧은 돌진 속도
-    goreCooldown: 0.9,
+    goreCooldown: 0.5,
     chargeMin: 2.4,      // ×H, 이보다 멀면 돌진 준비
     chargeRange: 20,     // ×H, 이 안이면 돌진
     aimTime: 0.8,        // 땅 긁으며 노려보기(초)
@@ -163,7 +163,7 @@ export const DEFS = {
     overrun: 1.5,        // ×H, 목표를 이만큼 지나치면 멈춤
     brakeDecel: 300,     // 미끄러지며 멈춤
     restTime: 1.1,       // 멈춘 뒤 숨 고르기(초)
-    cooldown: 1.6,       // 다음 돌진까지
+    cooldown: 0.9,       // 다음 돌진까지
     chargeDamage: 70,    // 사람 외(고릴라 등)에게 뿔 정면 피해 (최고 속도 기준)
     chargeKnock: 520,
     chargeStun: 1.2,
