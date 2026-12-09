@@ -114,7 +114,7 @@ export class Rhino extends Unit {
       acc = d.decel;
       if (t) { this.facing = Math.sign(t.x - this.x) || this.facing; }
       if (this.stateTime % 0.3 < dt) { FX.dust(this.world.particles, this.x + this.facing * 0.2 * H, this.y, 2, 0.5); }
-      if (this.stateTime > d.aimTime) {
+      if (this.stateTime > d.aimTime * (this.chargeId > 1 ? 0.8 : 1)) {   // 첫 돌진 이후(전투 중)엔 준비 20% 단축
         if (t) this.heading = Math.atan2((t.y - this.y) * 1.2, t.x - this.x);
         this.facing = Math.sign(Math.cos(this.heading)) || this.facing;
         this.chargeDist = 0; this.hitSet.clear(); this.hornCount = 0; this.aimX = t ? t.x : this.x + this.facing * 4 * H;
