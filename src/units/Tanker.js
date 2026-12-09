@@ -285,7 +285,8 @@ export class Tanker extends Unit {
       const dd = Math.hypot(o.x - this.x, o.y - this.y);
       if (dd < ad) { ad = dd; ally = o; }
     }
-    if (ally) {
+    if (this.hidePref === undefined) this.hidePref = Math.random() < 0.5;   // 난전: 아군 뒤에 숨을지 그냥 도망갈지 (방패 잃을 때마다 랜덤)
+    if (ally && this.hidePref) {
       let gx = ally.x, gy = ally.y;
       if (threat) {
         const ax = ally.x - threat.x, ay = ally.y - threat.y, al = Math.hypot(ax, ay) || 1;
@@ -316,7 +317,7 @@ export class Tanker extends Unit {
     SFX.shieldPick(this.x);
     const d = this.def;
     this.shieldOn = true; this.shieldHits = 0; this.shieldLimit = randInt(d.shieldBreakMin, d.shieldBreakMax);
-    this.mode = ''; this.fleeing = false; this.fear = 0; this.hiding = false;
+    this.mode = ''; this.fleeing = false; this.fear = 0; this.hiding = false; this.hidePref = undefined;
     this.facing = sh.facing;
     this.sCrouch.impulse(2); this.sShieldRot.impulse(1.5);
     FX.dust(this.world.particles, sh.cx, sh.cy, 4, 0.6);
