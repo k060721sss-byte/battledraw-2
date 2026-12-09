@@ -382,7 +382,7 @@ export class Dog extends Unit {
     const key = r.id + ':' + (r.chargeId || 0);
     if (!g || g.key !== key) {
       // 조준 중엔 목표가 나일 때만 대비, 돌진하면 경로 위 들개 모두
-      this.rdg = { key, sd: Math.sign(lat) || (Math.random() < 0.5 ? -1 : 1), delay: Math.random() < d.rhinoMiss ? rnd(0.35, 0.5) : rnd(0.03, 0.12) };
+      this.rdg = { key, sd: Math.sign(lat) || (Math.random() < 0.5 ? -1 : 1), delay: Math.random() < Math.min(0.55, d.rhinoMiss + 0.06 * this.nearAllies(4 * H)) ? rnd(0.35, 0.5) : rnd(0.03, 0.12) };
       return false;
     }
     if (ax < -0.2 * r.H) return false;                                 // 이미 지나감
@@ -400,6 +400,8 @@ export class Dog extends Unit {
     if (!g.jumped) { g.jumped = true; this.sBob.impulse(-0.3 * H); this.sTail.impulse(2); }
     return true;
   }
+
+  nearAllies(r) { let n = 0; this.world.grid.query(this.x, this.y, r, (o) => { if (o !== this && o.alive && !isFoe(this, o)) n++; }); return n; }
 
   // 물기: 뒤에서 물면 방패에 안 막힘 (공격 방향 = 들개 → 목표)
   bite(t) {

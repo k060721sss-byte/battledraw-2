@@ -147,16 +147,18 @@ export const DEFS = {
     goreSide: 30,        // 들이받기 옆 최대 피해
     goreBack: 25,        // 들이받기 뒤 최대 피해
     knock: 260,
-    windup: 0.45,
-    strike: 0.14,
+    windup: 0.45,        // 뒤로 물러남(앞 75%) + 머리 낮춤
+    strike: 0.3,         // 짧은 돌진, 끝에서 머리 쳐올리며 판정
     recover: 0.5,
+    backSpeed: 70,       // 물러나는 속도 (약 0.8H)
+    lungeSpeed: 150,     // 짧은 돌진 속도
     goreCooldown: 0.9,
     chargeMin: 2.4,      // ×H, 이보다 멀면 돌진 준비
     chargeRange: 20,     // ×H, 이 안이면 돌진
     aimTime: 0.8,        // 땅 긁으며 노려보기(초)
     chargeSpeed: 240,    // px/s 돌진 최고 속도 (고릴라 질주 160보다 빠름)
     chargeAccel: 380,    // 가속
-    turnRate: 0.6,       // rad/s 돌진 중 방향 전환 (느림)
+    turnRate: 0.9,       // rad/s 돌진 중 방향 전환 (느림)
     chargeMax: 8,        // ×H, 최소 돌진 거리 (목표까지 거리 + 3H와 비교해 큰 쪽)
     overrun: 1.5,        // ×H, 목표를 이만큼 지나치면 멈춤
     brakeDecel: 300,     // 미끄러지며 멈춤
@@ -213,9 +215,9 @@ export const DEFS = {
     fleeTurn: 5,         // rad/s, 도망 방향 꺾는 속도 (지그재그 방지)
     fleeMax: 5,          // 혼자 버틴 시간(초)이 이만큼 되면 돌아서서 덤빔
     braveTime: 6,        // 그 뒤 이 시간 동안은 다시 안 도망
-    rhinoSee: 0.75,      // 초, 돌진에 부딪히기 이만큼 전이면 옆으로 튐
-    rhinoDodgeK: 1.2,    // 회피 속도 (달리기 배수)
-    rhinoMiss: 0.08,     // 늦게 반응해서 받힐 확률
+    rhinoSee: 0.4,      // 초, 돌진에 부딪히기 이만큼 전이면 옆으로 튐
+    rhinoDodgeK: 0.9,    // 회피 속도 (달리기 배수)
+    rhinoMiss: 0.3,     // 늦게 반응해서 받힐 확률
     spring: { f: 3.5, z: 0.45 },
     colors: [
       { body: '#b48a5a', far: '#8a6640', back: '#6e5236', belly: '#dcc5a0' },   // 황갈

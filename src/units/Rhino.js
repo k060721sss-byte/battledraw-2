@@ -124,8 +124,17 @@ export class Rhino extends Unit {
       }
     } else if (this.attacking) {
       acc = d.decel;
+      // 근접 들이받기: 뒤로 물러났다가(windup) 짧게 돌진(strike) 후 미끄러짐
+      if (st === 'windup') {
+        if (this.stateTime < d.windup * 0.75) { dvx = -this.facing * d.backSpeed * vs; acc = d.accel * 3; }
+        if (this.stateTime % 0.12 < dt) FX.dust(this.world.particles, this.x + this.facing * 0.2 * H, this.y, 1, 0.4);
+      } else if (st === 'strike') {
+        dvx = this.facing * d.lungeSpeed * vs;
+        if (t) dvy = clamp((t.y - this.y) * 4, -60, 60);
+        acc = d.accel * 6;
+      }
       // 공격 준비 중엔 목표 쪽을 계속 바라봄 (뒤로 돌아간 적에게 헛방 방지)
-      if (t && (st === 'windup' || (st === 'strike' && stateTimeLow(this)))) this.facing = Math.sign(t.x - this.x) || this.facing;
+      if (t && st === 'windup') this.facing = Math.sign(t.x - this.x) || this.facing;
     } else if (st !== 'hit' && t) {
       const dx = t.x - this.x, dy = t.y - this.y;
       const dist = Math.hypot(dx, dy * 1.4), l = Math.hypot(dx, dy) || 1;
@@ -333,7 +342,7 @@ export class Rhino extends Unit {
     else if (st === 'charge') { pitch = 0.08 + 0.02 * Math.sin(this.time * 16); head = 0.16; }
     else if (st === 'brake') { pitch = -0.05; head = -0.12; }
     else if (st === 'windup') { const k = ease(ts / d.windup); pitch = 0.06 * k; head = 0.32 * k; }
-    else if (st === 'strike') { const k = clamp(ts / d.strike, 0, 1); pitch = lerp(0.06, -0.08, k); head = lerp(0.32, -0.5, k); }
+    else if (st === 'strike') { const k = clamp(ts / d.strike, 0, 1); pitch = lerp(0.06, -0.08, k); head = lerp(0.32, -0.5, Math.max(0, (k - 0.55) / 0.45)); }
     else if (st === 'recover') { const k = ease(ts / d.recover); pitch = lerp(-0.08, 0, k); head = lerp(-0.5, 0, k); }
     else if (st === 'rest') { head = 0.1 * Math.sin(ts * 14) * Math.max(0, 1 - ts * 0.8) + 0.05; }
     else if (st === 'dying') head = 0.25 * this.deathK;
