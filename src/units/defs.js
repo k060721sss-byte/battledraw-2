@@ -39,7 +39,7 @@ export const DEFS = {
     accel: 260,
     decel: 380,
     radius: 0.3,         // ×H
-    range: 4.8,          // ×H, 사격 사거리
+    range: 8.64,         // ×H, 사격 사거리 (4.8의 1.8배)
     damage: 12,
     knock: 70,
     accuracy: 0.8,       // 명중 확률
@@ -72,7 +72,7 @@ export const DEFS = {
     bashStun: 0.6,       // 밀치기에 맞은 상대 휘청(초), 고릴라 제외
     bashLunge: 150,      // 밀치기 순간 전진 속도
     bashPush: 160,       // 방패 앞으로 튀어나가는 양 (스프링 충격)
-    blockBullet: 0.1,    // 앞에서 온 총알 데미지 배수
+    blockBullet: 0.2,    // 앞에서 온 총알 데미지 배수
     blockMelee: 0.5,     // 앞에서 온 근접 데미지 배수
     blockKnock: 2.0,     // 방패로 막은 근접 넉백 배수 (고릴라 한 방에 약 0.5H 밀림, 이전 0.5)
     meleeKnock: 2.5,     // 방패 없이 맞은 근접 넉백 배수
@@ -163,8 +163,8 @@ export const DEFS = {
     chargeDamage: 70,    // 사람 외(고릴라 등)에게 뿔 정면 피해 (최고 속도 기준)
     chargeKnock: 520,
     chargeStun: 1.2,
-    hornW: 0.16,         // ×H, 뿔 정면 판정 반폭 (여기 걸린 사람: 솔져·바이킹 즉사, 탱커 규칙)
-    sideW: 0.4,          // ×H, 몸통 옆 판정 반폭 (스치면 옆으로 튕김)
+    hornW: 0.24,         // ×H, 뿔 정면 판정 반폭 (여기 걸린 사람: 솔져·바이킹 즉사, 탱커 규칙)
+    sideW: 0.8,          // ×H, 몸통 옆 판정 반폭 (스치면 옆으로 튕김)
     tankerKill: 0.9,     // 탱커 뿔 정면: 방패 날아가며 90% 즉사, 나머지 기절 (사용자 지정)
     tankerStun: 3.0,
     sideDamage: 30,      // 몸통 옆에 스친 적 (솔져 체력 절반, 사용자: 꽤 아프게)

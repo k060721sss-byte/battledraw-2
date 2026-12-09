@@ -253,7 +253,32 @@ export class Tanker extends Unit {
       }
     } else this.mode = 'flee';
 
-    // 아군(방패 든 탱커) 쪽으로 도망: 아군 너머, 적 반대편 뒤에 숨음
+    // 팀전: 적 반대편(뒤쪽)에 있는 아군 무리 쪽으로 도망
+    if (this.team != null && threat) {
+      const myD = Math.hypot(threat.x - this.x, threat.y - this.y), R = 3 * H;
+      let best = null, bs = -1;
+      for (const o of w.units) {
+        if (o === this || !o.alive || isFoe(this, o)) continue;
+        const od = Math.hypot(threat.x - o.x, threat.y - o.y);
+        if (od < myD + 2 * H) continue;               // 나보다 뒤쪽에 있는 아군만
+        let n = 0;
+        w.grid.query(o.x, o.y, R, (q) => { if (q.alive && !isFoe(this, q)) n++; });
+        const sc = n * 100 - Math.hypot(o.x - this.x, o.y - this.y) * 0.1;
+        if (sc > bs) { bs = sc; best = o; }
+      }
+      const b = w.bounds, m = 0.5 * H;
+      let gx, gy;
+      if (best) { gx = best.x; gy = best.y; }
+      else { gx = this.team === 0 ? b.x0 + m : b.x1 - m; gy = this.y; }   // 무리 없으면 아군 진영 끝으로
+      gx = clamp(gx, b.x0 + m, b.x1 - m); gy = clamp(gy, b.y0 + m, b.y1 - m);
+      const dx = gx - this.x, dy = gy - this.y, l = Math.hypot(dx, dy) || 1;
+      this.fleeing = true; this.alert = false;
+      if (l < 1.0 * H) { this.hiding = true; this.alert = true; faceThreat(); return out; }
+      this.facing = Math.sign(dx) || this.facing;
+      out.x = (dx / l) * sp; out.y = (dy / l) * sp;
+      return out;
+    }
+    // 난전: 방패 든 다른 방패병 뒤에 숨거나, 없으면 아예 도망
     let ally = null, ad = d.allySeekR * H;
     for (const o of w.units) {
       if (o === this || !o.alive || o.type !== this.type || isFoe(this, o) || !o.shieldOn) continue;

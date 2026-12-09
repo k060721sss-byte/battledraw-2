@@ -42,6 +42,7 @@ const LEGS = {
 
 // 코뿔소: 멀면 느릿느릿, 거리가 되면 땅을 긁고 직선 돌진 (방향 전환 느림), 뿔로 들이받아 여럿을 날림.
 // 돌진이 끝나면 미끄러지며 멈추고 잠깐 숨 고름. 가까운 적은 머리를 쳐올려 들이받기.
+function stateTimeLow(u) { return u.stateTime < 0.04; }
 export class Rhino extends Unit {
   constructor(world, x, y) {
     super(world, 'rhino', x, y);
@@ -122,6 +123,8 @@ export class Rhino extends Unit {
       }
     } else if (this.attacking) {
       acc = d.decel;
+      // 공격 준비 중엔 목표 쪽을 계속 바라봄 (뒤로 돌아간 적에게 헛방 방지)
+      if (t && (st === 'windup' || (st === 'strike' && stateTimeLow(this)))) this.facing = Math.sign(t.x - this.x) || this.facing;
     } else if (st !== 'hit' && t) {
       const dx = t.x - this.x, dy = t.y - this.y;
       const dist = Math.hypot(dx, dy * 1.4), l = Math.hypot(dx, dy) || 1;
@@ -183,7 +186,7 @@ export class Rhino extends Unit {
       if (o === this || !o.alive || !isFoe(this, o) || this.hitSet.has(o)) continue;
       const rx = o.x - this.x, ry = o.y - this.y;
       const ax = rx * c + ry * s, lat = (-rx * s + ry * c) * 1.5, al = Math.abs(lat);
-      if (ax < 0.5 * H || ax > 1.45 * H + o.radius || al > d.sideW * H + o.radius) continue;
+      if (ax < -0.1 * H || ax > 1.7 * H + o.radius || al > d.sideW * H + o.radius) continue;
       this.hitSet.add(o);
       const sd = Math.sign(lat) || (Math.random() < 0.5 ? -1 : 1);
       const human = o.type === 'soldier' || o.type === 'viking' || o.type === 'tanker';
@@ -247,12 +250,15 @@ export class Rhino extends Unit {
   }
 
   gore() {
-    const d = this.def, H = this.H, w = this.world, f = this.facing;
+    const d = this.def, H = this.H, w = this.world;
+    const tg = this.target && this.target.alive ? this.target : null;
+    if (tg && Math.abs(tg.x - this.x) > 0.2 * H) this.facing = Math.sign(tg.x - this.x);   // 타격 직전 목표 쪽으로 재정렬
+    const f = this.facing;
     let hit = 0;
     for (const o of w.units) {
       if (o === this || !o.alive || !isFoe(this, o)) continue;
       const ax = (o.x - this.x) * f, ay = Math.abs(o.y - this.y) * 1.6;
-      if (ax > 0.5 * H - o.radius && ax < (d.range + 0.9) * H + o.radius && ay < 0.4 * H + o.radius) {
+      if (ax > -0.1 * H - o.radius && ax < (d.range + 1.1) * H + o.radius && ay < 0.7 * H + o.radius) {
         o.takeHit(d.damage * rnd(0.9, 1.1), f, (o.y - this.y) * 0.02, d.knock);
         if (o.alive && !o.blocked && o.type !== 'ape') o.stun?.(0.4);
         o.freeze = 3; hit++;
