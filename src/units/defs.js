@@ -164,7 +164,6 @@ export const DEFS = {
     brakeDecel: 300,     // 미끄러지며 멈춤
     restTime: 1.1,       // 멈춘 뒤 숨 고르기(초)
     cooldown: 0.9,       // 다음 돌진까지
-    apeMul: 1.6,         // 고릴라에게 주는 피해 배수 (고릴라 2마리와 5:5 맞춤)
     chargeDamage: 70,    // 사람 외(고릴라 등)에게 뿔 정면 피해 (최고 속도 기준)
     chargeKnock: 520,
     chargeStun: 1.2,
