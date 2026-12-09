@@ -48,6 +48,12 @@ export const DEFS = {
     strike: 0.08,        // 발사
     recover: 0.45,       // 노리쇠 장전
     cooldown: 0.7,
+    backSlow: 36,        // 이 속도 이하(방패병)의 적이 다가오면 거리를 벌림
+    backNear: 3.5,       // ×H, 이 안으로 오면 물러남 시작
+    backFar: 7,          // ×H, 이만큼 벌어지면 사격 재개
+    backSpeed: 2.4,      // 걷기 속도 배수 (뜀)
+    backMax: 2.0,        // 초, 최대 물러남 시간
+    backCool: 1.2,       // 초, 물러난 뒤 다시 물러나기까지
     spring: { f: 3.0, z: 0.55 },
     colors: {
       uniform: '#7a8a4e', uniformFar: '#5f6d3b', pants: '#5d6a3c', pantsFar: '#48532e',

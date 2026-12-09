@@ -80,7 +80,31 @@ export class Soldier extends Unit {
       const kr = MORALE.kiteR * H * (this.attacking ? 0.8 : 1);
       kite = dist > kr && dist < d.range * H * this.rangeVar * 1.15;
     }
-    if (kite) {
+    // 아주 느린 적(방패병)이 가까이 오면 뛰어서 거리를 벌린 뒤 사격 재개
+    let back = false;
+    if (!flee && t && this.state !== 'hit') {
+      const dist = Math.hypot(t.x - this.x, (t.y - this.y) * 1.2);
+      const slowT = t.def && t.def.speed <= d.backSlow;
+      if (this.backT > 0) {
+        this.backT -= dt;
+        if (!slowT || dist >= d.backFar * H) this.backT = 0;
+        else back = true;
+        if (this.backT <= 0) this.backCool = d.backCool;
+      } else {
+        this.backCool = (this.backCool || 0) - dt;
+        if (slowT && dist < d.backNear * H && this.backCool <= 0) { this.backT = d.backMax; back = true; }
+      }
+    } else this.backT = 0;
+    if (back) {
+      if (this.attacking) this.setState('move');
+      this.engaged = false;
+      let ax = this.x - t.x, ay = this.y - t.y; const al = Math.hypot(ax, ay) || 1; ax /= al; ay /= al;
+      const b = this.world.bounds, m = 0.6 * H;
+      if ((this.x < b.x0 + m && ax < 0) || (this.x > b.x1 - m && ax > 0)) { ax = 0; ay = ay || (Math.random() < 0.5 ? 1 : -1); }
+      if ((this.y < b.y0 + m && ay < 0) || (this.y > b.y1 - m && ay > 0)) { ay = 0; ax = ax || (this.x < t.x ? -1 : 1); }
+      const bl = Math.hypot(ax, ay) || 1;
+      dvx = ax / bl * maxS * d.backSpeed; dvy = ay / bl * maxS * d.backSpeed;
+    } else if (kite) {
       this.engaged = true;
       if (!this.attacking) {
         this.facing = Math.sign(t.x - this.x) || this.facing;
