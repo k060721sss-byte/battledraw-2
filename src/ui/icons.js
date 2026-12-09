@@ -6,6 +6,7 @@ export function unitIcon(type, size = 30) {
     const w = new World();
     w.teamMode = false;
     const u = w.spawn(type, 0, 0, null);
+    if (type === 'dog') u.colorIdx = 0;   // 아이콘은 갈색(황갈)
     for (let i = 0; i < 6; i++) w.update(1 / 60);
     const S = 240, big = document.createElement('canvas');
     big.width = big.height = S;
