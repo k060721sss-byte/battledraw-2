@@ -92,6 +92,8 @@ export const DEFS = {
     breakChance: 0.5,    // 나머지 중 방패가 깨지는 확률 (아니면 버리고 도망)
     breakStun: 0.6,      // 방패 깨질 때 비틀거림(초)
     nakedSpeed: 50,      // px/s 방패 없이 도망
+    brawlR: 6,           // ×H, 방패 없을 때 들개가 이 안이면 도망 대신 맨손으로 맞섬
+    nakedDamage: 14,     // 맨손 타격 피해
     panicSpeed: 145,     // px/s 방패 잃은 직후 전력 질주 (고릴라 질주 160보다 조금 느림, 사용자 지정)
     panicTime: 3,        // 초, 전력 질주 시간
     panicAccel: 600,     // 전력 질주 중 가속 (바로 튀어나가게)

@@ -78,7 +78,25 @@ export class Tanker extends Unit {
     this.cooldown -= dt;
     const t = this.target;
     let dvx = 0, dvy = 0, inRange = false;
+    // 방패 없을 때 들개가 가까이 있으면 도망치지 않고 맨손으로 맞서 싸움
+    let dog = null;
     if (!this.shieldOn) {
+      let bd = d.brawlR * H;
+      for (const o of this.world.units) {
+        if (!o.alive || o.type !== 'dog' || !isFoe(this, o)) continue;
+        const dd = Math.hypot(o.x - this.x, o.y - this.y);
+        if (dd < bd) { bd = dd; dog = o; }
+      }
+    }
+    if (dog) {
+      this.target = dog; this.fleeing = false; this.hiding = false; this.alert = false; this.panicT = 0;
+      if (this.state !== 'hit' && !this.attacking) {
+        const dx = dog.x - this.x, dy = dog.y - this.y, l = Math.hypot(dx, dy) || 1;
+        this.facing = Math.sign(dx) || this.facing;
+        if (Math.hypot(dx, dy * 1.2) < d.range * H + (dog.radius || 0) + 0.15 * H) { if (this.cooldown <= 0) this.setState('windup'); }
+        else { dvx = (dx / l) * d.nakedSpeed * this.variance.speed; dvy = (dy / l) * d.nakedSpeed * this.variance.speed; }
+      }
+    } else if (!this.shieldOn) {
       if (this.state !== 'hit') { const v = this.nakedMove(dt); dvx = v.x; dvy = v.y; }
     } else if (t && this.state !== 'hit') {
       const dx = t.x - this.x, dy = t.y - this.y;
@@ -160,7 +178,7 @@ export class Tanker extends Unit {
       if (o === this || !o.alive || !isFoe(this, o)) continue;
       const dx = (o.x - this.x) * f, dy = Math.abs(o.y - this.y);
       if (dx > -0.1 * H && dx < d.range * H * 1.4 + (o.radius || 0) && dy < 0.45 * H) {
-        o.takeHit(d.damage * (1 + d.packAtk * this.packN()) * rnd(0.85, 1.15), f, (o.y - this.y) * 0.02, d.knock);
+        o.takeHit(d.damage * (this.shieldOn ? 1 + d.packAtk * this.packN() : d.nakedDamage) * rnd(0.85, 1.15), f, (o.y - this.y) * 0.02, d.knock);
         if (o.alive && o.type !== 'ape') o.stun?.(d.bashStun);
         o.freeze = Math.max(o.freeze, 4);
         hit = true;
