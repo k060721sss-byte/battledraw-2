@@ -86,7 +86,7 @@ export class Dog extends Unit {
 
     if (!this.attacking) {
       this.retarget -= dt;
-      if (this.retarget <= 0 || (this.target && !this.target.alive)) { this.retarget = 0.4; this.target = findTarget(this, this.world.units); }
+      if (this.retarget <= 0 || (this.target && !this.target.alive)) { this.retarget = 0.4; this.target = findTarget(this, this.world.units); this.pickSniper(); }
     }
     this.cooldown -= dt;
     // 무리: 3마리 이상 모여 있으면 사냥 모드 (한 번 달려들면 잠깐 유지)
@@ -143,6 +143,7 @@ export class Dog extends Unit {
         if (td > reach) {
           const sp = l > 2.5 * H ? d.runSpeed : d.speed * 1.4;
           dvx = (tdx / l) * sp * vs; dvy = (tdy / l) * sp * vs;
+          if (this.sniping) this.avoidShield(sp * vs, tdx / l, tdy / l, fdir) && (dvx = fdir.x, dvy = fdir.y);
           this.facing = Math.sign(dvx) || this.facing;
           if (td < reach * 1.3 && this.cooldown <= 0) this.startWindup(t);
         } else if (this.cooldown <= 0) this.startWindup(t);
@@ -359,6 +360,39 @@ export class Dog extends Unit {
       this.faceTo(t.x - this.x);
       if (td < reach * 1.2 && this.cooldown <= 0) this.startWindup(t);
     }
+    return true;
+  }
+
+  // 팀전: 방패병 뒤에 원거리(군인)가 있으면 무리 일부(약 1/3)가 방패병을 돌아 원거리를 노림
+  pickSniper() {
+    this.sniping = false;
+    const t = this.target;
+    if (this.team == null || !t || t.type !== 'tanker' || !t.shieldOn || this.id % 3 !== 0) return;
+    if (this.packCount(this.def.packR * this.H) < this.def.packMin) return;
+    const dir = Math.sign(t.x - this.x) || 1;
+    let best = null, bd = 1e9;
+    for (const o of this.world.units) {
+      if (!o.alive || o.type !== 'soldier' || !isFoe(this, o)) continue;
+      if ((o.x - t.x) * dir < 0.5 * this.H) continue;                    // 방패병 뒤쪽
+      const dd = Math.hypot(o.x - t.x, o.y - t.y);
+      if (dd < 10 * t.H && dd < bd) { bd = dd; best = o; }
+    }
+    if (best) { this.target = best; this.sniping = true; this.retarget = 1.5; }
+  }
+
+  // 방패병 앞을 지날 땐 위/아래로 크게 돌아감 (정면 교전 영역 회피)
+  avoidShield(sp, ux, uy, out) {
+    let ox = ux, oy = uy, hit = false;
+    for (const o of this.world.units) {
+      if (!o.alive || o.type !== 'tanker' || !isFoe(this, o)) continue;
+      const dx = o.x - this.x, dy = o.y - this.y;
+      if (Math.hypot(dx, dy) > 5 * this.H) continue;
+      const side = (this.y - o.y) >= 0 ? 1 : -1;
+      oy += side * 1.6; hit = true;
+    }
+    if (!hit) return false;
+    const l = Math.hypot(ox, oy) || 1;
+    out.x = ox / l * sp; out.y = oy / l * sp;
     return true;
   }
 

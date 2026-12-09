@@ -189,7 +189,7 @@ export const DEFS = {
     hp: 42,
     mass: 0.6,
     speed: 70,           // px/s 걷기·간 보기
-    runSpeed: 175,       // 달리기 (고릴라 질주 160보다 빠름)
+    runSpeed: 200,       // 달리기 (고릴라 질주 160보다 25% 빠름, 사용자 지정)
     accel: 700,
     decel: 500,
     radius: 0.42,        // ×H
