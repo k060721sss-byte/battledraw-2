@@ -31,7 +31,7 @@ export class World {
     this.battle = false;      // 양팀 모두 살아있는 상태를 한 번이라도 거쳤는지
     this.winner = null;       // 0 | 1 | 'draw' | null
     this.groundA = 1;         // 팀 바닥색 투명도
-    this.teamMode = true;     // false면 팀 없이 종류별 난전
+    this.teamMode = false;    // false면 팀 없이 종류별 난전
   }
   spawn(type, x, y, team = this.teamMode ? (x < this.midX ? 0 : 1) : null) {
     const u = new TYPES[type](this, x, y);
