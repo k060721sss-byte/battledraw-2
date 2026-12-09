@@ -146,6 +146,13 @@ export class Tanker extends Unit {
     this.computePose(dt);
   }
 
+  // 근처(packR) 방패 든 아군 방패병 수 (최대 packMax) — 뭉칠수록 단단·공격력 상승
+  packN() {
+    const d = this.def, H = this.H; let n = 0;
+    this.world.grid.query(this.x, this.y, d.packR * H, (o) => { if (o !== this && o.alive && o.type === 'tanker' && o.shieldOn && !isFoe(this, o)) n++; });
+    return Math.min(n, d.packMax);
+  }
+
   bash() {
     const d = this.def, H = this.H, f = this.facing, w = this.world;
     let hit = false;
@@ -153,7 +160,7 @@ export class Tanker extends Unit {
       if (o === this || !o.alive || !isFoe(this, o)) continue;
       const dx = (o.x - this.x) * f, dy = Math.abs(o.y - this.y);
       if (dx > -0.1 * H && dx < d.range * H * 1.4 + (o.radius || 0) && dy < 0.45 * H) {
-        o.takeHit(d.damage * rnd(0.85, 1.15), f, (o.y - this.y) * 0.02, d.knock);
+        o.takeHit(d.damage * (1 + d.packAtk * this.packN()) * rnd(0.85, 1.15), f, (o.y - this.y) * 0.02, d.knock);
         if (o.alive && o.type !== 'ape') o.stun?.(d.bashStun);
         o.freeze = Math.max(o.freeze, 4);
         hit = true;
@@ -171,6 +178,7 @@ export class Tanker extends Unit {
   // 앞에서 오는 공격은 방패가 막음
   takeHit(dmg, dirx, diry, force, light = false) {
     if (!this.alive) return;
+    if (this.shieldOn) { const k = 1 + this.def.packDef * this.packN(); dmg /= k; force /= Math.sqrt(k); }   // 뭉칠수록 단단
     const front = this.shieldOn && dirx * this.facing < -0.2 && this.state !== 'hit';
     if (front) {
       const d = this.def, H = this.H;
