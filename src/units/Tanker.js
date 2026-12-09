@@ -200,7 +200,7 @@ export class Tanker extends Unit {
     const front = this.shieldOn && dirx * this.facing < -0.2 && this.state !== 'hit';
     if (front) {
       const d = this.def, H = this.H;
-      dmg *= light ? d.blockBullet : d.blockMelee;
+      dmg *= light ? (this.alert ? d.blockBullet : d.runBullet) : d.blockMelee;
       force *= light ? 0.15 : d.blockKnock;
       this.sShieldRot.impulse(light ? -0.8 : -2.5);
       this.sShieldX.impulse(light ? -6 : -20);

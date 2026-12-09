@@ -84,7 +84,7 @@ export class Soldier extends Unit {
     let back = false;
     if (!flee && t && this.state !== 'hit') {
       const dist = Math.hypot(t.x - this.x, (t.y - this.y) * 1.2);
-      const slowT = t.def && t.def.speed <= d.backSlow;
+      const slowT = t.def && (t.def.guardSpeed ?? t.def.speed) <= d.backSlow;
       if (this.backT > 0) {
         this.backT -= dt;
         if (!slowT || dist >= d.backFar * H) this.backT = 0;
