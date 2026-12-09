@@ -181,6 +181,43 @@ export const DEFS = {
     spring: { f: 1.6, z: 0.55 },
     colors: { body: '#8e8a86', far: '#6f6b68', horn: '#d8cfbe' },
   },
+  dog: {
+    name: '들개',
+    height: 31,          // 어깨 높이 (시안 34에서 9% 축소, 사용자 지정). 한 번 배치에 3마리
+    hp: 42,
+    mass: 0.6,
+    speed: 70,           // px/s 걷기·간 보기
+    runSpeed: 175,       // 달리기 (고릴라 질주 160보다 빠름)
+    accel: 700,
+    decel: 500,
+    radius: 0.42,        // ×H
+    range: 0.5,          // ×H, 덤벼들기 시작 거리 (몸 반경 + 상대 반경에 더함)
+    damage: 13,
+    knock: 70,
+    biteStun: 0.15,
+    windup: 0.18,        // 웅크림
+    strike: 0.22,        // 도약
+    recover: 0.3,
+    cooldown: 0.55,
+    leapSpeed: 260,
+    dodge: 0.35,         // 총알 회피 확률
+    dodgeKick: 140,
+    packR: 4,            // ×H, 무리로 보는 반경
+    packMin: 3,          // 이 이상 모이면 한꺼번에 덤빔
+    packHold: 2.5,       // 한 번 덤비기 시작하면 무리가 줄어도 이 시간(초) 동안은 계속
+    stalkR: 3.2,         // ×H, 무리가 덜 모였을 땐 이 거리에서 맴돎
+    flankR: 0.9,         // ×H, 방패병 등 뒤로 돌아갈 거리
+    aloneFear: 45,       // 혼자 남았을 때 초당 공포
+    packDied: 25,
+    fleeMax: 5,          // 혼자 도망을 이만큼(초) 하면 돌아서서 덤빔
+    braveTime: 6,        // 그 뒤 이 시간 동안은 다시 안 도망        // 옆 들개가 죽으면 공포
+    spring: { f: 3.5, z: 0.45 },
+    colors: [
+      { body: '#b48a5a', far: '#8a6640', back: '#6e5236', belly: '#dcc5a0' },   // 황갈
+      { body: '#6f6a65', far: '#54504c', back: '#3a3734', belly: '#b3aca1' },   // 어두운 회색
+      { body: '#a5703f', far: '#7c522c', back: '#3d3a36', belly: '#e0cfae' },   // 적갈+검은 등
+    ],
+  },
   dummy: {
     name: '허수아비',
     height: 48,          // 사람 크기 기준 (고릴라가 사람의 약 1.5배)

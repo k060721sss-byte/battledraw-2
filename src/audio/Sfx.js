@@ -188,6 +188,14 @@ export function bulletHit(x) {
   const d = out(x, 0.45);
   noise(d, { f0: 1800, f1: 600, ftype: 'bandpass', q: 1, dur: 0.05, gain: 0.5 });
 }
+// 들개 물기: 짧고 날카로운 딱 소리
+export function bite(x, hit) {
+  if (!gate('bite', 3, 0.05)) return;
+  if (sample('bite', x)) return;
+  const d = out(x, 0.55);
+  noise(d, { f0: 2600, f1: 900, ftype: 'bandpass', q: 2, dur: 0.04, gain: 0.45 });
+  if (hit) tone(d, { f0: 220, f1: 110, dur: 0.06, gain: 0.3 });
+}
 // 쓰러져 땅에 닿음
 export function bodyFall(x, heavy = false) {
   return;   // 쓰러짐 소리는 마음에 드는 게 없어서 아직 없음 (사용자 결정 2026-12-08)

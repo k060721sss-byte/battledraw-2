@@ -8,6 +8,7 @@ import { Soldier } from '../units/Soldier.js';
 import { Tanker } from '../units/Tanker.js';
 import { Viking } from '../units/Viking.js';
 import { Rhino } from '../units/Rhino.js';
+import { Dog } from '../units/Dog.js';
 import { Bullets } from './Bullets.js';
 
 // 팀전: 0 = 파랑(왼쪽), 1 = 빨강(오른쪽)
@@ -16,7 +17,7 @@ export const TEAMS = [
   { name: '빨강팀', color: '#f03e3e', ground: '#ffe3e3' },
 ];
 
-const TYPES = { ape: Ape, dummy: Dummy, soldier: Soldier, tanker: Tanker, viking: Viking, rhino: Rhino };
+const TYPES = { ape: Ape, dummy: Dummy, soldier: Soldier, tanker: Tanker, viking: Viking, rhino: Rhino, dog: Dog };
 
 export class World {
   constructor() {
@@ -42,6 +43,16 @@ export class World {
     this.faceTeam(u);
     this.units.push(u);
     return u;
+  }
+  // 배치: 들개는 한 번에 색 다른 3마리 (작은 삼각형 대형)
+  place(type, x, y) {
+    if (type !== 'dog') return [this.spawn(type, x, y)];
+    const H = 31, out = [];
+    for (const [dx, dy] of [[0.5, 0], [-0.6, -0.55], [-0.6, 0.55]]) {
+      const px = x + dx * H, py = Math.max(this.bounds.y0, Math.min(this.bounds.y1, y + dy * H));
+      out.push(this.spawn(type, px, py, this.teamMode ? (x < this.midX ? 0 : 1) : null));
+    }
+    return out;
   }
   // 팀전: 파랑은 오른쪽, 빨강은 왼쪽(상대 진영)을 바라봄
   faceTeam(u) {

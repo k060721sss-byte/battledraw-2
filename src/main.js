@@ -46,7 +46,7 @@ const opts = { debug: false, slow: false };
 let tool = 'soldier', prevTool = 'soldier', eraseBtn = null, palEl = null;
 createPalette(document.getElementById('palette'), [
   { label: '사람', items: [{ id: 'soldier', label: '솔져', icon: unitIcon('soldier', 40) }, { id: 'tanker', label: '방패병', icon: unitIcon('tanker', 40) }, { id: 'viking', label: '바이킹', icon: unitIcon('viking', 40) }] },
-  { label: '동물', items: [{ id: 'ape', label: '고릴라', icon: unitIcon('ape', 40) }, { id: 'rhino', label: '코뿔소', icon: unitIcon('rhino', 40) }] },
+  { label: '동물', items: [{ id: 'ape', label: '고릴라', icon: unitIcon('ape', 40) }, { id: 'rhino', label: '코뿔소', icon: unitIcon('rhino', 40) }, { id: 'dog', label: '들개', icon: unitIcon('dog', 40) }] },
   ...(DEV ? [{ label: '도구', items: [{ id: 'dummy', label: '허수아비' }, { id: 'hit', label: '때리기' }] }] : []),
 ], (id) => { tool = id; prevTool = id; setErase(false); });
 
@@ -177,7 +177,7 @@ function sceneVs(a, nA, b2, nB) {
   for (let i = 0; i < nA; i++) world.spawn(a, W * 0.15 + Math.random() * W * 0.1, b.y0 + h * (0.2 + 0.6 * Math.random()));
   for (let i = 0; i < nB; i++) world.spawn(b2, W * 0.68 + Math.random() * W * 0.15, b.y0 + h * (0.2 + 0.6 * Math.random()));
 }
-if (DEV) window.__sceneVs = sceneVs;
+if (DEV) { window.__sceneVs = sceneVs; window.__world = world; }
 function sceneSoldier(nApe, nSol) {
   world.clear();
   const b = world.bounds, h = b.y1 - b.y0;
@@ -220,7 +220,7 @@ function act(x, y, first) {
   if (y < b.y0 || y > b.y1) return;
   if (!first && Math.hypot(x - lastPlace.x, y - lastPlace.y) < 28) return;
   lastPlace = { x, y };
-  world.spawn(tool, x, y);
+  world.place(tool, x, y);
   SFX.place(tool, x);
 }
 canvas.addEventListener('pointerdown', (e) => { SFX.unlock(); down = true; act(e.clientX / ZOOM, e.clientY / ZOOM, true); });

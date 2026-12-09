@@ -8,6 +8,7 @@ const KINDS = [
   { type: 'tanker', label: '방패병' },
   { type: 'viking', label: '바이킹' },
   { type: 'rhino', label: '코뿔소' },
+  { type: 'dog', label: '들개' },
   { type: 'dummy', label: '허수아비' },
 ];
 
