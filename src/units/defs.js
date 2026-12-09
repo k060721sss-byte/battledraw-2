@@ -207,10 +207,14 @@ export const DEFS = {
     packHold: 2.5,       // 한 번 덤비기 시작하면 무리가 줄어도 이 시간(초) 동안은 계속
     stalkR: 3.2,         // ×H, 무리가 덜 모였을 땐 이 거리에서 맴돎
     flankR: 0.9,         // ×H, 방패병 등 뒤로 돌아갈 거리
-    aloneFear: 45,       // 혼자 남았을 때 초당 공포
-    packDied: 25,
-    fleeMax: 5,          // 혼자 도망을 이만큼(초) 하면 돌아서서 덤빔
-    braveTime: 6,        // 그 뒤 이 시간 동안은 다시 안 도망        // 옆 들개가 죽으면 공포
+    fleeNear: 8,         // ×H, 혼자일 때 적이 이 안이면 도망
+    fleeSafe: 11,        // ×H, 이만큼 벌어지면 멈춰서 경계(서성임)
+    fleeTurn: 5,         // rad/s, 도망 방향 꺾는 속도 (지그재그 방지)
+    fleeMax: 5,          // 혼자 버틴 시간(초)이 이만큼 되면 돌아서서 덤빔
+    braveTime: 6,        // 그 뒤 이 시간 동안은 다시 안 도망
+    rhinoSee: 0.75,      // 초, 돌진에 부딪히기 이만큼 전이면 옆으로 튐
+    rhinoDodgeK: 1.2,    // 회피 속도 (달리기 배수)
+    rhinoMiss: 0.08,     // 늦게 반응해서 받힐 확률
     spring: { f: 3.5, z: 0.45 },
     colors: [
       { body: '#b48a5a', far: '#8a6640', back: '#6e5236', belly: '#dcc5a0' },   // 황갈

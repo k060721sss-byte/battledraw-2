@@ -3,7 +3,7 @@ import { Spring } from '../anim/Spring.js';
 import { solve2 } from '../anim/IK.js';
 import { clamp, lerp } from '../anim/Ease.js';
 import { findTarget, separation, isFoe } from '../ai/Steering.js';
-import { initMorale, updateMorale, addFear } from '../ai/Morale.js';
+import { initMorale } from '../ai/Morale.js';
 import * as FX from '../fx/effects.js';
 import * as SFX from '../audio/Sfx.js';
 
@@ -11,6 +11,7 @@ const OUT = '#1a1a1a';
 const rnd = (a, b) => a + Math.random() * (b - a);
 const sep = { x: 0, y: 0 };
 const fdir = { x: 0, y: 0 };
+const dgo = { x: 0, y: 0 };
 const ease = (k) => 0.5 - 0.5 * Math.cos(Math.PI * clamp(k, 0, 1));
 
 // 몸 도형 (시안 v2). 단위: H(어깨 높이), 앞 = +x, 위 = -y, 원점 = 발밑. 세 번째 값 1 = 뾰족한 점(두 번 넣어 모서리 유지)
@@ -56,6 +57,7 @@ export class Dog extends Unit {
     this.flankSide = Math.random() < 0.5 ? -1 : 1;
     this.deathK = 0; this.ghosted = false; this.landed = false;
     this.jump = 0;
+    this.brave = 0; this.loneT = 0; this.loneMode = null;
     initMorale(this);
     this.neverFlee = false;
     this.P = {};
@@ -63,6 +65,8 @@ export class Dog extends Unit {
   }
   get attacking() { return this.state === 'windup' || this.state === 'strike' || this.state === 'recover'; }
   get running() { return this.runK > 0.5 && !!this.target; }
+  // 좌우 방향은 차이가 작으면 안 바꿈 (바로 위·아래에 있을 때 몸이 파닥파닥 뒤집히는 것 방지)
+  faceTo(dx, dead = 0.15) { if (Math.abs(dx) > dead * this.H) this.facing = Math.sign(dx); }
   setStateKeep(s) { if (this.state !== s) this.setState(s); }
 
   // 근처(packR) 같은 편 들개 수 (자기 포함)
@@ -89,33 +93,29 @@ export class Dog extends Unit {
     const pack = this.packCount(d.packR * H);
     if (pack >= d.packMin) this.packT = d.packHold;
     else this.packT = Math.max(0, (this.packT || 0) - dt);
+    // 혼자 남음: 다른 들개에게 합류 → 없으면 거리 벌려 도망 → 멀찍이 경계 → fleeMax 뒤 돌아서 덤빔
+    if (this.brave > 0 && !(this.target && this.target.alive && this.target.fleeing)) this.brave -= dt;   // 상대가 도망치는 동안은 계속 쫓음
+    const lone = pack < 2 && this.brave <= 0 ? this.loneMove(dt, fdir) : null;
+    if (!lone) { this.fleeing = false; this.wasFlee = false; if (pack >= 2) { this.loneT = 0; this.loneMode = null; } }
+    if (this.brave > 0) this.packT = Math.max(this.packT, this.brave);
     const hunting = this.packT > 0;
-    // 혼자 남음: 겁먹고 도망 (Morale)
-    // 무리(2마리 이상)와 함께면 겁 없음. 혼자 남으면 공포가 쌓여 도망 (Morale: 맵 밖 금지, 구석에 몰리면 반격)
-    let flee = false;
-    if (pack >= 2) { this.fleeing = false; this.fear = Math.max(0, this.fear - 20 * dt); }
-    else {
-      if (this.world.units.some((o) => o.alive && isFoe(this, o))) addFear(this, d.aloneFear * dt);
-      flee = this.state !== 'hit' && !this.attacking && updateMorale(this, dt, fdir);
-      // 오래 도망치면 궁지에 몰린 듯 돌아서서 덤빔 (무한 도망 방지)
-      this.fleeT = flee ? (this.fleeT || 0) + dt : 0;
-      if (this.fleeT > d.fleeMax) { this.fleeing = false; flee = false; this.fear = 0; this.cornerCD = d.braveTime; this.fleeT = 0; this.packT = d.braveTime; }
-    }
 
     const t = this.target && this.target.alive ? this.target : null;
     let dvx = 0, dvy = 0, acc = d.accel;
     const st = this.state;
 
-    if (flee) {
-      dvx = fdir.x * d.runSpeed * vs; dvy = fdir.y * d.runSpeed * vs;
-      this.facing = Math.sign(dvx) || this.facing;
+    if (lone && st !== 'hit' && !this.attacking) {
+      const sp = lone === 'flee' || lone === 'regroup' ? d.runSpeed : d.speed * 0.45;
+      dvx = fdir.x * sp * vs; dvy = fdir.y * sp * vs;
+      this.facing = lone === 'watch' ? (Math.sign(this.threat.x - this.x) || this.facing) : (Math.sign(dvx) || this.facing);
     } else if (st === 'windup') {
       acc = d.decel;
-      if (t) this.facing = Math.sign(t.x - this.x) || this.facing;
+      if (t) this.faceTo(t.x - this.x);
     } else if (st === 'strike') {
       // 덤벼들기: 목표 쪽으로 도약
       acc = 4000;
-      const sp = d.leapSpeed * vs;
+      // 목표에 닿을 만큼만 뛰고, 문 뒤엔 그 자리에 멈춤 (지나쳐 반대편으로 넘어가지 않게)
+      const sp = this.bit ? 0 : Math.min(d.leapSpeed, this.leapD / (d.strike * 0.8)) * vs;
       dvx = Math.cos(this.leapA) * sp; dvy = Math.sin(this.leapA) * sp * 0.7;
       if (t && !this.bit) {
         const dx = t.x - this.x, dy = (t.y - this.y) * 1.4;
@@ -124,34 +124,35 @@ export class Dog extends Unit {
     } else if (st === 'recover') {
       acc = d.decel;
     } else if (st !== 'hit' && t) {
-      // 목표 지점: 방패병이 방패를 들고 있으면 등 뒤로
-      let gx = t.x, gy = t.y;
-      const shielded = t.type === 'tanker' && t.shieldOn;
-      if (shielded) { gx = t.x - t.facing * d.flankR * H; gy = t.y + this.flankSide * 0.35 * H; }
-      const dx = gx - this.x, dy = gy - this.y, l = Math.hypot(dx, dy) || 1;
       const tdx = t.x - this.x, tdy = t.y - this.y, td = Math.hypot(tdx, tdy * 1.4);
       const reach = d.range * H + this.radius + t.radius;
-      // 방패 정면 쪽에 있으면 크게 옆으로 돌아감
-      const front = shielded && (this.x - t.x) * t.facing > -0.2 * H;
+      const shielded = t.type === 'tanker' && t.shieldOn;
       if (!hunting && td < d.stalkR * H) {
         // 간 보기: 거리를 두고 목표 주위를 맴돎
         const ux = tdx / (td || 1), uy = tdy / (td || 1);
         const rad = (td - d.stalkR * 0.8 * H) / H;
         dvx = (-uy * this.orbit + ux * rad) * d.speed * vs; dvy = (ux * this.orbit + uy * rad) * d.speed * vs;
         this.facing = Math.sign(tdx) || this.facing;
-      } else if (front) {
-        const sy = Math.sign(this.y - t.y) || this.flankSide;
-        const wx = t.x + t.facing * 0.2 * H, wy = t.y + sy * d.flankR * 1.2 * H;
-        const ax = gx - this.x + (wx - this.x), ay = gy - this.y + (wy - this.y), al = Math.hypot(ax, ay) || 1;
-        dvx = ax / al * d.runSpeed * vs; dvy = ay / al * d.runSpeed * vs;
-        this.facing = Math.sign(dvx) || this.facing;
-      } else if (td > reach || l > 0.4 * H) {
-        const sp = l > 2.5 * H ? d.runSpeed : d.speed * 1.4;
-        dvx = (dx / l) * sp * vs; dvy = (dy / l) * sp * vs;
-        this.facing = Math.sign(dvx) || this.facing;
-        if (td < reach * 1.3 && this.cooldown <= 0) this.startWindup(t);
-      } else if (this.cooldown <= 0) this.startWindup(t);
-      else this.facing = Math.sign(tdx) || this.facing;
+      } else if (shielded) {
+        this.flankMove(t, vs, fdir);
+        dvx = fdir.x; dvy = fdir.y;
+      } else {
+        const l = Math.hypot(tdx, tdy) || 1;
+        if (td > reach) {
+          const sp = l > 2.5 * H ? d.runSpeed : d.speed * 1.4;
+          dvx = (tdx / l) * sp * vs; dvy = (tdy / l) * sp * vs;
+          this.facing = Math.sign(dvx) || this.facing;
+          if (td < reach * 1.3 && this.cooldown <= 0) this.startWindup(t);
+        } else if (this.cooldown <= 0) this.startWindup(t);
+        else this.facing = Math.sign(tdx) || this.facing;
+      }
+    }
+    // 코뿔소 돌진 회피: 날렵하게 옆으로 튐 (도약 중엔 불가)
+    if (st !== 'strike' && st !== 'hit' && this.rhinoDodge(dt, dgo)) {
+      if (this.attacking) this.setState('move');
+      dvx = dgo.x * d.runSpeed * d.rhinoDodgeK * vs; dvy = dgo.y * d.runSpeed * d.rhinoDodgeK * vs;
+      acc = d.accel * 2.2;
+      if (Math.abs(dgo.x) > 0.5) this.facing = Math.sign(dgo.x);
     }
     if (st !== 'strike') {
       separation(this, this.world.grid, sep);
@@ -168,6 +169,7 @@ export class Dog extends Unit {
     if (s2 === 'windup' && ts >= d.windup) {
       const tg = this.target && this.target.alive ? this.target : null;
       this.leapA = tg ? Math.atan2(tg.y - this.y, tg.x - this.x) : (this.facing > 0 ? 0 : Math.PI);
+      this.leapD = tg ? Math.max(0.6 * H, Math.hypot(tg.x - this.x, (tg.y - this.y) * 1.4) - (this.radius + tg.radius) * 0.6 + 0.4 * H) : d.leapSpeed;
       this.bit = false; this.setState('strike'); this.sHead.impulse(-3);
     } else if (s2 === 'strike' && ts >= d.strike) { this.vx *= 0.3; this.vy *= 0.3; this.setState('recover'); this.sBob.impulse(0.3 * this.H); }
     else if (s2 === 'recover' && ts >= d.recover) { this.cooldown = d.cooldown * this.variance.cooldown; this.setState('idle'); }
@@ -185,8 +187,158 @@ export class Dog extends Unit {
 
   startWindup(t) {
     this.setState('windup');
-    this.facing = Math.sign(t.x - this.x) || this.facing;
+    this.faceTo(t.x - this.x);
     this.sTail.impulse(3);
+  }
+
+  // 혼자 남았을 때 이동. 반환: 'regroup' | 'flee' | 'watch' | null(덤빔), out = 방향
+  loneMove(dt, out) {
+    const d = this.def, H = this.H, w = this.world, b = w.bounds;
+    // 위협: 가까운 적들 (거리 제곱 반비례 가중)
+    let tx = 0, ty = 0, nd = Infinity, near = null;
+    for (const o of w.units) {
+      if (!o.alive || !isFoe(this, o)) continue;
+      const dx = this.x - o.x, dy = (this.y - o.y) * 1.2, dd = Math.hypot(dx, dy) || 1;
+      if (dd < nd) { nd = dd; near = o; }
+      if (dd < 20 * H) { const k = 1 / (dd * dd); tx += dx * k; ty += dy * k; }
+    }
+    this.threat = near;
+    if (!near) { this.fleeing = false; this.loneT = 0; this.loneMode = null; return null; }
+    // 다른 무리 들개가 있으면 그쪽으로 합류
+    let ally = null, ad = 30 * H;
+    for (const o of w.units) {
+      if (o === this || !o.alive || o.type !== 'dog' || isFoe(this, o)) continue;
+      const dd = Math.hypot(o.x - this.x, o.y - this.y);
+      if (dd < ad) { ad = dd; ally = o; }
+    }
+    if (ally) {
+      this.fleeing = false; this.wasFlee = false; this.loneMode = 'regroup';
+      let ax = (ally.x - this.x) / ad, ay = (ally.y - this.y) / ad;
+      if (nd < 4 * H) { const tl = Math.hypot(tx, ty) || 1; ax += tx / tl * 0.6; ay += ty / tl * 0.6; }
+      const l = Math.hypot(ax, ay) || 1; out.x = ax / l; out.y = ay / l;
+      return 'regroup';
+    }
+    // 혼자 버틴 시간이 차면 돌아서서 덤빔
+    this.loneT = (this.loneT || 0) + dt;
+    if (this.loneT > d.fleeMax) return this.goBrave();
+    // 도망 ↔ 경계 (거리 히스테리시스)
+    if (this.loneMode !== 'flee' && nd < d.fleeNear * H) this.loneMode = 'flee';
+    else if (this.loneMode === 'flee' && nd > d.fleeSafe * H) this.loneMode = 'watch';
+    else if (!this.loneMode || this.loneMode === 'regroup') this.loneMode = nd < d.fleeSafe * H ? 'flee' : 'watch';
+    if (this.loneMode === 'watch') {
+      this.wasFlee = false;
+      // 멀찍이 서서 적을 보며 옆걸음으로 서성임 (거리 유지)
+      this.fleeing = false;
+      const ux = (near.x - this.x), uy = (near.y - this.y), l = Math.hypot(ux, uy) || 1;
+      const rad = clamp((l - d.fleeSafe * 1.1 * H) / (2 * H), -1, 1);
+      if (Math.random() < dt * 0.4) this.orbit = -this.orbit;
+      out.x = (-uy / l) * this.orbit + (ux / l) * rad; out.y = ((ux / l) * this.orbit + (uy / l) * rad) * 0.6;
+      this.wallSlide(out, 1);
+      return 'watch';
+    }
+    // 도망: 위협 반대쪽, 벽은 따라 미끄러짐. 방향은 부드럽게 꺾음 (지그재그 방지)
+    this.fleeing = true;
+    const tl = Math.hypot(tx, ty) || 1;
+    out.x = tx / tl; out.y = ty / tl;
+    const m = this.wallSlide(out, 1.8);
+    if (m < 0.35 && nd < 3 * H) return this.goBrave();          // 구석에 몰림: 반격
+    const want = Math.atan2(out.y, out.x);
+    if (this.fleeA === undefined || !this.wasFlee) this.fleeA = want;
+    let da = want - this.fleeA; da = Math.atan2(Math.sin(da), Math.cos(da));
+    this.fleeA += clamp(da, -d.fleeTurn * dt, d.fleeTurn * dt);
+    this.wasFlee = true;
+    out.x = Math.cos(this.fleeA); out.y = Math.sin(this.fleeA);
+    return 'flee';
+  }
+  goBrave() {
+    this.brave = this.def.braveTime; this.loneT = 0; this.loneMode = null; this.fleeing = false; this.wasFlee = false;
+    this.sTail.impulse(4); this.sHead.impulse(-2);
+    return null;
+  }
+  // 벽 근처: 벽 쪽 성분 지우고 벽 따라가게 + 살짝 안쪽으로. 반환: 남은 세기(작으면 구석)
+  wallSlide(out, wr) {
+    const b = this.world.bounds, R = wr * 2 * this.H;
+    const wall = (v) => (v < R ? (R - v) / R : 0);
+    const wx = wall(this.x - b.x0) - wall(b.x1 - this.x), wy = wall(this.y - b.y0) - wall(b.y1 - this.y);
+    if ((wx > 0 && out.x < 0) || (wx < 0 && out.x > 0)) out.x *= 1 - Math.abs(wx);
+    if ((wy > 0 && out.y < 0) || (wy < 0 && out.y > 0)) out.y *= 1 - Math.abs(wy);
+    const m = Math.hypot(out.x, out.y);
+    out.x += wx * 0.5; out.y += wy * 0.5;
+    const l = Math.hypot(out.x, out.y) || 1; out.x /= l; out.y /= l;
+    return m;
+  }
+
+  // 방패 든 방패병: 방패 줄(앞) 밖으로 비켜서 옆구리·뒤 자리로. 방패병이 돌아서도 반대편까지 가로지르지 않음
+  flankMove(t, vs, out) {
+    const d = this.def, H = this.H;
+    // 방패병이 자주 돌아서므로 '뒤쪽'은 1.2초 이상 그쪽을 볼 때만 바꿈 (우왕좌왕 방지)
+    if (this.flankT !== t) { this.bF = t.facing; this.bFT = 0; }
+    else if (t.facing !== this.bF) { this.bFT += 1 / 60; if (this.bFT > 1.2) { this.bF = t.facing; this.bFT = 0; } }
+    else this.bFT = 0;
+    const f = this.bF;
+    if (this.flankT !== t) {
+      this.flankT = t;
+      // 위/아래 쪽은 지금 있는 쪽, 한쪽에 둘 이상 몰리면 반대쪽
+      let side = Math.sign(this.y - t.y) || (this.id % 2 ? 1 : -1), n = 0;
+      for (const o of this.world.units) if (o !== this && o.alive && o.type === 'dog' && o.flankT === t && o.flankSide === side) n++;
+      if (n >= 2) side = -side;
+      this.flankSide = side;
+      this.slotX = n >= 1 ? rnd(0.6, 0.9) : rnd(0, 0.2);     // 먼저 온 놈은 옆구리, 다음 놈은 대각선 뒤
+    }
+    const sd = this.flankSide;
+    const gx = this.slotX < 0.4 ? t.x + clamp(this.x - t.x, -0.15 * H, 0.15 * H) : t.x - f * this.slotX * H, gy = t.y + sd * (this.slotX > 0.4 ? 0.75 : 1.0) * H;
+    const rx = this.x - t.x, ry = this.y - t.y;
+    // 방패 앞 줄에 있으면 먼저 옆으로 빠짐
+    const inFront = rx * t.facing > 0.3 * H && Math.abs(ry) < 0.9 * H;
+    let wx = gx, wy = gy;
+    if (inFront) { wx = this.x - f * 0.3 * H; wy = t.y + sd * 1.4 * H; }
+    const dx = wx - this.x, dy = wy - this.y, l = Math.hypot(dx, dy);
+    const sp = (l > 2.5 * H ? d.runSpeed : d.speed * 1.4) * Math.min(1, l / (0.6 * H) + 0.15) * vs;
+    out.x = l > 0.05 * H ? (dx / l) * sp : 0; out.y = l > 0.05 * H ? (dy / l) * sp : 0;
+    // 자리 근처: 방패에 안 막히는 각도면 물기
+    const td = Math.hypot(rx, ry * 1.4), reach = d.range * H + this.radius + t.radius;
+    const bx = -rx / (Math.hypot(rx, ry) || 1);
+    if (!inFront && td < reach * 1.15 && this.cooldown <= 0 && bx * t.facing > -0.15) this.startWindup(t);
+    if (l > 0.9 * H && Math.abs(dx) > 0.3 * H) this.faceTo(dx); else this.faceTo(t.x - this.x);
+  }
+
+  // 코뿔소 돌진(조준·돌진) 경로에 있으면 옆으로 튐. 반응 빠르고 거의 다 피함
+  rhinoDodge(dt, out) {
+    const d = this.def, H = this.H;
+    let r = null;
+    for (const o of this.world.units) {
+      if (o.type !== 'rhino' || !o.alive || !isFoe(this, o) || (o.state !== 'aim' && o.state !== 'charge')) continue;
+      if (Math.hypot(o.x - this.x, o.y - this.y) > 16 * o.H) continue;
+      r = o; break;
+    }
+    const g = this.rdg;
+    if (!r) { this.rdg = null; return false; }
+    const tg = r.target && r.target.alive ? r.target : null;
+    const hd = r.state === 'charge' ? r.heading : (tg ? Math.atan2((tg.y - r.y) * 1.2, tg.x - r.x) : r.heading);
+    const c = Math.cos(hd), s = Math.sin(hd);
+    const rx = this.x - r.x, ry = this.y - r.y;
+    const ax = rx * c + ry * s, lat = (-rx * s + ry * c) * 1.5;
+    const lane = r.def.sideW * r.H + this.radius;
+    const key = r.id + ':' + (r.chargeId || 0);
+    if (!g || g.key !== key) {
+      // 조준 중엔 목표가 나일 때만 대비, 돌진하면 경로 위 들개 모두
+      this.rdg = { key, sd: Math.sign(lat) || (Math.random() < 0.5 ? -1 : 1), delay: Math.random() < d.rhinoMiss ? rnd(0.35, 0.5) : rnd(0.03, 0.12) };
+      return false;
+    }
+    if (ax < -0.2 * r.H) return false;                                 // 이미 지나감
+    // 부딪히기까지 남은 시간으로 판단 (내가 코뿔소 쪽으로 달려가고 있으면 더 일찍)
+    const closing = Math.max(60, Math.hypot(r.vx, r.vy) - (this.vx * c + this.vy * s));
+    const tti = (ax - 1.7 * r.H) / closing;
+    const close = r.state === 'charge' ? tti < d.rhinoSee : tg === this && ax < 4 * r.H;
+    if (!close || Math.abs(lat) > lane * 1.7) { if (Math.abs(lat) > lane * 1.7) g.sd = Math.sign(lat) || g.sd; return false; }
+    if (g.delay > 0) { g.delay -= dt; return false; }
+    // 맵 끝이라 그쪽으로 못 가면 반대쪽
+    const b = this.world.bounds, py = this.y + c * g.sd * 2 * H, px = this.x - s * g.sd * 2 * H;
+    if (py < b.y0 || py > b.y1 || px < b.x0 || px > b.x1) { if (Math.abs(lat) < lane * 0.5) g.sd = -g.sd; }
+    out.x = -s * g.sd + c * 0.1; out.y = c * g.sd + s * 0.1;
+    const l = Math.hypot(out.x, out.y) || 1; out.x /= l; out.y /= l;
+    if (!g.jumped) { g.jumped = true; this.sBob.impulse(-0.3 * H); this.sTail.impulse(2); }
+    return true;
   }
 
   // 물기: 뒤에서 물면 방패에 안 막힘 (공격 방향 = 들개 → 목표)
@@ -223,7 +375,6 @@ export class Dog extends Unit {
     this.flash = 3; this.target = null;
     this.vx += dx * k * 0.3;
     // 무리가 죽으면 남은 들개 겁먹음
-    this.world.grid.query(this.x, this.y, this.def.packR * this.H, (o) => { if (o !== this && o.alive && o.type === 'dog' && !isFoe(this, o)) addFear(o, this.def.packDied); });
   }
 
   updateDying(dt) {
