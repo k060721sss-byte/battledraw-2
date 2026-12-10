@@ -19,7 +19,19 @@ function resize() {
   canvas.width = SW * dpr; canvas.height = SH * dpr;
   W = SW / ZOOM; H = SH / ZOOM;
   world.midX = W / 2;
-  world.bounds = { x0: 30 / ZOOM, y0: 110 / ZOOM, x1: W - 30 / ZOOM, y1: H - 90 / ZOOM };
+  // 노치/다이내믹 아일랜드/홈바 안전영역만큼 전투 영역을 안쪽으로 (모바일은 카운터 줄도 상단에 있음)
+  const si = safeInsets();
+  const mobile = window.matchMedia('(max-width: 700px), (max-height: 500px)').matches;
+  const top = (mobile ? 135 : 110) + si.top, bottom = 90 + si.bottom;
+  world.bounds = { x0: (30 + si.left) / ZOOM, y0: top / ZOOM, x1: W - (30 + si.right) / ZOOM, y1: H - bottom / ZOOM };
+}
+function safeInsets() {
+  const d = document.createElement('div');
+  d.style.cssText = 'position:fixed;visibility:hidden;pointer-events:none;padding:env(safe-area-inset-top,0px) env(safe-area-inset-right,0px) env(safe-area-inset-bottom,0px) env(safe-area-inset-left,0px)';
+  document.body.appendChild(d);
+  const c = getComputedStyle(d), r = { top: parseFloat(c.paddingTop) || 0, right: parseFloat(c.paddingRight) || 0, bottom: parseFloat(c.paddingBottom) || 0, left: parseFloat(c.paddingLeft) || 0 };
+  d.remove();
+  return r;
 }
 // 바닥: 종이 지도 느낌 (옅은 모눈 + 가장자리 어둡게)
 const paper = document.createElement('canvas');
