@@ -84,6 +84,19 @@
   #title svg { position: absolute; right: -52px; top: -4px; width: 54px; height: 90px; overflow: visible; }
   #help { top: 104px !important; }
   
+  #palette button { white-space: nowrap; }
+  #c-pause { width: 28px; height: 24px; display: inline-flex; align-items: center; justify-content: center; padding: 0 !important; }
+  #c-pause svg { width: 11px; height: 11px; fill: currentColor; display: block; }
+  #c-pause .pl { display: none; } #c-pause.on .pa { display: none; } #c-pause.on .pl { display: block; }
+  @media (max-width: 700px), (max-height: 500px) {
+    #palette { bottom: 8px; max-width: calc(100vw - 12px); gap: 3px; padding: 2px 3px; }
+    #palette button { font-size: 11px; padding: 4px 7px; }
+    #palette .units button { padding: 3px 5px; }
+    #palette .tools2 button { padding: 5px; }
+    #palette button img { width: 28px; height: 28px; }
+    #palette .tools2 svg { width: 16px; height: 16px; }
+    #team { bottom: auto; top: 14px; right: 8px; font-size: 11px; padding: 4px 6px 4px 9px; gap: 6px; }
+  }
 </style>
 </head>
 <body>
@@ -112,7 +125,7 @@ t.animate([
 <canvas id="game"></canvas>
 <div id="help">클릭/드래그: 배치 · 때리기 도구로 유닛 클릭: 피격 테스트<br/>키: [A] 선택 없이 모든 고릴라 공격 · [S] 슬로모 · [D] 디버그 점</div>
 <div id="hud"></div>
-<div id="ctl"><button id="c-pause" title="일시정지 (스페이스)">⏸</button><span id="c-time">0:00</span><button id="c-speed" title="배속">1×</button></div>
+<div id="ctl"><button id="c-pause" title="일시정지 (스페이스)"><svg class="pa" viewBox="0 0 10 10"><rect x="1" y="0" width="3" height="10" rx=".8"/><rect x="6" y="0" width="3" height="10" rx=".8"/></svg><svg class="pl" viewBox="0 0 10 10"><path d="M1.5 0.5 9 5 1.5 9.5z"/></svg></button><span id="c-time">0:00</span><button id="c-speed" title="배속">1×</button></div>
 <button id="b-start">Start</button>
 <div id="palette"></div>
 <div id="win"><span class="dot"></span><div><div class="t"></div><div class="s"></div></div><button id="b-new">새 전투</button></div>

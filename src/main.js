@@ -119,7 +119,6 @@ let paused = false, speed = 1;
 const ctl = $('ctl'), pauseBtn = $('c-pause'), timerEl = $('c-time');
 const speedBtn = $('c-speed');
 function syncCtl() {
-  pauseBtn.textContent = paused ? '▶' : '⏸';
   pauseBtn.classList.toggle('on', paused);
   speedBtn.textContent = `${speed}×`;
   speedBtn.classList.toggle('on', speed !== 1);
