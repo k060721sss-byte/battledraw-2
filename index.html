@@ -65,7 +65,7 @@
   #hud .chip { display: flex; align-items: center; gap: 3px; margin-right: 6px; }
   #hud .row em { font-style: normal; font-weight: 700; }
   #hud .fps { font-size: 10.5px; color: #b0b0b8; }
-  #ctl { position: fixed; left: 50%; top: 14px; transform: translateX(-50%); z-index: 5; display: flex; align-items: center; gap: 10px; padding: 4px 8px; border-radius: 999px;
+  #ctl { position: fixed; left: 50%; top: calc(14px + env(safe-area-inset-top, 0px)); transform: translateX(-50%); z-index: 5; display: flex; align-items: center; gap: 10px; padding: 4px 8px; border-radius: 999px;
     background: rgba(255,255,255,.85); border: 1px solid rgba(0,0,0,.08); font-family: "Inter", system-ui, sans-serif; color: #1c1c1f; user-select: none; }
   #ctl #c-time { font-weight: 700; font-size: 20px; font-variant-numeric: tabular-nums; min-width: 52px; text-align: center; }
   #ctl button { border: 0; background: none; padding: 3px 8px; border-radius: 999px; font: 600 11px "Inter", system-ui, sans-serif; color: #a0a0a8; cursor: pointer; }
@@ -89,14 +89,14 @@
   #c-pause svg { width: 11px; height: 11px; fill: currentColor; display: block; }
   #c-pause .pl { display: none; } #c-pause.on .pa { display: none; } #c-pause.on .pl { display: block; }
   @media (max-width: 700px), (max-height: 500px) {
-    #palette { bottom: 8px; max-width: calc(100vw - 12px); gap: 3px; padding: 2px 3px; }
+    #palette { bottom: calc(8px + env(safe-area-inset-bottom, 0px)); max-width: calc(100vw - 12px); gap: 3px; padding: 2px 3px; }
     #palette button { font-size: 11px; padding: 4px 7px; }
     #palette .units button { padding: 3px 5px; }
     #palette .tools2 button { padding: 5px; }
     #palette button img { width: 28px; height: 28px; }
     #palette .tools2 svg { width: 16px; height: 16px; }
-    #team { bottom: auto; top: 14px; right: 8px; font-size: 11px; padding: 4px 6px 4px 9px; gap: 6px; }
-    #hud { bottom: auto; top: 58px; left: 8px; padding: 4px 9px; }
+    #team { bottom: auto; top: calc(14px + env(safe-area-inset-top, 0px)); right: calc(8px + env(safe-area-inset-right, 0px)); font-size: 11px; padding: 4px 6px 4px 9px; gap: 6px; }
+    #hud { bottom: auto; top: calc(58px + env(safe-area-inset-top, 0px)); left: calc(8px + env(safe-area-inset-left, 0px)); padding: 4px 9px; }
   }
 </style>
 </head>
