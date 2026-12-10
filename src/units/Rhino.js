@@ -121,7 +121,7 @@ export class Rhino extends Unit {
         this.chargeDist = 0; this.hitSet.clear(); this.hornCount = 0; this.aimX = t ? t.x : this.x + this.facing * 4 * H;
         this.chargeLimit = Math.max(d.chargeMax * H, (t ? Math.hypot(t.x - this.x, t.y - this.y) : 0) + 3 * H);
         this.setState('charge');
-        SFX.apeRage(this.x);
+        SFX.rhinoCharge(this.x);
       }
     } else if (this.attacking) {
       acc = d.decel;
@@ -176,7 +176,7 @@ export class Rhino extends Unit {
       this.sHead.impulse(0.8 + 1.5 * this.runK);
       if (this.runK > 0.4) {
         FX.dust(this.world.particles, this.x + this.facing * 0.4 * H, this.y + 0.03 * H, 2, 0.8);
-        SFX.apeStep(this.x); this.world.camera.shake(0.8);
+        SFX.rhinoStep(this.x); this.world.camera.shake(0.8);
       }
     }
     this.computePose(dt);
@@ -233,7 +233,7 @@ export class Rhino extends Unit {
     if (horn) FX.impact(w.particles, bx, this.y + 0.002, 0.35 * H, H / 30);
     FX.dust(w.particles, bx, this.y, 3 + horn * 2, 1.1);
     w.camera.shake(stopped ? 6 : horn ? 4 : 2);
-    SFX.apeSlam(bx, true);
+    SFX.rhinoRam(bx, true);
     if (horn) { this.freeze = 2; this.sPitch.impulse(-1.5); this.sHead.impulse(-5); }
     // 기세 소모
     const k = d.hornSlow ** horn * d.sideSlow ** side;
@@ -279,7 +279,7 @@ export class Rhino extends Unit {
     const bx = this.x + f * 1.3 * H;
     FX.dust(w.particles, bx, this.y, hit ? 4 : 6, 0.9);
     if (hit) { FX.impact(w.particles, bx, this.y + 0.002, 0.5 * H, H / 34); this.freeze = 3; w.camera.shake(3.5); }
-    SFX.apeSlam(bx, hit > 0);
+    SFX.rhinoRam(bx, hit > 0);
   }
 
   onHit(dx, dy, k) {

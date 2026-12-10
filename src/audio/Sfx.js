@@ -164,6 +164,23 @@ export function apeRage(x) {
   tone(f, { f0: 147, f1: 90, dur: 0.45, type: 'sawtooth', gain: 0.35, a: 0.05 });
 }
 
+// 코뿔소: 돌진 시작 콧김 / 질주 발소리 / 들이받기
+export function rhinoCharge(x) {
+  if (!gate('rcharge', 1, 0.4)) return;
+  if (sample('rhino_charge', x)) return;
+  apeRage(x);
+}
+export function rhinoStep(x) {
+  if (!gate('rstep', 3, 0.08)) return;
+  if (sample('rhino_step', x)) return;
+  apeStep(x);
+}
+export function rhinoRam(x, hit) {
+  if (!gate('ram', 3, 0.08)) return;
+  if (sample('rhino_ram', x)) return;
+  apeSlam(x, hit);
+}
+
 // 솔져 소총
 export function gunshot(x) {
   if (!gate('gun', 4, 0.05)) return;
@@ -198,7 +215,6 @@ export function bite(x, hit) {
 }
 // 쓰러져 땅에 닿음
 export function bodyFall(x, heavy = false) {
-  return;   // 쓰러짐 소리는 마음에 드는 게 없어서 아직 없음 (사용자 결정 2026-12-08)
   if (!gate('fall', 3, 0.08)) return;
   if (sample(heavy ? 'fall_heavy' : 'fall', x) || (heavy && sample('fall', x, 1.2))) return;
   const d = out(x, heavy ? 0.9 : 0.6);
