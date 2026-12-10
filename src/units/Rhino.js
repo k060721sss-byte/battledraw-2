@@ -197,7 +197,7 @@ export class Rhino extends Unit {
       if (o === this || !o.alive || !isFoe(this, o) || this.hitSet.has(o)) continue;
       const rx = o.x - this.x, ry = o.y - this.y;
       const ax = rx * c + ry * s, lat = (-rx * s + ry * c) * 1.5, al = Math.abs(lat);
-      if (ax < -0.1 * H || ax > 1.7 * H + o.radius || al > d.sideW * H + o.radius) continue;
+      if (ax < -0.1 * H || ax > 1.35 * H + o.radius * 0.6 || al > d.sideW * H + o.radius) continue;
       this.hitSet.add(o);
       const sd = Math.sign(lat) || (Math.random() < 0.5 ? -1 : 1);
       const human = o.type === 'soldier' || o.type === 'viking' || o.type === 'tanker';
