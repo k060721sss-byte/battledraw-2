@@ -111,7 +111,7 @@ function metal(dst, { base, dur, gain = 0.3, t = 0, ratios = [1, 2.41, 3.83, 5.2
 }
 
 // ---------- 소리 목록 ----------
-const PLACE_PITCH = { ape: 330, soldier: 620, tanker: 440, viking: 400, dummy: 520 };
+const PLACE_PITCH = { chicken: 900, ape: 330, soldier: 620, tanker: 440, viking: 400, dummy: 520 };
 export function place(type, x) {
   if (!gate('place', 2, 0.04)) return;
   if (sample('place_' + type, x) || (type === 'viking' && sample('place_tanker', x)) || sample('place', x)) return;
@@ -212,6 +212,13 @@ export function bite(x, hit) {
   const d = out(x, 0.55);
   noise(d, { f0: 2600, f1: 900, ftype: 'bandpass', q: 2, dur: 0.04, gain: 0.45 });
   if (hit) tone(d, { f0: 220, f1: 110, dur: 0.06, gain: 0.3 });
+}
+// 닭 쪼기: 작고 가벼운 톡 소리
+export function peck(x, hit) {
+  if (!gate('peck', 3, 0.06)) return;
+  const d = out(x, 0.25);
+  noise(d, { f0: 3200, f1: 1800, ftype: 'bandpass', q: 3, dur: 0.025, gain: 0.35 });
+  if (hit) tone(d, { f0: 520, f1: 380, dur: 0.04, gain: 0.12 });
 }
 // 쓰러져 땅에 닿음
 export function bodyFall(x, heavy = false) {
