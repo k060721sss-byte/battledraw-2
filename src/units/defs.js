@@ -237,6 +237,30 @@ export const DEFS = {
       { body: '#a5703f', far: '#7c522c', back: '#3d3a36', belly: '#e0cfae' },   // 적갈+검은 등
     ],
   },
+  chicken: {
+    name: '닭',
+    height: 19,          // 등 높이 (볏까지 약 1.7배). 한 번 배치에 5마리
+    hp: 10,              // 한 방
+    mass: 0.3,
+    speed: 85,
+    runSpeed: 210,
+    accel: 900,
+    decel: 700,
+    radius: 0.4,
+    range: 0.5,
+    damage: 3,           // 약한 쪼기
+    knock: 15,
+    windup: 0.09,
+    strike: 0.12,
+    recover: 0.15,
+    cooldown: 0.5,
+    spring: { f: 4, z: 0.4 },
+    colors: [
+      { body: '#f4f0e6', far: '#d6cfbf', wing: '#e3dccb', comb: '#d8433a', beak: '#eaa83a', leg: '#e0a030', legFar: '#b98424' },   // 흰 닭
+      { body: '#b9723f', far: '#8f5329', wing: '#9a5a2e', comb: '#d8433a', beak: '#eaa83a', leg: '#e0a030', legFar: '#b98424' },   // 갈색 닭
+      { body: '#5e554d', far: '#3f3832', wing: '#463f38', comb: '#d8433a', beak: '#eaa83a', leg: '#e0a030', legFar: '#b98424' },   // 검은 닭
+    ],
+  },
   dummy: {
     name: '허수아비',
     height: 48,          // 사람 크기 기준 (고릴라가 사람의 약 1.5배)
