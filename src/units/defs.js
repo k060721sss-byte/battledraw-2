@@ -39,7 +39,7 @@ export const DEFS = {
     accel: 260,
     decel: 380,
     radius: 0.3,         // ×H
-    range: 8.64,         // ×H, 사격 사거리 (4.8의 1.8배)
+    range: 11.2,         // ×H, 사격 사거리 (4.8의 약 2.3배, 2026-12-14 8.64에서 1.3배)
     damage: 12,
     knock: 70,
     accuracy: 0.8,       // 명중 확률
