@@ -10,6 +10,7 @@ import { Viking } from '../units/Viking.js';
 import { Rhino } from '../units/Rhino.js';
 import { Dog } from '../units/Dog.js';
 import { Chicken } from '../units/Chicken.js';
+import { Unit } from '../units/Unit.js';
 import { Bullets } from './Bullets.js';
 
 // 팀전: 0 = 파랑(왼쪽), 1 = 빨강(오른쪽)
@@ -39,7 +40,9 @@ export class World {
     this.time = 0;            // 전투 시간(초)
   }
   spawn(type, x, y, team = this.teamMode ? (x < this.midX ? 0 : 1) : null) {
+    Unit.nextFacing = team == null ? 0 : team === 0 ? 1 : -1;
     const u = new TYPES[type](this, x, y);
+    Unit.nextFacing = 0;
     u.team = team;
     this.faceTeam(u);
     this.units.push(u);
@@ -66,7 +69,16 @@ export class World {
   setTeamMode(on) {
     this.teamMode = on; this.battle = false; this.winner = null; this.time = 0;
     this.phase = on && !this.autoStart ? 'prep' : 'fight';
-    for (const u of this.units) { u.team = on ? (u.x < this.midX ? 0 : 1) : null; this.faceTeam(u); }
+    // 방향이 바뀌는 유닛은 새로 만들어 자세를 새 방향에 맞춤 (배치 중엔 update가 없어 자세가 안 갱신됨)
+    this.units = this.units.map((u) => {
+      const team = on ? (u.x < this.midX ? 0 : 1) : null;
+      if (team == null || !u.alive || u.facing === (team === 0 ? 1 : -1)) { u.team = team; this.faceTeam(u); return u; }
+      Unit.nextFacing = team === 0 ? 1 : -1;
+      const n = new TYPES[u.type](this, u.x, u.y);
+      Unit.nextFacing = 0;
+      n.team = team; this.faceTeam(n);
+      return n;
+    });
   }
   start() { this.phase = 'fight'; this.time = 0; }
   get canStart() { return this.teamMode && this.phase === 'prep' && this.teamCount(0) > 0 && this.teamCount(1) > 0; }
