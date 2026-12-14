@@ -54,11 +54,9 @@ export class World {
     if (type !== 'dog' && type !== 'chicken') return [this.spawn(type, x, y)];
     const H = type === 'dog' ? 31 : 19, out = [];
     const slots = type === 'dog' ? [[0.5, 0], [-0.6, -0.55], [-0.6, 0.55]] : [[0.9, 0], [0.2, -1.2], [0.2, 1.2], [-0.9, -0.6], [-0.9, 0.6]];
-    const minD = (DEFS[type].personal ?? 0) * H;   // 닭: 이미 있는 같은 종류와 너무 가까운 자리는 건너뜀 (드래그로 겹쳐 쌓이지 않게)
+    const j = DEFS[type].personal ? 0.15 * H : 0;   // 닭: 살짝 흩뿌림 (겹친 닭은 resolveOverlap이 옆으로 밀어냄)
     for (const [dx, dy] of slots) {
-      const j = minD ? 0.08 * H : 0;
       const px = x + dx * H + (Math.random() - 0.5) * 2 * j, py = Math.max(this.bounds.y0, Math.min(this.bounds.y1, y + dy * H + (Math.random() - 0.5) * 2 * j));
-      if (minD && this.units.some((u) => u.alive && u.type === type && Math.hypot(u.x - px, (u.y - py) * 1.4) < minD)) continue;
       out.push(this.spawn(type, px, py, this.teamMode ? (x < this.midX ? 0 : 1) : null));
     }
     return out;
@@ -126,12 +124,18 @@ export class World {
         this.grid.query(u.x, u.y, u.radius * 3, (o) => {
           if (o === u || !o.alive || o.id < u.id) return;
           const dx = o.x - u.x, dy = (o.y - u.y) * 1.6;
-          let rr = (u.radius + o.radius) * 0.85;
-          if (u.type === o.type && u.def.personal) rr = Math.max(rr, u.def.personal * 0.7 * u.def.height);   // 닭끼리 최소 간격
+          const base = (u.radius + o.radius) * 0.85;
+          let rr = base, soft = false;
+          if (u.type === o.type && u.def.personal) {
+            // 닭끼리 간격: 평소엔 넉넉히, 싸우는 중엔 조금 좁게. 넘친 만큼은 프레임마다 조금씩 밀어서 스르륵 밀려나게
+            const pr = u.def.personal * u.def.height * (u.target || o.target ? 0.7 : 1);
+            if (pr > rr) { rr = pr; soft = true; }
+          }
           const d = Math.hypot(dx, dy);
           if (d >= rr) return;
           const nx = d > 0.001 ? dx / d : 1, ny = d > 0.001 ? dy / d : 0;
-          const push = rr - d;
+          let push = rr - d;
+          if (soft) push = Math.min(push, Math.max(0, base - d) + 1.2);
           const mu = u.def.mass ?? 1, mo = o.def.mass ?? 1;
           let wu = mo / (mu + mo), wo = mu / (mu + mo);
           if (mu >= mo * 3) { wu = 0; wo = 1; } else if (mo >= mu * 3) { wu = 1; wo = 0; }   // 훨씬 무거운 쪽은 안 밀림 (닭 떼가 고릴라를 밀어내는 현상 방지)
