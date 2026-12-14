@@ -54,6 +54,22 @@ export function straw(P, x, y, z, n = 6) {
   }
 }
 
+// 깃털: 느리게 흩날리며 떨어져 바닥에 잠시 남음
+export function feathers(P, x, y, z, n = 6, color = '#f4f0e6', color2 = null) {
+  for (let i = 0; i < n; i++) {
+    P.spawn({ kind: 'custom', x, y, z: z + R(0, 6), vx: R(-70, 70), vy: R(-25, 25), vz: R(40, 120), gravity: 140, bounce: 0, drag: 2.2,
+      rot: Math.random() * 6, rotVel: R(-9, 9), size: R(3.5, 5.5), maxLife: R(1.3, 2.2), color: i % 3 === 2 && color2 ? color2 : color, layer: 'ground', drawFn: drawFeather });
+  }
+}
+function drawFeather(ctx, p, x, y, t) {
+  ctx.globalAlpha = t > 0.6 ? (1 - t) / 0.4 : 1;
+  ctx.save(); ctx.translate(x, y); ctx.rotate(p.rot);
+  ctx.scale(1, p.z > 0 ? 0.5 + 0.5 * Math.abs(Math.sin(p.life * 7 + p.rot)) : 0.4);
+  ctx.beginPath(); ctx.ellipse(0, 0, p.size, p.size * 0.4, 0, 0, Math.PI * 2);
+  ctx.fillStyle = p.color; ctx.fill(); ctx.lineWidth = 1; ctx.strokeStyle = '#1a1a1a'; ctx.stroke();
+  ctx.restore();
+}
+
 // --- 솔져(소총) 효과 ---
 export function muzzleFlash(P, x, y, z, dir, scale = 1) {
   P.spawn({ kind: 'flash', x, y: y + 0.01, z, size: 7 * scale, maxLife: 0.07, rot: Math.random() * 6, dir });

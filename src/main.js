@@ -58,7 +58,7 @@ const opts = { debug: false, slow: false };
 let tool = 'soldier', prevTool = 'soldier', eraseBtn = null, palEl = null;
 createPalette(document.getElementById('palette'), [
   { label: '사람', items: [{ id: 'soldier', label: '솔져', icon: unitIcon('soldier', 40) }, { id: 'tanker', label: '방패병', icon: unitIcon('tanker', 40) }, { id: 'viking', label: '바이킹', icon: unitIcon('viking', 40) }] },
-  { label: '동물', items: [{ id: 'ape', label: '고릴라', icon: unitIcon('ape', 40) }, { id: 'rhino', label: '코뿔소', icon: unitIcon('rhino', 40) }, { id: 'dog', label: '들개', icon: unitIcon('dog', 40) }] },
+  { label: '동물', items: [{ id: 'ape', label: '고릴라', icon: unitIcon('ape', 40) }, { id: 'rhino', label: '코뿔소', icon: unitIcon('rhino', 40) }, { id: 'dog', label: '들개', icon: unitIcon('dog', 40) }, { id: 'chicken', label: '닭', icon: unitIcon('chicken', 40) }] },
   ...(DEV ? [{ label: '도구', items: [{ id: 'dummy', label: '허수아비' }, { id: 'hit', label: '때리기' }] }] : []),
 ], (id) => { tool = id; prevTool = id; setErase(false); });
 
