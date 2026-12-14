@@ -229,7 +229,9 @@ function act(x, y, first) {
     return;
   }
   if (y < b.y0 || y > b.y1) return;
-  if (!first && Math.hypot(x - lastPlace.x, y - lastPlace.y) < 28) return;
+  // 드래그 배치: 유닛 크기에 맞춰 간격 확보 (큰 유닛이 세로로 겹쳐 쌓이지 않게)
+  const td = DEFS[tool], gap = td && td.radius ? Math.max(28, 2 * td.radius * td.height) : 28;
+  if (!first && Math.hypot(x - lastPlace.x, (y - lastPlace.y) * 1.2) < gap) return;
   lastPlace = { x, y };
   world.place(tool, x, y);
   SFX.place(tool, x);

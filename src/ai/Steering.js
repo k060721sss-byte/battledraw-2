@@ -20,6 +20,7 @@ export function separation(u, grid, out) {
   const r = u.radius;
   grid.query(u.x, u.y, r * 2.5, (o) => {
     if (o === u || !o.alive) return;
+    if ((o.def.mass ?? 1) * 3 <= (u.def.mass ?? 1)) return;   // 훨씬 가벼운 상대(닭 등)는 피하지 않고 밀어냄
     const dx = u.x - o.x, dy = (u.y - o.y) * 1.6;
     const rr = r + o.radius;
     const d = Math.hypot(dx, dy);

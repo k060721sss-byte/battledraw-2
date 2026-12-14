@@ -74,11 +74,36 @@ export class Chicken extends Unit {
     if (st === 'windup' || st === 'recover') { acc = d.decel; if (t && Math.abs(t.x - this.x) > 0.2 * H) this.facing = Math.sign(t.x - this.x); }
     else if (st === 'strike') acc = d.decel;
     else if (st !== 'hit' && t) {
-      const tdx = t.x - this.x, tdy = t.y - this.y, td = Math.hypot(tdx, tdy * 1.4), l = Math.hypot(tdx, tdy) || 1;
+      // 둘러싸기: 닭마다 목표 둘레의 자기 자리(각도)로 먼저 돌아 들어가고, 가까워지면 곧장 덤벼듦
+      if (this.slotT !== t) { this.slotT = t; this.slotAng = Math.atan2((this.y - t.y) / 0.7, this.x - t.x) + rnd(-1, 1) * 3.1; /* 온 방향 기준 좌우로 넓게 */ this.engaged = false; }
+      const R = 3.2 * H, rdx = t.x - this.x, rdy = t.y - this.y, rd = Math.hypot(rdx, rdy * 1.4);
+      if (rd < 1.4 * H + t.radius && this.engaged !== false) this.engaged = true;
+      let gx = t.x, gy = t.y;
+      if (!this.engaged) {
+        // 고리 위를 자기 자리 쪽으로 돌아가며 접근 (목표 바로 옆을 가로지르지 않음)
+        const cur = Math.atan2((this.y - t.y) / 0.7, this.x - t.x);
+        const diff = Math.atan2(Math.sin(this.slotAng - cur), Math.cos(this.slotAng - cur));
+        if (Math.abs(diff) < 0.4 && rd < R * 1.3) this.engaged = true;
+        const ga = cur + clamp(diff, -0.8, 0.8);
+        gx = t.x + Math.cos(ga) * R; gy = t.y + Math.sin(ga) * R * 0.7;
+      }
+      const tdx = gx - this.x, tdy = gy - this.y, td = this.engaged ? rd : Math.max(rd, 2.6 * H), l = Math.hypot(tdx, tdy) || 1;
       const reach = d.range * H + this.radius + t.radius;
       if (td > reach) {
-        const sp = td > 2 * H ? d.runSpeed : d.speed;
-        dvx = (tdx / l) * sp * vs; dvy = (tdy / l) * sp * vs;
+        // 불규칙한 뛰기: 0.2~0.6초마다 방향 틀기·속도 변화·가끔 멈칫 (가까울수록 덜 흔들림)
+        const w = this.wob || (this.wob = { t: 0, ang: 0, k: 1 });
+        w.t -= dt;
+        if (w.t <= 0) {
+          w.t = rnd(0.2, 0.6);
+          w.ang = rnd(-1, 1) * 0.9;
+          w.k = Math.random() < 0.15 ? 0.1 : rnd(0.55, 1.25);
+        }
+        // 가끔 푸드덕 날아오름 (0.5~0.9초, 빨라짐)
+        if (this.fly) { this.fly.t += dt; if (this.fly.t >= this.fly.dur) this.fly = null; }
+        else if (td > 2.5 * H && Math.random() < dt * 0.35) this.fly = { t: 0, dur: rnd(0.5, 0.9) };
+        const near = clamp((td - reach) / (2.5 * H), 0.25, 1);
+        const a = Math.atan2(tdy, tdx) + w.ang * near, sp = (td > 2 * H ? d.runSpeed : d.speed) * (1 + (w.k - 1) * near) * (this.fly ? 1.35 : 1);
+        dvx = Math.cos(a) * sp * vs; dvy = Math.sin(a) * sp * vs;
         if (Math.abs(dvx) > 3) this.facing = Math.sign(dvx);
       } else {
         if (Math.abs(tdx) > 0.2 * H) this.facing = Math.sign(tdx);
@@ -151,7 +176,7 @@ export class Chicken extends Unit {
     let x, lift = 0;
     if (ph < BETA) x = lerp(A, -A, ph / BETA);
     else { const k = (ph - BETA) / (1 - BETA); x = lerp(-A, A, ease(k)); lift = Math.sin(Math.PI * k) * (0.14 + 0.1 * this.runK) * H * amp; }
-    return [x + L.home * H, (i ? -0.02 : 0.02) * H - lift];
+    return [x + L.home * H, (i ? -0.02 : 0.02) * H - lift - (this.flyLift || 0) * 0.75];
   }
 
   computePose(dt) {
@@ -170,9 +195,11 @@ export class Chicken extends Unit {
     P.pitch = pitch;
     const bob = this.sBob.update(dt, 0);
     const running = this.runK > 0.2 ? Math.abs(Math.sin(this.phase * Math.PI * 2)) * 0.05 : 0;
-    P.wing = this.sWing.update(dt, this.runK * 0.5 + (st === 'strike' ? 0.2 : 0));
+    const fk = this.fly ? Math.sin(Math.PI * clamp(this.fly.t / this.fly.dur, 0, 1)) : 0;
+    this.flyLift = fk * 0.85 * H;
+    P.wing = this.sWing.update(dt, this.runK * 0.5 + (st === 'strike' ? 0.2 : 0)) + (this.fly ? 0.9 + 0.7 * Math.sin(this.time * 38) : 0);
     P.dy = clamp(bob * 0.4, -0.1 * H, 0.1 * H) + crouch * H - running * H + this.deathK * 0.1 * H
-      + (st === 'idle' ? Math.sin(this.time * 3) * 0.008 * H : 0);
+      + (st === 'idle' ? Math.sin(this.time * 3) * 0.008 * H : 0) - this.flyLift;
     const c = Math.cos(P.pitch), s = Math.sin(P.pitch), py = -0.6 * H;
     P.tb = (x, y) => { const X = x * H, Y = y * H - py; return [X * c - Y * s, X * s + Y * c + py + P.dy]; };
     P.th = (x, y) => { const w = clamp((-y - 0.9) / 0.35, 0, 1); return P.tb(x + P.hx * w, y + P.hy * w); };   // 머리: 위쪽일수록 많이 이동 (목이 늘어남)

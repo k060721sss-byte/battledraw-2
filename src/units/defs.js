@@ -246,9 +246,9 @@ export const DEFS = {
     height: 19,          // 등 높이 (볏까지 약 1.7배). 한 번 배치에 5마리
     hp: 10,              // 한 방
     mass: 0.3,
-    speed: 85,
-    runSpeed: 210,
-    accel: 900,
+    speed: 60,
+    runSpeed: 130,
+    accel: 500,
     decel: 700,
     radius: 0.4,
     range: 0.12,

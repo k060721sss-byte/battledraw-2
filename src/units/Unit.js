@@ -14,7 +14,7 @@ export class Unit {
     this.x = x; this.y = y; this.prevX = x; this.prevY = y;
     this.vx = 0; this.vy = 0;
     this.kx = 0; this.ky = 0;            // 넉백 속도(따로 감쇠)
-    this.facing = Math.random() < 0.5 ? -1 : 1;
+    this.facing = Unit.nextFacing || (Math.random() < 0.5 ? -1 : 1);   // 팀 방향을 알면 처음부터 그 방향으로 (자세 계산이 방향에 묶여 있음)
     this.hp = this.maxHp = this.def.hp;
     this.state = 'idle';
     this.stateTime = 0;
@@ -67,3 +67,4 @@ export class Unit {
     this.y = Math.max(b.y0, Math.min(b.y1, this.y));
   }
 }
+Unit.nextFacing = 0;
