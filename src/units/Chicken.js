@@ -117,7 +117,7 @@ export class Chicken extends Unit {
 
   peck(t) {
     const d = this.def, dx = t.x - this.x, dy = t.y - this.y, l = Math.hypot(dx, dy) || 1;
-    t.takeHit(d.damage * rnd(0.85, 1.15), dx / l, dy / l, d.knock);
+    t.takeHit(d.damage * rnd(0.85, 1.15), dx / l, dy / l, d.knock, true);   // light: 쪼기로는 경직(스턴락) 안 걸림
     SFX.peck(this.x, !t.blocked);
   }
 

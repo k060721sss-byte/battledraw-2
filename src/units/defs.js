@@ -249,7 +249,7 @@ export const DEFS = {
     decel: 700,
     radius: 0.4,
     range: 0.12,
-    damage: 0.6,         // 약한 쪼기 (붙은 15마리 안팎이 동시에 쪼므로 낮게)
+    damage: 3,           // 약한 쪼기 (스턴락 없음; 붙은 10~25마리가 동시에 쪼고, 고릴라 범위 공격에 한 번에 여럿 죽음)
     knock: 15,
     windup: 0.09,
     strike: 0.12,
