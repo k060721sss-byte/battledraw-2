@@ -2,9 +2,9 @@
 import { createRequire } from 'node:module';
 import { spawn } from 'node:child_process';
 import fs from 'node:fs';
-import { SEGMENTS, SEED, SP } from './edl.mjs';
+const { SEGMENTS, SEED, SP, Q = '' } = await import(process.env.EDL || './edl.mjs');
 const { chromium } = createRequire(import.meta.url)('playwright');
-const OUT = '/tmp/shorts';
+const OUT = process.env.OUT || '/tmp/shorts';
 const only = process.argv[2] ? process.argv[2].split(',') : null;
 const srv = spawn('npx', ['vite', '--config', 'tools/shorts/vite.config.js'], { cwd: '/home/user/bd', stdio: 'ignore' });
 await new Promise((r) => setTimeout(r, 2500));
@@ -30,7 +30,7 @@ async function shoot(seg) {
   const dir = `${OUT}/${seg.id}`;
   fs.rmSync(dir, { recursive: true, force: true }); fs.mkdirSync(dir, { recursive: true });
   const p = await b.newPage({ viewport: { width: 1080, height: 1920 } });
-  await p.goto(`http://localhost:5199/tools/shorts/render.html?seed=${SEED}&sp=${SP}`);
+  await p.goto(`http://localhost:5199/tools/shorts/render.html?seed=${SEED}&sp=${SP}${Q}${seg.stage ? '&stage=1' : ''}`);
   await p.waitForFunction(() => window.R?.ready);
   const gs = seg.frames;   // 게임 시간 배열 (오름차순)
   const meta = [];
@@ -39,22 +39,25 @@ async function shoot(seg) {
   for (let i = 0; i < gs.length; i++) {
     const g = gs[i], s = Math.floor(g * 60 + 1e-6), a = g * 60 - s;
     const u = gs.length > 1 ? i / (gs.length - 1) : 0;
-    const info = await p.evaluate(([s, follow]) => { window.R.stepTo(s); return { m: window.R.meta(), f: follow ? window.R.unitPos(follow) : null }; }, [s, follow]);
+    const info = await p.evaluate(([s, follow, st, g]) => { if (st) window.R.stageTo(g); else window.R.stepTo(s); return { m: window.R.meta(), f: follow ? window.R.unitPos(follow) : null }; }, [s, follow, !!seg.stage, g]);
     const m = info.m, c = seg.cam;
     let tx, ty;
     const w = keyAt(c.w ?? 0, u, 'w');
-    if (c.mode === 'fixed') { tx = c.x; ty = c.y; }
+    if (c.mode === 'fixed') { tx = keyAt(c.x, u, 'x'); ty = keyAt(c.y, u, 'y'); }
     else if (c.mode === 'chick' && info.f) { tx = info.f.x; ty = info.f.y; }
-    else { tx = lerp(m.ax, m.cx, w); ty = lerp(m.ay, m.cy, w); }
+    else {
+      const bx = c.mode === 'b' ? m.bx : c.mode === 'pair' ? (m.ax + m.bx) / 2 : m.ax, by = c.mode === 'b' ? m.by : c.mode === 'pair' ? (m.ay + m.by) / 2 : m.ay;
+      tx = lerp(bx, m.cx, w); ty = lerp(by, m.cy, w);
+    }
     if (c.mode === 'chick' && c.w) { tx = lerp(info.f.x, m.cx, w); ty = lerp(info.f.y, m.cy, w); }
     tx += keyAt(c.dx ?? 0, u, 'dx'); ty += keyAt(c.dy ?? 0, u, 'dy');
     const z = keyAt(c.z, u, 'z');
     if (!cam) cam = { x: tx, y: ty };
     const k = seg.hold ? 1 : 1 - Math.exp(-(c.stiff ?? 6) / 60);
     cam.x += (tx - cam.x) * k; cam.y += (ty - cam.y) * k;
-    const url = await p.evaluate(([cam, a]) => window.R.render(cam, a, 0.92), [{ x: cam.x, y: cam.y, z }, a]);
+    const url = await p.evaluate(([cam, a]) => window.R.render(cam, a, 0.92), [{ x: cam.x, y: cam.y, z }, seg.stage ? 0 : a]);
     fs.writeFileSync(`${dir}/${String(i).padStart(5, '0')}.jpg`, Buffer.from(url.split(',')[1], 'base64'));
-    meta.push({ g, n: m.n, hp: m.hp });
+    meta.push({ g, n: m.n, na: m.na, hp: m.hp });
   }
   const sfx = (await p.evaluate(() => window.R.sfx())).filter((e) => e.t >= gs[0] - 1e-6 && e.t <= gs[gs.length - 1] + 1e-6);
   fs.writeFileSync(`${dir}/meta.json`, JSON.stringify({ meta, sfx }));
@@ -62,6 +65,6 @@ async function shoot(seg) {
   console.log(seg.id, gs.length, 'frames');
 }
 const todo = SEGMENTS.filter((s) => s.frames && (!only || only.includes(s.id)));
-const Q = [...todo];
-await Promise.all([0, 1, 2].map(async () => { while (Q.length) await shoot(Q.shift()); }));
+const JOBS = [...todo];
+await Promise.all([0, 1, 2].map(async () => { while (JOBS.length) await shoot(JOBS.shift()); }));
 await b.close(); srv.kill();

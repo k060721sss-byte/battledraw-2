@@ -15,7 +15,7 @@ await Promise.all([0, 1, 2].map(async (k) => {
     const r = await p.evaluate(() => window.R.analyze());
     out.push(r);
     const e = r.end;
-    console.log(seeds[i], e ? `${e.winner} t=${(e.step / 60).toFixed(1)} chick=${e.n} apes=${e.na} hp=${(e.hp * 100).toFixed(0)}%` : 'no end', 'slams', r.events.length);
+    console.log(seeds[i], e ? `${e.winner} t=${(e.step / 60).toFixed(1)} chick=${e.n} apes=${e.na} hp=${(e.hp * 100).toFixed(0)}%` : 'no end', 'slams', r.events.length, 'deaths', JSON.stringify(r.deaths.map((d) => [d.t.toFixed(1), d.n])));
   }
 }));
 (await import('node:fs')).writeFileSync('/tmp/analysis.json', JSON.stringify(out));

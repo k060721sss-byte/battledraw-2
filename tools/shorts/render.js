@@ -23,15 +23,44 @@ globalThis.__gt = 0;
 
 // 배치: 고릴라 왼쪽, 닭 100마리(5마리씩 20번) 오른쪽 덩어리
 const NA = +(qs.get('apes') || 1);
+const STAGE = qs.has('stage');
 const apes = [];
-for (let i = 0; i < NA; i++) apes.push(world.spawn('ape', 260 - (NA > 1 ? 40 : 0), world.bounds.y1 / 2 + (i - (NA - 1) / 2) * 240));
-const ape = apes[0];
+const apePos = (i) => [260 - (NA > 1 ? 40 : 0), world.bounds.y1 / 2 + (i - (NA - 1) / 2) * 240];
+if (!STAGE) for (let i = 0; i < NA; i++) apes.push(world.spawn('ape', ...apePos(i)));
 const cols = COLS, rows = NCH / 5 / cols;
-for (let c = 0; c < cols; c++) for (let r = 0; r < rows; r++) {
-  world.place('chicken', 1020 + c * 85 * SP + (r % 2) * 30, world.bounds.y1 / 2 + (r - (rows - 1) / 2) * 105 * SP);
+const batches = [];
+for (let c = 0; c < cols; c++) for (let r = 0; r < rows; r++) batches.push([1020 + c * 85 * SP + (r % 2) * 30, world.bounds.y1 / 2 + (r - (rows - 1) / 2) * 105 * SP]);
+if (!STAGE) for (const b of batches) world.place('chicken', ...b);
+// 등장 연출용: 시간표대로 고릴라·닭 배치, 전투 AI 없이 대기 동작만
+const FX = await import('../../src/fx/effects.js');
+let stageT = 0, stageApe = 0, stageB = 0;
+const sched = JSON.parse(qs.get('sched') || '{"apes":[0.45,0.97],"c0":1.18,"c1":2.5}');
+function stageTo(t) {
+  while (stageT < t - 1e-6) {
+    stageT += STEP; globalThis.__gt = stageT;
+    while (stageApe < NA && stageT >= sched.apes[stageApe]) {
+      const [x, y] = apePos(stageApe);
+      const u = world.spawn('ape', x, y, 0); u.team = null;
+      for (let k = 0; k < 8; k++) u.update(STEP);
+      apes.push(u); stageApe++;
+      FX.dust(world.particles, x, y, 16, 1.6); FX.slamRing(world.particles, x, y, 60); world.camera.shake(6);
+      sfxLog.push({ t: stageT, name: 'place_ape', gain: 1.2, x });
+    }
+    const want = Math.min(batches.length, Math.floor(((stageT - sched.c0) / (sched.c1 - sched.c0)) * batches.length) + 1);
+    while (stageB < want && stageT >= sched.c0) {
+      world.place('chicken', ...batches[stageB]);
+      if (stageB % 3 === 0) sfxLog.push({ t: stageT, name: 'place_chicken', gain: 0.6, x: batches[stageB][0] });
+      stageB++;
+    }
+    world.resolveOverlap();
+    for (const u of world.units) if (u.type !== 'ape') u.idleTick?.(STEP);
+    world.particles.update(STEP); world.camera.update(STEP);
+  }
 }
+const ape = apes[0] || { x: 0, y: 0, H: 84, alive: true, hp: 1, maxHp: 1 };
 
 function meta() {
+  const ape = apes[0] || { x: apePos(0)[0], y: apePos(0)[1], H: 84, alive: true, hp: 1, maxHp: 1 };
   let n = 0, near = 0, sx = 0, sy = 0;
   const R = 3 * ape.H;
   for (const u of world.units) if (u.type === 'chicken' && u.alive) {
@@ -39,7 +68,8 @@ function meta() {
     if (Math.hypot(u.x - ape.x, (u.y - ape.y) * 1.5) < R) near++;
   }
   const na = apes.filter((a) => a.alive).length;
-  return { step, n, near, na, hp: ape.alive ? ape.hp / ape.maxHp : 0, alive: apes.some((a) => a.alive), ax: ape.x, ay: ape.y - ape.H * 0.5, cx: n ? sx / n : ape.x, cy: n ? sy / n : ape.y };
+  const b2 = apes[1] || { x: apePos(1)[0], y: apePos(1)[1], H: 84, alive: true, hp: 1, maxHp: 1 };
+  return { step, n, near, na, hp: ape.alive ? ape.hp / ape.maxHp : 0, alive: apes.some((a) => a.alive), bx: b2.x, by: b2.y - b2.H * 0.5, bAlive: b2.alive, hp2: b2.alive ? b2.hp / b2.maxHp : 0, ax: ape.x, ay: ape.y - ape.H * 0.5, cx: n ? sx / n : ape.x, cy: n ? sy / n : ape.y };
 }
 function advance() { world.update(STEP); step++; globalThis.__gt = step * STEP; }
 function stepTo(s) { while (step < s) advance(); }
@@ -48,14 +78,16 @@ function stepTo(s) { while (step < s) advance(); }
 function analyze(max = 60 * 90) {
   const m = [];
   let end = null, endHold = 0;
+  const deaths = [];
   while (step < max) {
     advance();
+    for (const a of apes) if (!a.alive && !deaths.find((d) => d.id === a.id)) deaths.push({ id: a.id, t: step / 60, n: meta().n });
     if (step % 6 === 0) m.push(meta());
     const mm = meta();
     if (!end && (!mm.alive || mm.n === 0)) end = { step, winner: mm.alive ? 'ape' : 'chicken', n: mm.n, na: mm.na, hp: mm.hp };
     if (end && ++endHold > 180) break;
   }
-  return { seed: SEED, end, m, events: sfxLog.filter((e) => e.name === 'ape_slam').map((e) => e.t) };
+  return { seed: SEED, end, deaths, m, events: sfxLog.filter((e) => e.name === 'ape_slam').map((e) => e.t) };
 }
 
 function drawPaper(cam) {
@@ -94,4 +126,4 @@ function unitPos(id) { const u = world.units.find((v) => v.id === id); return u 
 // 맨 앞(고릴라 쪽) 닭 id
 function frontChicken() { let b = null; for (const u of world.units) if (u.type === 'chicken' && (!b || u.x < b.x)) b = u; return b.id; }
 async function icon(type, size) { const { unitIcon } = await import('../../src/ui/icons.js'); return unitIcon(type, size); }
-window.R = { ready: true, unitPos, frontChicken, icon, apeId: ape.id, stepTo, step: () => step, meta, analyze, render, sfx: () => sfxLog, apeH: ape.H };
+window.R = { ready: true, stageTo, unitPos, frontChicken, icon, apeId: ape.id, stepTo, step: () => step, meta, analyze, render, sfx: () => sfxLog, apeH: ape.H };

@@ -5,14 +5,17 @@ import numpy as np
 from PIL import Image, ImageDraw, ImageFont, ImageFilter, ImageOps
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-SRC = '/tmp/shorts'
+SRC = os.environ.get('SRC', '/tmp/shorts')
 W, H, FPS, SR = 1080, 1920, 60, 48000
 OUT = sys.argv[1]
 CLEAN = '--clean' in sys.argv
 F = lambda w, s: ImageFont.truetype(f'{HERE}/fonts/Pretendard-{w}.otf', s)
 SAMPLES = os.path.join(HERE, '../../src/audio/samples')
 
-edl = json.load(open(f'{SRC}/edl.json'))
+_e = json.load(open(f'{SRC}/edl.json'))
+edl, CFG = (_e['segments'], _e.get('config', {})) if isinstance(_e, dict) else (_e, {})
+CFG.setdefault('win', ['고릴라 승리', '남은 체력 8%', '닭 100마리 전멸'])
+CFG.setdefault('cta', ['닭 몇 마리면\n고릴라를 이길까요?', '이 싸움, 직접 붙여보세요'])
 icons = {k: Image.open(f'{SRC}/icon_{k}.png').convert('RGBA') for k in ('chicken', 'ape')}
 
 def text_img(txt, font, fill=(255, 255, 255), stroke=(20, 20, 24), sw=10, spacing=10):
@@ -69,15 +72,42 @@ def chip(n):
         _chip[n] = im
     return _chip[n]
 
+ape_icon = icons['ape'].resize((92, 92), Image.LANCZOS)
+_chip2 = {}
+def chip2(na, n):
+    k = (na, n)
+    if k not in _chip2:
+        d = ImageDraw.Draw(Image.new('RGBA', (1, 1)))
+        ta, tc = f'{na}', f'{n}'
+        wa, wc = d.textlength(ta, font=chip_font), d.textlength(tc, font=chip_font)
+        w, h = int(92 + 10 + wa + 50 + 92 + 10 + wc + 56), 104
+        im = Image.new('RGBA', (w + 16, h + 16), (0, 0, 0, 0))
+        sh = Image.new('RGBA', im.size, (0, 0, 0, 0))
+        ImageDraw.Draw(sh).rounded_rectangle((8, 12, w + 8, h + 12), radius=52, fill=(60, 45, 20, 70))
+        im.alpha_composite(sh.filter(ImageFilter.GaussianBlur(5)))
+        dd = ImageDraw.Draw(im)
+        dd.rounded_rectangle((8, 8, w + 8, h + 8), radius=52, fill=(255, 255, 255, 245), outline=(28, 28, 31), width=4)
+        x = 30
+        im.alpha_composite(ape_icon, (x, 8 + (h - 92) // 2 - 4)); x += 102
+        dd.text((x, 8 + h / 2), ta, font=chip_font, fill=(28, 28, 31), anchor='lm'); x += wa + 22
+        dd.text((x, 8 + h / 2), 'vs', font=F('Bold', 36), fill=(150, 140, 130), anchor='lm'); x += 28
+        im.alpha_composite(chick_icon, (int(x), 8 + (h - 92) // 2 - 4)); x += 102
+        dd.text((x, 8 + h / 2), tc, font=chip_font, fill=(28, 28, 31), anchor='lm')
+        _chip2[k] = im
+    return _chip2[k]
+
 def win_card(t):
     im = Image.new('RGBA', (820, 560), (0, 0, 0, 0))
     d = ImageDraw.Draw(im)
     d.rounded_rectangle((10, 10, 810, 550), radius=44, fill=(255, 255, 255, 250), outline=(28, 28, 31), width=5)
     ic = icons['ape'].resize((220, 220), Image.LANCZOS)
     im.alpha_composite(ic, (410 - 110, 40))
-    d.text((410, 320), '고릴라 승리', font=F('Black', 104), fill=(204, 74, 5), anchor='mm')
-    d.text((410, 430), '남은 체력 8%', font=F('ExtraBold', 58), fill=(28, 28, 31), anchor='mm')
-    d.text((410, 500), '닭 100마리 전멸', font=F('Bold', 44), fill=(110, 105, 100), anchor='mm')
+    w = CFG['win']
+    d.text((410, 330), w[0], font=F('Black', 104), fill=(204, 74, 5), anchor='mm')
+    if len(w) == 2: d.text((410, 460), w[1], font=F('ExtraBold', 52), fill=(28, 28, 31), anchor='mm')
+    else:
+        d.text((410, 430), w[1], font=F('ExtraBold', 58), fill=(28, 28, 31), anchor='mm')
+        d.text((410, 500), w[2], font=F('Bold', 44), fill=(110, 105, 100), anchor='mm')
     return im
 WIN = win_card(0)
 
@@ -101,13 +131,11 @@ def logo_frame(t, base):
     paste_center(im, wars, 540, 860, s, a)
     if not CLEAN:
         if t > 0.35:
-            q = text_img('닭 몇 마리면\n고릴라를 이길까요?', F('ExtraBold', 74), fill=(255, 255, 255), sw=10)
-            paste_center(im, q, 540, 1200, pop(t - 0.35))
-            q2 = text_img('댓글로 알려주세요', F('Bold', 52), fill=(28, 28, 31), stroke=(244, 240, 230), sw=0)
-            paste_center(im, q2, 540, 1340, 1, min(1, (t - 0.35) / 0.2))
+            q = text_img(CFG['cta'][0], F('Black', 84), fill=(255, 255, 255), sw=12)
+            paste_center(im, q, 540, 1230, pop(t - 0.35))
         if t > 1.2:
-            c = text_img('이 싸움, 직접 붙여보세요', F('Black', 70), fill=(255, 196, 40), sw=10)
-            paste_center(im, c, 540, 1480, pop(t - 1.2))
+            c = text_img(CFG['cta'][1], F('ExtraBold', 58), fill=(255, 196, 40), sw=9)
+            paste_center(im, c, 540, 1420, pop(t - 1.2))
     return im
 
 def rewind_fx(im, t):
@@ -201,7 +229,9 @@ def main():
                 cn = meta[idx]['n']
                 if prev_n is not None and cn != prev_n: pulse = 1.0
                 prev_n = cn
-                if sid not in ('01_hook', '02_rewind', '03_ape'):
+                if CFG.get('chip') == 'both':
+                    if not seg.get('nochip'): paste_center(im, chip2(meta[idx].get('na', 1), cn), 540, 250, 1 + 0.1 * pulse)
+                elif sid not in ('01_hook', '02_rewind', '03_ape'):
                     paste_center(im, chip(cn), 540, 250, 1 + 0.14 * pulse)
                 pulse = max(0, pulse - 1 / (0.18 * FPS))
                 if seg.get('win') is not None and t >= seg['win']:
@@ -212,6 +242,7 @@ def main():
                 if not CLEAN:
                     for (c0, c1, txt, style) in caps:
                         if c0 <= t < c1:
+                            if txt in ('T0', 'T1'): txt = CFG['title'][int(txt[1])]
                             paste_center(im, cap_img(txt, style), 540, STYLES[style]['y'] + (180 if style == 'title' else 0) * 0, pop(t - c0))
                 ff.stdin.write(im.convert('RGB').tobytes())
             vf += n
@@ -227,6 +258,13 @@ def main():
     audio = audio[:int(vf / FPS * SR)]
     pk = np.max(np.abs(audio)) or 1
     audio = (audio / pk * 0.89).astype(np.float32)
+    if CFG.get('bgm'):
+        raw = subprocess.run(['ffmpeg', '-v', 'error', '-i', CFG['bgm'], '-f', 'f32le', '-ac', '1', '-ar', str(SR), '-'], capture_output=True).stdout
+        b = np.frombuffer(raw, np.float32)[:len(audio)].copy()
+        L = len(audio); fo = int(1.2 * SR)
+        if len(b) >= L: b[L - fo:L] *= np.linspace(1, 0, fo)
+        mix = np.zeros(L, np.float32); mix[:len(b)] = b * 0.62
+        audio = mix + audio * 0.75
     audio.tofile('/tmp/shorts/sfx.f32')
     subprocess.run(['ffmpeg', '-y', '-v', 'error', '-i', '/tmp/shorts/video_only.mp4', '-f', 'f32le', '-ar', str(SR), '-ac', '1', '-i', '/tmp/shorts/sfx.f32',
                     '-af', 'lowpass=f=6000,alimiter=limit=0.9', '-ac', '2', '-c:v', 'copy', '-c:a', 'aac', '-b:a', '192k', '-shortest', OUT], check=True)
