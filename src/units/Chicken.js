@@ -13,12 +13,25 @@ const ease = (k) => 0.5 - 0.5 * Math.cos(Math.PI * clamp(k, 0, 1));
 const sharp = (a) => a.flatMap((p) => (p[2] ? [[p[0], p[1]], [p[0], p[1]]] : [[p[0], p[1]]]));
 
 // 몸 도형. 단위 H(등 높이), 앞 = +x, 위 = -y, 원점 = 발밑
-const BODY = [[-.62, -.74], [-.5, -.96], [-.15, -1.02], [.25, -.98], [.5, -.84], [.56, -.62], [.4, -.42], [0, -.34], [-.4, -.4], [-.6, -.54]];
-const NECK_HEAD = [[.3, -.82], [.36, -1.1], [.4, -1.36], [.55, -1.5], [.74, -1.46], [.82, -1.3], [.78, -1.14], [.68, -1.02], [.66, -.84]];
-const COMB = sharp([[.5, -1.46], [.5, -1.64], [.58, -1.55], [.64, -1.7, 1], [.7, -1.55], [.78, -1.62], [.76, -1.42]]);
-const WATTLE = [[.74, -1.14], [.84, -1.1], [.84, -.96], [.76, -.98]];
-const BEAK = [[.78, -1.35], [1.02, -1.26], [.8, -1.17]];
-const TAIL = sharp([[-.5, -.84], [-.72, -1.1], [-.9, -1.26, 1], [-.86, -1.02], [-1.04, -1.08, 1], [-.84, -.78], [-.9, -.66, 1], [-.62, -.62]]);
+const V1 = {};
+V1.BODY = [[-.62, -.74], [-.5, -.96], [-.15, -1.02], [.25, -.98], [.5, -.84], [.56, -.62], [.4, -.42], [0, -.34], [-.4, -.4], [-.6, -.54]];
+V1.NECK_HEAD = [[.3, -.82], [.36, -1.1], [.4, -1.36], [.55, -1.5], [.74, -1.46], [.82, -1.3], [.78, -1.14], [.68, -1.02], [.66, -.84]];
+V1.COMB = sharp([[.5, -1.46], [.5, -1.64], [.58, -1.55], [.64, -1.7, 1], [.7, -1.55], [.78, -1.62], [.76, -1.42]]);
+V1.WATTLE = [[.74, -1.14], [.84, -1.1], [.84, -.96], [.76, -.98]];
+V1.BEAK = [[.78, -1.35], [1.02, -1.26], [.8, -1.17]];
+V1.TAIL = sharp([[-.5, -.84], [-.72, -1.1], [-.9, -1.26, 1], [-.86, -1.02], [-1.04, -1.08, 1], [-.84, -.78], [-.9, -.66, 1], [-.62, -.62]]);
+// 시안 2: 통통한 둥근 몸, 목 없이 큰 머리, 큰 볏, 부채꼴 꼬리, 짧은 다리
+const V2 = {
+  BODY: [[-.7, -.62], [-.62, -.98], [-.3, -1.22], [.12, -1.26], [.5, -1.06], [.7, -.7], [.58, -.36], [.1, -.22], [-.4, -.26], [-.68, -.4]],
+  NECK_HEAD: [[.18, -1.0], [.2, -1.3], [.34, -1.56], [.58, -1.7], [.84, -1.62], [.98, -1.4], [.96, -1.18], [.82, -1.0], [.6, -.92]],
+  COMB: sharp([[.4, -1.64], [.4, -1.84], [.5, -1.78], [.56, -1.96, 1], [.66, -1.8], [.74, -1.94, 1], [.8, -1.76], [.74, -1.66]]),
+  WATTLE: [[.88, -1.18], [.99, -1.14], [.97, -.98], [.88, -1.02]],
+  BEAK: [[.94, -1.42], [1.14, -1.34], [.96, -1.26]],
+  TAIL: sharp([[-.58, -.94], [-.78, -1.14], [-.84, -1.36, 1], [-.92, -1.14], [-1.06, -1.2, 1], [-.96, -.96], [-.74, -.8]]),
+  EYE: [.72, -1.46], WING: [-.1, -.7], ER: 0.1, LEG: [.17, .18], LEGY: -.3,
+};
+V1.EYE = [.62, -1.34]; V1.WING = [-.12, -.78]; V1.ER = 0.065; V1.LEG = [.28, .3]; V1.LEGY = -.45;
+const LOOKS = { 1: V1, 2: V2 };
 const HP = [.5, -.95];                       // 머리 회전축 (목 아래)
 const BETA = 0.55;
 const LEG = [{ root: [-.02, -.45], home: -.02, off: 0 }, { root: [.1, -.45], home: .1, off: 0.5 }];
@@ -36,6 +49,7 @@ export class Chicken extends Unit {
     this.sBob = new Spring(this.def.spring.f, this.def.spring.z);
     this.sWing = new Spring(5, 0.3);
     this.pecked = false;
+    this.L = LOOKS[this.def.look || 1];
     this.P = {};
     this.computePose(1 / 60);
   }
@@ -164,10 +178,10 @@ export class Chicken extends Unit {
     P.th = (x, y) => { const w = clamp((-y - 0.9) / 0.35, 0, 1); return P.tb(x + P.hx * w, y + P.hy * w); };   // 머리: 위쪽일수록 많이 이동 (목이 늘어남)
     P.legs = [];
     for (let i = 0; i < 2; i++) {
-      const [rx, ry] = P.tb(LEG[i].root[0], LEG[i].root[1]);
+      const [rx, ry] = P.tb(LEG[i].root[0], this.L.LEGY);
       let [fx, fy] = this.foot(i);
       if (this.deathK) { fx = lerp(fx, LEG[i].root[0] * H + (i ? 0.25 : -0.1) * H, this.deathK); fy = lerp(fy, -0.2 * H, this.deathK); }
-      const o = solve2(rx, ry, fx, fy, 0.28 * H, 0.3 * H, -1, {});
+      const o = solve2(rx, ry, fx, fy, this.L.LEG[0] * H, this.L.LEG[1] * H, -1, {});
       P.legs[i] = [[rx, ry], [o.jx, o.jy], [o.ex, o.ey]];
     }
   }
@@ -186,7 +200,7 @@ export class Chicken extends Unit {
 
   draw(ctx, a) {
     const { ox, oy } = this.interp(a);
-    const P = this.P, H = this.H, c = this.colors, W = this.flash > 0;
+    const P = this.P, H = this.H, c = this.colors, W = this.flash > 0, L = this.L;
     const col = (k) => (W ? '#fff' : c[k]);
     const T = (pts) => pts.map(([x, y]) => P.tb(x, y));
     const TH = (pts) => pts.map(([x, y]) => P.th(x, y));
@@ -194,7 +208,7 @@ export class Chicken extends Unit {
     ctx.globalAlpha = this.alpha;
     ctx.translate(this.x + ox, this.y + oy);
     ctx.scale(this.facing, 1);
-    if (this.deathK) { ctx.translate(0, -0.45 * H); ctx.rotate(-this.deathK * 1.3); ctx.translate(0, 0.45 * H); }
+    if (this.deathK) { ctx.translate(0, -0.45 * H); ctx.rotate(this.deathK * 1.45); ctx.translate(0, 0.45 * H); }
     ctx.lineCap = 'round'; ctx.lineJoin = 'round';
     const lw = 2.4;
     // 다리 (가는 주황 선 + 발가락 3개)
@@ -209,16 +223,16 @@ export class Chicken extends Unit {
     };
     leg(P.legs[1], c.legFar);
     drawMerged(ctx, [
-      { t: T(TAIL), color: col('far') },
-      { t: T(BODY), color: col('body') },
-      { t: TH(NECK_HEAD), color: col('body') },
-      { t: TH(COMB), color: W ? '#fff' : c.comb },
-      { t: TH(WATTLE), color: W ? '#fff' : c.comb },
+      { t: T(L.TAIL), color: col('far') },
+      { t: T(L.BODY), color: col('body') },
+      { t: TH(L.NECK_HEAD), color: col('body') },
+      { t: TH(L.COMB), color: W ? '#fff' : c.comb },
+      { t: TH(L.WATTLE), color: W ? '#fff' : c.comb },
     ], lw);
     if (!W) {
       // 날개: 몸통 위 둥근 깃 (달릴 때 살짝 들림)
       const ang = -P.wing * 0.6;
-      ctx.save(); ctx.translate(...P.tb(-.12, -.78)); ctx.rotate(ang);
+      ctx.save(); ctx.translate(...P.tb(L.WING[0], L.WING[1])); ctx.rotate(ang);
       ctx.beginPath(); ctx.moveTo(.3 * H, -.04 * H);
       ctx.quadraticCurveTo(.22 * H, -.22 * H, -.15 * H, -.2 * H);
       ctx.quadraticCurveTo(-.4 * H, -.1 * H, -.42 * H, .06 * H);
@@ -228,14 +242,14 @@ export class Chicken extends Unit {
     }
     // 부리 (입 벌림: 쪼기 직전·순간)
     const open = this.state === 'strike';
-    const bk = TH(BEAK);
+    const bk = TH(L.BEAK);
     ctx.beginPath(); ctx.moveTo(bk[0][0], bk[0][1]); ctx.lineTo(bk[1][0], bk[1][1]); ctx.lineTo(bk[2][0], bk[2][1] + (open ? 0.03 * H : 0)); ctx.closePath();
     ctx.fillStyle = W ? '#fff' : c.beak; ctx.fill(); ctx.lineWidth = 1.6; ctx.strokeStyle = OUT; ctx.stroke();
     // 눈: 흰자 + 앞쪽으로 쏠린 검은 눈동자
-    const [ex, ey] = P.th(.62, -1.34);
-    ctx.fillStyle = W ? '#fff' : '#f7f3ea'; ctx.beginPath(); ctx.ellipse(ex, ey, 0.065 * H, 0.06 * H, 0, 0, Math.PI * 2); ctx.fill();
+    const [ex, ey] = P.th(L.EYE[0], L.EYE[1]);
+    ctx.fillStyle = W ? '#fff' : '#f7f3ea'; ctx.beginPath(); ctx.ellipse(ex, ey, L.ER * H, L.ER * 0.92 * H, 0, 0, Math.PI * 2); ctx.fill();
     ctx.lineWidth = 1.1; ctx.strokeStyle = OUT; ctx.stroke();
-    ctx.fillStyle = OUT; ctx.beginPath(); ctx.ellipse(ex + 0.02 * H, ey, 0.034 * H, 0.04 * H, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = OUT; ctx.beginPath(); ctx.ellipse(ex + 0.02 * H, ey, L.ER * 0.52 * H, L.ER * 0.62 * H, 0, 0, Math.PI * 2); ctx.fill();
     leg(P.legs[0], c.leg);
     ctx.restore();
   }

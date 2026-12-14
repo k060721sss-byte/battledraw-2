@@ -239,6 +239,7 @@ export const DEFS = {
   },
   chicken: {
     name: '닭',
+    look: 1,             // 외형 시안 번호 (1 = 날렵, 2 = 통통)
     height: 19,          // 등 높이 (볏까지 약 1.7배). 한 번 배치에 5마리
     hp: 10,              // 한 방
     mass: 0.3,
