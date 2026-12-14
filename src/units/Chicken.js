@@ -34,6 +34,8 @@ V1.EYE = [.62, -1.34]; V1.WING = [-.12, -.78]; V1.ER = 0.065; V1.LEG = [.28, .3]
 const LOOKS = { 1: V1, 2: V2 };
 const HP = [.5, -.95];                       // 머리 회전축 (목 아래)
 const BETA = 0.55;
+// 몸통 이미지 캐시: 닭이 CACHE_MIN마리 이상일 때만 사용. 그림 범위(×H): 뒤 BX0, 앞 BX1, 위 BY0, 아래 BY1
+const SPRITES = new Map(), CACHE_MIN = 40, BX0 = 1.3, BX1 = 1.9, BY0 = 2.4, BY1 = 0.6;
 const LEG = [{ root: [-.02, -.45], home: -.02, off: 0 }, { root: [.1, -.45], home: .1, off: 0.5 }];
 
 // 닭: 아주 작고 약하고 빠름(체력 한 방, 약한 쪼기). 한 번 배치에 5마리, 접근해서 쪼기만 함. 죽으면 깃털만 흩날림.
@@ -268,58 +270,91 @@ export class Chicken extends Unit {
   }
   draw(ctx, a) {
     const { ox, oy } = this.interp(a);
-    const P = this.P, H = this.H, c = this.colors, W = this.flash > 0, L = this.L;
-    const col = (k) => (W ? '#fff' : c[k]);
-    const T = (pts) => pts.map(([x, y]) => P.tb(x, y));
-    const TH = (pts) => pts.map(([x, y]) => P.th(x, y));
     ctx.save();
     ctx.globalAlpha = this.alpha;
     ctx.translate(this.x + ox, this.y + oy);
     const ps = this.popScale(), sq = this.popT < 0.28 ? 1 + 0.12 * Math.sin(Math.PI * clamp(this.popT / 0.28, 0, 1)) : 1;
-    ctx.scale(this.facing * ps * sq, ps / sq);
+    ctx.scale(ps * sq, ps / sq);
+    // 닭이 많을 땐 몸통(외곽선 포함)을 미리 그린 이미지로 찍음 — 선 그리기가 렉의 대부분이라서. 다리·날개는 그대로 움직임
+    let img = null;
+    if ((this.world.chickN || 0) >= CACHE_MIN && !this.deathK) {
+      const tf = ctx.getTransform(), sf = Math.max(0.5, Math.ceil(Math.hypot(tf.a, tf.b) * 2) / 2);
+      img = this.bodySprite(sf);
+    }
+    this.figure(ctx, img);
+    ctx.restore();
+  }
+  bodySprite(sf) {
+    const P = this.P, H = this.H, q = (v, n) => Math.round(v * n);
+    const key = `${this.def.look}|${this.colorIdx}|${this.flash > 0}|${q(H, 2)}|${sf}|${q(P.hx, 25)}|${q(P.hy, 25)}|${q(P.pitch, 25)}|${q(P.rigid || 0, 4)}|${this.state === 'strike'}`;
+    let cv = SPRITES.get(key);
+    if (cv) return cv;
+    if (SPRITES.size >= 600) { let n = 0; for (const k of SPRITES.keys()) { SPRITES.delete(k); if (++n >= 150) break; } }
+    cv = document.createElement('canvas');
+    const w = (BX0 + BX1) * H, h = (BY0 + BY1) * H;
+    cv.width = Math.ceil(w * sf); cv.height = Math.ceil(h * sf);
+    const g = cv.getContext('2d');
+    g.setTransform(cv.width / w, 0, 0, cv.height / h, BX0 * H * cv.width / w, BY0 * H * cv.height / h);
+    g.lineCap = 'round'; g.lineJoin = 'round';
+    const dy = P.dy; P.dy = 0;   // 위아래 흔들림은 찍을 때 위치로 적용
+    this.drawBody(g);
+    P.dy = dy;
+    SPRITES.set(key, cv);
+    return cv;
+  }
+  // 닭 그림 본체 (원점 = 발밑). img가 있으면 몸통은 캐시 이미지로
+  figure(ctx, img) {
+    const P = this.P, H = this.H, c = this.colors, W = this.flash > 0, L = this.L;
+    ctx.scale(this.facing, 1);
     if (this.deathK) { ctx.translate(0, -0.45 * H); ctx.rotate(this.deathK * 1.45); ctx.translate(0, 0.45 * H); }
     ctx.lineCap = 'round'; ctx.lineJoin = 'round';
-    const lw = 2.4;
-    // 다리 (가는 주황 선 + 발가락 3개)
+    // 다리 (가는 주황 선 + 발가락 3개) — 다리+발가락을 한 경로로
     const leg = (js, color) => {
       const [ex, ey] = js[2];
-      const toes = [[.14, .0], [.1, .04], [-.07, .02]].map(([x, y]) => [ex + x * H, ey + y * H]);
-      for (const pass of [0, 1]) {
-        ctx.strokeStyle = pass ? (W ? '#fff' : color) : OUT; ctx.lineWidth = pass ? 2.2 : 4.2;
-        ctx.beginPath(); ctx.moveTo(js[0][0], js[0][1]); ctx.lineTo(js[1][0], js[1][1]); ctx.lineTo(ex, ey); ctx.stroke();
-        for (const [tx, ty] of toes) { ctx.beginPath(); ctx.moveTo(ex, ey); ctx.lineTo(tx, ty); ctx.stroke(); }
-      }
+      ctx.beginPath(); ctx.moveTo(js[0][0], js[0][1]); ctx.lineTo(js[1][0], js[1][1]); ctx.lineTo(ex, ey);
+      ctx.moveTo(ex, ey); ctx.lineTo(ex + .14 * H, ey);
+      ctx.moveTo(ex, ey); ctx.lineTo(ex + .1 * H, ey + .04 * H);
+      ctx.moveTo(ex, ey); ctx.lineTo(ex - .07 * H, ey + .02 * H);
+      ctx.strokeStyle = OUT; ctx.lineWidth = 4.2; ctx.stroke();
+      ctx.strokeStyle = W ? '#fff' : color; ctx.lineWidth = 2.2; ctx.stroke();
+    };
+    const wing = (tx, ty, ang, fill, sc = 1) => {
+      ctx.save(); ctx.translate(tx, ty); ctx.rotate(ang); if (sc !== 1) ctx.scale(sc, sc);
+      ctx.beginPath(); ctx.moveTo(.3 * H, -.04 * H);
+      ctx.quadraticCurveTo(.22 * H, -.22 * H, -.15 * H, -.2 * H);
+      ctx.quadraticCurveTo(-.4 * H, -.1 * H, -.42 * H, .06 * H);
+      ctx.quadraticCurveTo(-.1 * H, .26 * H, .3 * H, -.04 * H);
+      ctx.fillStyle = fill; ctx.fill(); ctx.lineWidth = 1.4; ctx.strokeStyle = OUT; ctx.stroke();
+      ctx.restore();
     };
     leg(P.legs[1], c.legFar);
     if (this.fly && !W) {
-      // 날 때 반대쪽 날개: 몸 뒤에서 엇박자로 퍼덕임
-      ctx.save(); ctx.translate(...P.tb(L.WING[0] + 0.2, L.WING[1] - 0.5)); ctx.rotate(0.7 + 0.8 * (0.5 + 0.5 * Math.sin(this.time * 38 + Math.PI))); ctx.scale(1.15, 1.15);   // 등 위로 솟음
-      ctx.beginPath(); ctx.moveTo(.26 * H, -.04 * H);
-      ctx.quadraticCurveTo(.18 * H, -.2 * H, -.15 * H, -.18 * H);
-      ctx.quadraticCurveTo(-.36 * H, -.08 * H, -.38 * H, .05 * H);
-      ctx.quadraticCurveTo(-.1 * H, .22 * H, .26 * H, -.04 * H);
-      ctx.fillStyle = c.far; ctx.fill(); ctx.lineWidth = 1.4; ctx.strokeStyle = OUT; ctx.stroke();
-      ctx.restore();
+      // 날 때 반대쪽 날개: 등 위로 솟아 엇박자로 퍼덕임
+      const [tx, ty] = P.tb(L.WING[0] + 0.2, L.WING[1] - 0.5);
+      wing(tx, ty, 0.7 + 0.8 * (0.5 + 0.5 * Math.sin(this.time * 38 + Math.PI)), c.far);
     }
+    if (img) {
+      const w = (BX0 + BX1) * H, h = (BY0 + BY1) * H;
+      ctx.drawImage(img, -BX0 * H, -BY0 * H + P.dy, w, h);
+    } else this.drawBody(ctx);
+    // 날개: 몸통 위 둥근 깃 (달릴 때 살짝 들림)
+    if (!W) { const [tx, ty] = P.tb(L.WING[0], L.WING[1]); wing(tx, ty, -P.wing * 0.6, c.wing); }
+    leg(P.legs[0], c.leg);
+  }
+  // 몸통·머리·볏·부리·눈 (외곽선 포함)
+  drawBody(ctx) {
+    const P = this.P, H = this.H, c = this.colors, W = this.flash > 0, L = this.L;
+    const col = (k) => (W ? '#fff' : c[k]);
+    const T = (pts) => pts.map(([x, y]) => P.tb(x, y));
+    const TH = (pts) => pts.map(([x, y]) => P.th(x, y));
     drawMerged(ctx, [
       { t: T(L.TAIL), color: col('far') },
       { t: T(L.BODY), color: col('body') },
       { t: TH(L.NECK_HEAD), color: col('body') },
       { t: TH(L.COMB), color: W ? '#fff' : c.comb },
       { t: TH(L.WATTLE), color: W ? '#fff' : c.comb },
-    ], lw);
-    if (!W) {
-      // 날개: 몸통 위 둥근 깃 (달릴 때 살짝 들림)
-      const ang = -P.wing * 0.6;
-      ctx.save(); ctx.translate(...P.tb(L.WING[0], L.WING[1])); ctx.rotate(ang);
-      ctx.beginPath(); ctx.moveTo(.3 * H, -.04 * H);
-      ctx.quadraticCurveTo(.22 * H, -.22 * H, -.15 * H, -.2 * H);
-      ctx.quadraticCurveTo(-.4 * H, -.1 * H, -.42 * H, .06 * H);
-      ctx.quadraticCurveTo(-.1 * H, .26 * H, .3 * H, -.04 * H);
-      ctx.fillStyle = c.wing; ctx.fill(); ctx.lineWidth = 1.4; ctx.strokeStyle = OUT; ctx.stroke();
-      ctx.restore();
-    }
-    // 부리 (입 벌림: 쪼기 직전·순간)
+    ], 2.4);
+    // 부리 (입 벌림: 쪼는 순간)
     const open = this.state === 'strike';
     const bk = TH(L.BEAK);
     ctx.beginPath(); ctx.moveTo(bk[0][0], bk[0][1]); ctx.lineTo(bk[1][0], bk[1][1]); ctx.lineTo(bk[2][0], bk[2][1] + (open ? 0.03 * H : 0)); ctx.closePath();
@@ -329,22 +364,27 @@ export class Chicken extends Unit {
     ctx.fillStyle = W ? '#fff' : '#f7f3ea'; ctx.beginPath(); ctx.ellipse(ex, ey, L.ER * H, L.ER * 0.92 * H, 0, 0, Math.PI * 2); ctx.fill();
     ctx.lineWidth = 1.1; ctx.strokeStyle = OUT; ctx.stroke();
     ctx.fillStyle = OUT; ctx.beginPath(); ctx.ellipse(ex + 0.02 * H, ey, L.ER * 0.52 * H, L.ER * 0.62 * H, 0, 0, Math.PI * 2); ctx.fill();
-    leg(P.legs[0], c.leg);
-    ctx.restore();
   }
   drawDebug(ctx) { ctx.fillStyle = '#333'; ctx.font = '9px system-ui'; ctx.fillText(`${Math.ceil(this.hp)}`, this.x - 6, this.y + 10); }
 }
 
-function smoothPath(ctx, q) {
+function smoothPath(ctx, q, begin = true) {
   const n = q.length;
-  ctx.beginPath();
+  if (begin) ctx.beginPath();
   ctx.moveTo((q[n - 1][0] + q[0][0]) / 2, (q[n - 1][1] + q[0][1]) / 2);
   for (let i = 0; i < n; i++) { const a = q[i], b = q[(i + 1) % n]; ctx.quadraticCurveTo(a[0], a[1], (a[0] + b[0]) / 2, (a[1] + b[1]) / 2); }
   ctx.closePath();
 }
+// 윤곽선은 한 번에 그리고, 채우기는 같은 색끼리 묶어서 (그리기 호출 10번 → 4번)
 function drawMerged(ctx, parts, lw) {
-  for (let pass = 0; pass < 2; pass++) for (const p of parts) {
-    smoothPath(ctx, p.t);
-    if (pass) { ctx.fillStyle = p.color; ctx.fill(); } else { ctx.lineWidth = lw; ctx.strokeStyle = OUT; ctx.stroke(); }
+  ctx.beginPath();
+  for (const p of parts) smoothPath(ctx, p.t, false);
+  ctx.lineWidth = lw; ctx.strokeStyle = OUT; ctx.stroke();
+  let i = 0;
+  while (i < parts.length) {
+    const col = parts[i].color;
+    ctx.beginPath();
+    while (i < parts.length && parts[i].color === col) smoothPath(ctx, parts[i++].t, false);
+    ctx.fillStyle = col; ctx.fill('nonzero');
   }
 }

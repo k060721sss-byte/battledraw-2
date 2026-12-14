@@ -90,6 +90,8 @@ export class World {
   count(type) { let n = 0; for (const u of this.units) if (u.type === type && u.alive) n++; return n; }
 
   update(dt) {
+    let cn = 0; for (const u of this.units) if (u.type === 'chicken' && !u.remove) cn++;
+    this.chickN = cn;   // 닭 수 (많으면 닭 그림을 캐시해서 찍음)
     this.grid.clear();
     for (const u of this.units) if (u.alive) this.grid.insert(u);
     const prep = this.teamMode && this.phase === 'prep';   // 배치 중엔 유닛이 움직이지 않음
@@ -121,16 +123,16 @@ export class World {
       for (const u of us) if (u.alive) this.grid.insert(u);
       for (const u of us) {
         if (!u.alive) continue;
-        this.grid.query(u.x, u.y, u.radius * 3, (o) => {
+        this.grid.query(u.x, u.y, Math.max(u.radius * 3, (u.def.personal || 0) * u.def.height), (o) => {
           if (o === u || !o.alive || o.id < u.id) return;
-          const dx = o.x - u.x, dy = (o.y - u.y) * 1.6;
           const base = (u.radius + o.radius) * 0.85;
-          let rr = base, soft = false;
+          let rr = base, soft = false, fy = 1.6;
           if (u.type === o.type && u.def.personal) {
-            // 닭끼리 간격: 평소엔 넉넉히, 싸우는 중엔 조금 좁게. 넘친 만큼은 프레임마다 조금씩 밀어서 스르륵 밀려나게
+            // 닭끼리 간격: 평소엔 넉넉히(위아래도 거의 같은 거리), 싸우는 중엔 조금 좁게. 넘친 만큼은 프레임마다 조금씩 밀어서 스르륵 밀려나게
             const pr = u.def.personal * u.def.height * (u.target || o.target ? 0.7 : 1);
-            if (pr > rr) { rr = pr; soft = true; }
+            if (pr > rr) { rr = pr; soft = true; fy = 1.2; }
           }
+          const dx = o.x - u.x, dy = (o.y - u.y) * fy;
           const d = Math.hypot(dx, dy);
           if (d >= rr) return;
           const nx = d > 0.001 ? dx / d : 1, ny = d > 0.001 ? dy / d : 0;
@@ -139,8 +141,8 @@ export class World {
           const mu = u.def.mass ?? 1, mo = o.def.mass ?? 1;
           let wu = mo / (mu + mo), wo = mu / (mu + mo);
           if (mu >= mo * 3) { wu = 0; wo = 1; } else if (mo >= mu * 3) { wu = 1; wo = 0; }   // 훨씬 무거운 쪽은 안 밀림 (닭 떼가 고릴라를 밀어내는 현상 방지)
-          u.x -= nx * push * wu; u.y -= (ny * push * wu) / 1.6;
-          o.x += nx * push * wo; o.y += (ny * push * wo) / 1.6;
+          u.x -= nx * push * wu; u.y -= (ny * push * wu) / fy;
+          o.x += nx * push * wo; o.y += (ny * push * wo) / fy;
         });
       }
     }
