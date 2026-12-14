@@ -202,7 +202,7 @@ export class Chicken extends Unit {
 
   computePose(dt) {
     const H = this.H, P = this.P, d = this.def, st = this.state, ts = this.stateTime;
-    let hx = 0, hy = 0, pitch = 0, crouch = 0;
+    let hx = 0, hy = 0, pitch = 0, crouch = 0, rigid = 0;
     if (st === 'windup') { const k = ease(ts / d.windup); hx = -0.18 * k; hy = -0.06 * k; pitch = -0.05 * k; }
     else if (st === 'strike') { const k = clamp(ts / d.strike, 0, 1), s = Math.sin(Math.PI * Math.min(1, k * 1.2)); hx = lerp(-0.18, 0.5, ease(k * 2)) * (1 - 0.5 * ease(k * 2 - 1)); hy = 0.38 * s; pitch = 0.12 * s; }
     else if (st === 'recover') { const k = ease(ts / d.recover); hx = 0.2 * (1 - k); hy = 0.1 * (1 - k); }
@@ -217,14 +217,14 @@ export class Chicken extends Unit {
         if (ia.kind === 'peck') {
           // 땅 쪼기: 고개를 앞아래로 콕 (n번)
           const q = Math.sin(Math.PI * ((k * ia.n) % 1)) ** 2;
-          hx += 0.26 * q; hy += 0.8 * q; pitch += 0.28 * q;
+          hx += 0.3 * q; hy += 0.55 * q; pitch += 0.3 * q; rigid = q;   // 머리 통째로 내림 (찌그러지지 않게)
         } else if (ia.kind === 'look') {
           // 고개 갸웃: 뒤로 멈칫 → 앞으로 멈칫 (닭 특유의 끊어지는 머리 움직임)
           hx += k < 0.45 ? -0.08 : k < 0.8 ? 0.07 : 0; hy += k < 0.45 ? -0.04 : 0;
         } else if (ia.kind === 'turn' && !ia.done && this.team == null) { ia.done = true; this.facing *= -1; }
       }
     }
-    P.hx = hx; P.hy = hy;
+    P.hx = hx; P.hy = hy; P.rigid = rigid;
     P.pitch = pitch;
     const bob = this.sBob.update(dt, 0);
     const running = this.runK > 0.2 ? Math.abs(Math.sin(this.phase * Math.PI * 2)) * 0.05 : 0;
@@ -235,7 +235,7 @@ export class Chicken extends Unit {
       + (st === 'idle' ? Math.sin(this.time * 3) * 0.008 * H : 0) - this.flyLift;
     const c = Math.cos(P.pitch), s = Math.sin(P.pitch), py = -0.6 * H;
     P.tb = (x, y) => { const X = x * H, Y = y * H - py; return [X * c - Y * s, X * s + Y * c + py + P.dy]; };
-    P.th = (x, y) => { const w = clamp((-y - 0.9) / 0.35, 0, 1); return P.tb(x + P.hx * w, y + P.hy * w); };   // 머리: 위쪽일수록 많이 이동 (목이 늘어남)
+    P.th = (x, y) => { const w = Math.max(clamp((-y - 0.9) / 0.35, 0, 1), P.rigid); return P.tb(x + P.hx * w, y + P.hy * w); };   // 머리: 위쪽일수록 많이 이동 (목이 늘어남)
     P.legs = [];
     for (let i = 0; i < 2; i++) {
       const [rx, ry] = P.tb(LEG[i].root[0], this.L.LEGY);
