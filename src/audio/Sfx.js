@@ -28,7 +28,6 @@ function sample(name, x, gain = 1) {
   if (!list || !list.length) return true;  // 아직 디코딩 중이면 조용히 건너뜀
   const s = ac.createBufferSource();
   s.buffer = list[(Math.random() * list.length) | 0];
-  s.playbackRate.value = rnd(0.95, 1.05);
   s.connect(out(x, gain)); s.start();
   return true;
 }
@@ -42,7 +41,13 @@ export function unlock() {
   const comp = ac.createDynamicsCompressor();
   comp.threshold.value = -14; comp.knee.value = 12; comp.ratio.value = 6; comp.attack.value = 0.003; comp.release.value = 0.15;
   master = ac.createGain(); master.gain.value = muted ? 0 : VOL;
-  master.connect(comp); comp.connect(ac.destination);
+  // 고음 부담 줄이기: 저역통과 + 하이쉘프 컷 + 살짝 저음 보강, 마지막에 리미터
+  const lp = ac.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 6000; lp.Q.value = 0.5;
+  const hs = ac.createBiquadFilter(); hs.type = 'highshelf'; hs.frequency.value = 3000; hs.gain.value = -6;
+  const ls = ac.createBiquadFilter(); ls.type = 'lowshelf'; ls.frequency.value = 180; ls.gain.value = 3;
+  const lim = ac.createDynamicsCompressor();
+  lim.threshold.value = -3; lim.knee.value = 0; lim.ratio.value = 20; lim.attack.value = 0.001; lim.release.value = 0.08;
+  master.connect(ls); ls.connect(hs); hs.connect(lp); lp.connect(comp); comp.connect(lim); lim.connect(ac.destination);
   noiseBuf = ac.createBuffer(1, ac.sampleRate, ac.sampleRate);
   const ch = noiseBuf.getChannelData(0);
   for (let i = 0; i < ch.length; i++) ch[i] = Math.random() * 2 - 1;
