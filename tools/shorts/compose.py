@@ -1,0 +1,235 @@
+# 렌더된 세그먼트 프레임 + 자막/칩/승리카드/로고 합성 → mp4 (효과음 믹스 포함)
+# 사용: python3 compose.py <출력.mp4> [--clean]   (--clean: 자막·제목 없이 칩만)
+import json, os, sys, subprocess, math
+import numpy as np
+from PIL import Image, ImageDraw, ImageFont, ImageFilter, ImageOps
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+SRC = '/tmp/shorts'
+W, H, FPS, SR = 1080, 1920, 60, 48000
+OUT = sys.argv[1]
+CLEAN = '--clean' in sys.argv
+F = lambda w, s: ImageFont.truetype(f'{HERE}/fonts/Pretendard-{w}.otf', s)
+SAMPLES = os.path.join(HERE, '../../src/audio/samples')
+
+edl = json.load(open(f'{SRC}/edl.json'))
+icons = {k: Image.open(f'{SRC}/icon_{k}.png').convert('RGBA') for k in ('chicken', 'ape')}
+
+def text_img(txt, font, fill=(255, 255, 255), stroke=(20, 20, 24), sw=10, spacing=10):
+    sw = int(sw)
+    d = ImageDraw.Draw(Image.new('RGBA', (1, 1)))
+    bb = d.multiline_textbbox((0, 0), txt, font=font, stroke_width=sw, spacing=spacing, align='center')
+    im = Image.new("RGBA", (int(bb[2] - bb[0] + 20), int(bb[3] - bb[1] + 20)), (0, 0, 0, 0))
+    ImageDraw.Draw(im).multiline_text((10 - bb[0], 10 - bb[1]), txt, font=font, fill=fill, stroke_width=sw, stroke_fill=stroke, spacing=spacing, align='center')
+    return im
+
+STYLES = {
+    'cap': dict(font=F('ExtraBold', 76), y=1330),
+    'big': dict(font=F('Black', 132), y=1310, fill=(255, 196, 40)),
+    'title': dict(font=F('Black', 116), y=420),
+}
+_cache = {}
+def cap_img(txt, style):
+    k = (txt, style)
+    if k not in _cache:
+        st = STYLES[style]
+        _cache[k] = text_img(txt, st['font'], fill=st.get('fill', (255, 255, 255)), sw=12 if style != 'cap' else 10)
+    return _cache[k]
+
+def paste_center(base, im, cx, cy, scale=1.0, alpha=1.0):
+    if scale != 1.0:
+        im = im.resize((max(1, int(im.width * scale)), max(1, int(im.height * scale))), Image.BILINEAR)
+    if alpha < 1.0:
+        im = im.copy(); a = im.getchannel('A').point(lambda v: int(v * alpha)); im.putalpha(a)
+    base.alpha_composite(im, (int(cx - im.width / 2), int(cy - im.height / 2)))
+
+def pop(t, dur=0.14):  # 자막 등장 튀는 배율
+    if t >= dur: return 1.0
+    u = t / dur
+    return 1.18 - 0.18 * (1 - (1 - u) ** 3)
+
+# 남은 닭 칩
+chip_font = F('ExtraBold', 54)
+chick_icon = icons['chicken'].resize((92, 92), Image.LANCZOS)
+_chip = {}
+def chip(n):
+    if n not in _chip:
+        txt = f'남은 닭 {n}'
+        d = ImageDraw.Draw(Image.new('RGBA', (1, 1)))
+        tw = d.textlength(txt, font=chip_font)
+        w, h = int(tw + 92 + 70), 104
+        im = Image.new('RGBA', (w + 16, h + 16), (0, 0, 0, 0))
+        sh = Image.new('RGBA', im.size, (0, 0, 0, 0))
+        ImageDraw.Draw(sh).rounded_rectangle((8, 12, w + 8, h + 12), radius=52, fill=(60, 45, 20, 70))
+        im.alpha_composite(sh.filter(ImageFilter.GaussianBlur(5)))
+        dd = ImageDraw.Draw(im)
+        dd.rounded_rectangle((8, 8, w + 8, h + 8), radius=52, fill=(255, 255, 255, 245), outline=(28, 28, 31), width=4)
+        im.alpha_composite(chick_icon, (28, 8 + (h - 92) // 2 - 4))
+        dd.text((28 + 92 + 12, 8 + h / 2), txt, font=chip_font, fill=(28, 28, 31), anchor='lm')
+        _chip[n] = im
+    return _chip[n]
+
+def win_card(t):
+    im = Image.new('RGBA', (820, 560), (0, 0, 0, 0))
+    d = ImageDraw.Draw(im)
+    d.rounded_rectangle((10, 10, 810, 550), radius=44, fill=(255, 255, 255, 250), outline=(28, 28, 31), width=5)
+    ic = icons['ape'].resize((220, 220), Image.LANCZOS)
+    im.alpha_composite(ic, (410 - 110, 40))
+    d.text((410, 320), '고릴라 승리', font=F('Black', 104), fill=(204, 74, 5), anchor='mm')
+    d.text((410, 430), '남은 체력 8%', font=F('ExtraBold', 58), fill=(28, 28, 31), anchor='mm')
+    d.text((410, 500), '닭 100마리 전멸', font=F('Bold', 44), fill=(110, 105, 100), anchor='mm')
+    return im
+WIN = win_card(0)
+
+def paper():
+    im = Image.new('RGB', (W, H), (244, 240, 230))
+    d = ImageDraw.Draw(im)
+    for x in range(0, W + 1, 96): d.line((x, 0, x, H), fill=(227, 220, 203), width=2)
+    for y in range(0, H + 1, 96): d.line((0, y, W, y), fill=(227, 220, 203), width=2)
+    return im.convert('RGBA')
+
+def logo_frame(t, base):
+    im = base.copy()
+    # What If Wars (게임 타이틀 시안 L 배치: What + 기울어진 작은 If, 아래 큰 Wars)
+    a = min(1, t / 0.25)
+    s = pop(t, 0.25)
+    what = text_img('What', F('Black', 190), fill=(28, 28, 31), stroke=(28, 28, 31), sw=0)
+    iff = text_img('If', F('Black', 120), fill=(28, 28, 31), stroke=(28, 28, 31), sw=0).rotate(14, resample=Image.BICUBIC, expand=True)
+    wars = text_img('Wars', F('Black', 300), fill=(204, 74, 5), stroke=(204, 74, 5), sw=0)
+    paste_center(im, what, 470, 640, s, a)
+    paste_center(im, iff, 800, 600, s, a)
+    paste_center(im, wars, 540, 860, s, a)
+    if not CLEAN:
+        if t > 0.35:
+            q = text_img('닭 몇 마리면\n고릴라를 이길까요?', F('ExtraBold', 74), fill=(255, 255, 255), sw=10)
+            paste_center(im, q, 540, 1200, pop(t - 0.35))
+            q2 = text_img('댓글로 알려주세요', F('Bold', 52), fill=(28, 28, 31), stroke=(244, 240, 230), sw=0)
+            paste_center(im, q2, 540, 1340, 1, min(1, (t - 0.35) / 0.2))
+        if t > 1.2:
+            c = text_img('이 싸움, 직접 붙여보세요', F('Black', 70), fill=(255, 196, 40), sw=10)
+            paste_center(im, c, 540, 1480, pop(t - 1.2))
+    return im
+
+def rewind_fx(im, t):
+    g = ImageOps.grayscale(im.convert('RGB')).convert('RGB')
+    blend = Image.blend(im.convert('RGB'), g, 0.7)
+    tint = Image.new('RGB', (W, H), (40, 60, 110))
+    blend = Image.blend(blend, tint, 0.18).convert('RGBA')
+    d = ImageDraw.Draw(blend)
+    # 가로 노이즈 줄
+    rng = np.random.default_rng(int(t * 1000))
+    for _ in range(4):
+        y = int(rng.integers(0, H)); d.rectangle((0, y, W, y + int(rng.integers(2, 8))), fill=(255, 255, 255, 60))
+    # ◀◀ 아이콘
+    cx, cy = 540, 960
+    for k in (0, 1):
+        x0 = cx + 10 - k * 110
+        d.polygon([(x0 + 50, cy - 70), (x0 + 50, cy + 70), (x0 - 60, cy)], fill=(255, 255, 255, 220))
+    return blend
+
+def load_sample(name):
+    p = os.path.join(SAMPLES, name + '.mp3')
+    if not os.path.exists(p): return None
+    raw = subprocess.run(['ffmpeg', '-v', 'error', '-i', p, '-f', 'f32le', '-ac', '1', '-ar', str(SR), '-'], capture_output=True).stdout
+    return np.frombuffer(raw, np.float32).copy()
+_samples = {}
+def smp(name):
+    if name not in _samples: _samples[name] = load_sample(name)
+    return _samples[name]
+
+GATES = {'chicken_peck': (1, 0.14), 'fall': (2, 0.1)}
+
+def main():
+    total = sum((s['nf'] if s.get('nf') else round(s['dur'] * FPS)) for s in edl)
+    audio = np.zeros(int(total / FPS * SR) + SR, np.float32)
+    ff = subprocess.Popen(['ffmpeg', '-y', '-v', 'error', '-f', 'rawvideo', '-pix_fmt', 'rgb24', '-s', f'{W}x{H}', '-r', str(FPS), '-i', '-',
+                           '-c:v', 'libx264', '-preset', 'medium', '-crf', '18', '-pix_fmt', 'yuv420p', '/tmp/shorts/video_only.mp4'], stdin=subprocess.PIPE)
+    vf = 0
+    gate_hist = {}
+    pbase = paper()
+    prev_n = None; pulse = 0
+    for seg in edl:
+        sid = seg['id']
+        if seg.get('nf'):
+            md = json.load(open(f'{SRC}/{sid}/meta.json'))
+            meta, sfx = md['meta'], md['sfx']
+            n = len(meta)
+            order = list(range(n))[::-1] if seg.get('reverse') else list(range(n))
+            # 효과음: 게임시간 → 이 세그먼트의 첫 해당 프레임
+            if not seg.get('reverse'):
+                gs = [m['g'] for m in meta]
+                for e in sfx:
+                    i = next((k for k, g in enumerate(gs) if g >= e['t'] - 1e-6), None)
+                    if i is None or (i > 0 and gs[i] == gs[i - 1]): continue
+                    name = e['name']
+                    tv = (vf + i) / FPS
+                    mx, win = GATES.get(name, (3, 0.08))
+                    h = [x for x in gate_hist.get(name, []) if tv - x < win]
+                    if len(h) >= mx: continue
+                    h.append(tv); gate_hist[name] = h
+                    s = smp(name)
+                    if s is None: continue
+                    gain = e.get('gain', 1) * (0.6 if name == 'fall' else 1)
+                    a = int(tv * SR); audio[a:a + len(s)] += s[:len(audio) - a] * gain
+            else:
+                # 되감기 소리: 아래로 내려가는 스윕 잡음
+                L = n / FPS; t = np.arange(int(L * SR)) / SR
+                rng = np.random.default_rng(1)
+                f = 2400 * np.exp(-t * 2.5) + 300
+                ph = np.cumsum(2 * np.pi * f / SR)
+                sw = (0.25 * np.sin(ph) * np.sin(ph * 0.5) + 0.15 * rng.standard_normal(len(t))) * np.minimum(1, t * 20) * np.minimum(1, (L - t) * 10)
+                a = int(vf / FPS * SR); audio[a:a + len(sw)] += sw.astype(np.float32)
+            caps = seg.get('caps', [])
+            shakes = seg.get('shake', [])
+            punches = seg.get('punch', [])
+            for j, idx in enumerate(order):
+                t = j / FPS
+                im = Image.open(f'{SRC}/{sid}/{idx:05d}.jpg').convert('RGBA')
+                # 디지털 펀치 줌 / 흔들림
+                z, ox, oy = 1.0, 0, 0
+                for p in punches:
+                    if 0 <= t - p < 0.3: z = 1 + 0.09 * (1 - (t - p) / 0.3) ** 2
+                for (st, du) in shakes:
+                    if 0 <= t - st < du:
+                        k = 1 - (t - st) / du; ox = math.sin(t * 90) * 18 * k; oy = math.cos(t * 77) * 14 * k
+                if z != 1 or ox or oy:
+                    w2, h2 = int(W / z), int(H / z)
+                    x0, y0 = int((W - w2) / 2 - ox), int((H - h2) / 2 - oy)
+                    im = im.crop((x0, y0, x0 + w2, y0 + h2)).resize((W, H), Image.BILINEAR)
+                if seg.get('fx') == 'rewind': im = rewind_fx(im, t)
+                # 칩
+                cn = meta[idx]['n']
+                if prev_n is not None and cn != prev_n: pulse = 1.0
+                prev_n = cn
+                if sid not in ('01_hook', '02_rewind', '03_ape'):
+                    paste_center(im, chip(cn), 540, 250, 1 + 0.14 * pulse)
+                pulse = max(0, pulse - 1 / (0.18 * FPS))
+                if seg.get('win') is not None and t >= seg['win']:
+                    u = t - seg['win']
+                    dim = Image.new('RGBA', (W, H), (20, 16, 10, int(min(1, u / 0.25) * 110)))
+                    im.alpha_composite(dim)
+                    paste_center(im, WIN, 540, 980, pop(u, 0.2))
+                if not CLEAN:
+                    for (c0, c1, txt, style) in caps:
+                        if c0 <= t < c1:
+                            paste_center(im, cap_img(txt, style), 540, STYLES[style]['y'] + (180 if style == 'title' else 0) * 0, pop(t - c0))
+                ff.stdin.write(im.convert('RGB').tobytes())
+            vf += n
+        else:
+            n = round(seg['dur'] * FPS)
+            s = smp('place_ape')
+            if s is not None:
+                a = int(vf / FPS * SR); audio[a:a + len(s)] += s * 0.8
+            for j in range(n):
+                ff.stdin.write(logo_frame(j / FPS, pbase).convert('RGB').tobytes())
+            vf += n
+    ff.stdin.close(); ff.wait()
+    audio = audio[:int(vf / FPS * SR)]
+    pk = np.max(np.abs(audio)) or 1
+    audio = (audio / pk * 0.89).astype(np.float32)
+    audio.tofile('/tmp/shorts/sfx.f32')
+    subprocess.run(['ffmpeg', '-y', '-v', 'error', '-i', '/tmp/shorts/video_only.mp4', '-f', 'f32le', '-ar', str(SR), '-ac', '1', '-i', '/tmp/shorts/sfx.f32',
+                    '-af', 'lowpass=f=6000,alimiter=limit=0.9', '-ac', '2', '-c:v', 'copy', '-c:a', 'aac', '-b:a', '192k', '-shortest', OUT], check=True)
+    print('frames', vf, 'sec', vf / FPS)
+
+main()
