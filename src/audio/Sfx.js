@@ -209,8 +209,8 @@ export function bite(x, hit) {
 }
 // 닭 쪼기: 작고 가벼운 톡 소리
 export function peck(x, hit) {
-  if (!gate('peck', 3, 0.06)) return;
-  if (sample('chicken_peck', x)) return;
+  if (!gate('peck', 1, 0.14)) return;   // 닭 떼가 쪼아도 소리는 약 7번/초까지만
+  if (sample('chicken_peck', x, 0.45)) return;
   const d = out(x, 0.25);
   noise(d, { f0: 3200, f1: 1800, ftype: 'bandpass', q: 3, dur: 0.025, gain: 0.35 });
   if (hit) tone(d, { f0: 520, f1: 380, dur: 0.04, gain: 0.12 });
