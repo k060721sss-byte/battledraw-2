@@ -18,6 +18,7 @@ export const DEFS = {
     chargeKill: 0.5,     // 돌진 첫 타격: 솔져 즉사 확률 (나머지는 기절)
     chargeStun: 2.0,     // 돌진 첫 타격 기절 시간(초)
     killHeal: 0.15,      // 처치당 최대 체력 대비 회복
+    swarmHeal: 0.1,      // 떼 유닛(def.swarm: 닭·들개) 처치 시엔 회복이 이 배수만 (분노 없음)
     rageTime: 3.0,       // 처치 후 공격력 증가 지속(초)
     rageMul: 1.3,        // 그동안 공격력 배수
     elbowMax: 15,
@@ -39,7 +40,7 @@ export const DEFS = {
     accel: 260,
     decel: 380,
     radius: 0.3,         // ×H
-    range: 8.64,         // ×H, 사격 사거리 (4.8의 1.8배)
+    range: 11.2,         // ×H, 사격 사거리 (4.8의 약 2.3배, 2026-12-14 8.64에서 1.3배)
     damage: 12,
     knock: 70,
     accuracy: 0.8,       // 명중 확률
@@ -179,8 +180,8 @@ export const DEFS = {
     chargeDamage: 70,    // 사람 외(고릴라 등)에게 뿔 정면 피해 (최고 속도 기준)
     chargeKnock: 520,
     chargeStun: 1.2,
-    hornW: 0.24,         // ×H, 뿔 정면 판정 반폭 (여기 걸린 사람: 솔져·바이킹 즉사, 탱커 규칙)
-    sideW: 0.8,          // ×H, 몸통 옆 판정 반폭 (스치면 옆으로 튕김)
+    hornW: 0.2,          // ×H, 뿔 정면 판정 반폭 (여기 걸린 사람: 솔져·바이킹 즉사, 탱커 규칙)
+    sideW: 0.28,         // ×H, 몸통 옆 판정 반폭 (스치면 옆으로 튕김)
     tankerKill: 0.9,     // 탱커 뿔 정면: 방패 날아가며 90% 즉사, 나머지 기절 (사용자 지정)
     tankerStun: 3.0,
     sideDamage: 50,      // 몸통 옆에 스친 적 (솔져 체력 절반, 사용자: 꽤 아프게)
@@ -197,6 +198,7 @@ export const DEFS = {
   },
   dog: {
     name: '들개',
+    swarm: true,         // 수가 많은 약한 유닛: 고릴라 처치 회복 약화
     height: 31,          // 어깨 높이 (시안 34에서 9% 축소, 사용자 지정). 한 번 배치에 3마리
     hp: 42,
     mass: 0.6,
@@ -235,6 +237,32 @@ export const DEFS = {
       { body: '#b48a5a', far: '#8a6640', back: '#6e5236', belly: '#dcc5a0' },   // 황갈
       { body: '#6f6a65', far: '#54504c', back: '#3a3734', belly: '#b3aca1' },   // 어두운 회색
       { body: '#a5703f', far: '#7c522c', back: '#3d3a36', belly: '#e0cfae' },   // 적갈+검은 등
+    ],
+  },
+  chicken: {
+    name: '닭',
+    swarm: true,
+    look: 2,             // 외형 시안 번호 (1 = 날렵, 2 = 통통)
+    height: 19,          // 등 높이 (볏까지 약 1.7배). 한 번 배치에 5마리
+    hp: 10,              // 한 방
+    mass: 0.3,
+    speed: 85,
+    runSpeed: 210,
+    accel: 900,
+    decel: 700,
+    radius: 0.4,
+    range: 0.12,
+    damage: 3,           // 약한 쪼기 (스턴락 없음; 붙은 10~25마리가 동시에 쪼고, 고릴라 범위 공격에 한 번에 여럿 죽음)
+    knock: 15,
+    windup: 0.09,
+    strike: 0.12,
+    recover: 0.15,
+    cooldown: 0.75,
+    spring: { f: 4, z: 0.4 },
+    colors: [
+      { body: '#f4f0e6', far: '#d6cfbf', wing: '#e3dccb', comb: '#d8433a', beak: '#eaa83a', leg: '#e0a030', legFar: '#b98424' },   // 흰 닭
+      { body: '#b9723f', far: '#8f5329', wing: '#9a5a2e', comb: '#d8433a', beak: '#eaa83a', leg: '#e0a030', legFar: '#b98424' },   // 갈색 닭
+      { body: '#5e554d', far: '#3f3832', wing: '#463f38', comb: '#d8433a', beak: '#eaa83a', leg: '#e0a030', legFar: '#b98424' },   // 검은 닭
     ],
   },
   dummy: {

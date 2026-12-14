@@ -9,6 +9,29 @@ export function dust(P, x, y, n = 6, power = 1) {
       vz: R(10, 40) * power, drag: 4, size: R(4, 8) * power, sizeVel: R(6, 14), maxLife: R(0.35, 0.6), color: '#cdbfa8' });
   }
 }
+// 질주 착지: 바닥을 따라 뒤로 깔리는 먼지 + 튀는 흙조각 (dir: 진행 방향)
+export function skid(P, x, y, dir, power = 1) {
+  const n = 3 + Math.round(power * 3);
+  for (let i = 0; i < n; i++) {
+    P.spawn({ kind: 'dust', x: x + R(-4, 4), y: y + R(-2, 2), z: R(0, 3), vx: -dir * R(50, 130) * power, vy: R(-14, 14),
+      vz: R(4, 18), drag: 3.5, size: R(4, 7) * (0.8 + power * 0.4), sizeVel: R(8, 16), maxLife: R(0.4, 0.7), color: '#cdbfa8' });
+  }
+  for (let i = 0; i < 2 + Math.round(power * 2); i++) {
+    P.spawn({ kind: 'pebble', x, y: y + R(-3, 3), z: 2, vx: -dir * R(20, 90) * power + R(-20, 20), vy: R(-12, 12), vz: R(60, 130) * power,
+      gravity: 520, bounce: 0.3, size: R(1.4, 2.6), maxLife: R(0.5, 0.8), color: '#9c8f78', rot: R(0, 6) });
+  }
+}
+// 콧김
+export function puff(P, x, y, dir, power = 1) {
+  for (let i = 0; i < 2; i++) {
+    P.spawn({ kind: 'dust', x, y, z: 0, vx: dir * R(25, 55) * power, vy: R(-4, 4), vz: R(4, 14), drag: 3, size: R(2.2, 3.6), sizeVel: R(7, 11),
+      maxLife: R(0.3, 0.45), color: '#ffffff', layer: 'top' });
+  }
+}
+// 속도선: 월드에 남아 뒤로 흘러가는 얇은 선 (dir: 진행 방향)
+export function streak(P, x, y, dir, len) {
+  P.spawn({ kind: 'streak', x, y, z: 0, dir, size: len, maxLife: 0.28, layer: 'ground' });
+}
 export function slamRing(P, x, y, r) {
   P.spawn({ kind: 'ring', x, y, size: r * 0.4, sizeVel: r * 4, maxLife: 0.28, layer: 'ground' });
 }
@@ -29,6 +52,22 @@ export function straw(P, x, y, z, n = 6) {
     P.spawn({ kind: 'straw', x, y, z, vx: R(-90, 90), vy: R(-30, 30), vz: R(60, 200), gravity: 800, bounce: 0.2,
       rot: Math.random() * 6, rotVel: R(-15, 15), size: R(5, 9), maxLife: R(1.5, 2.5), color: '#d6b25a' });
   }
+}
+
+// 깃털: 느리게 흩날리며 떨어져 바닥에 잠시 남음
+export function feathers(P, x, y, z, n = 6, color = '#f4f0e6', color2 = null) {
+  for (let i = 0; i < n; i++) {
+    P.spawn({ kind: 'custom', x, y, z: z + R(0, 6), vx: R(-70, 70), vy: R(-25, 25), vz: R(40, 120), gravity: 140, bounce: 0, drag: 2.2,
+      rot: Math.random() * 6, rotVel: R(-9, 9), size: R(3.5, 5.5), maxLife: R(1.3, 2.2), color: i % 3 === 2 && color2 ? color2 : color, layer: 'ground', drawFn: drawFeather });
+  }
+}
+function drawFeather(ctx, p, x, y, t) {
+  ctx.globalAlpha = t > 0.6 ? (1 - t) / 0.4 : 1;
+  ctx.save(); ctx.translate(x, y); ctx.rotate(p.rot);
+  ctx.scale(1, p.z > 0 ? 0.5 + 0.5 * Math.abs(Math.sin(p.life * 7 + p.rot)) : 0.4);
+  ctx.beginPath(); ctx.ellipse(0, 0, p.size, p.size * 0.4, 0, 0, Math.PI * 2);
+  ctx.fillStyle = p.color; ctx.fill(); ctx.lineWidth = 1; ctx.strokeStyle = '#1a1a1a'; ctx.stroke();
+  ctx.restore();
 }
 
 // --- 솔져(소총) 효과 ---
@@ -62,6 +101,18 @@ export function drawParticle(ctx, p) {
       ctx.globalAlpha = (1 - t) * 0.75;
       ctx.fillStyle = p.color;
       ctx.beginPath(); ctx.arc(x, y, p.size, 0, Math.PI * 2); ctx.fill();
+      break;
+    }
+    case 'pebble': {
+      ctx.globalAlpha = (1 - t * t) * 0.9; ctx.fillStyle = p.color;
+      ctx.fillRect(x - p.size, y - p.size, p.size * 2, p.size * 1.6);
+      break;
+    }
+    case 'streak': {
+      ctx.globalAlpha = Math.sin(Math.PI * Math.min(1, t * 1.3)) * 0.32;
+      ctx.strokeStyle = '#8a7f6a'; ctx.lineWidth = 1.6; ctx.lineCap = 'round';
+      const l = p.size * (0.6 + t * 0.8);
+      ctx.beginPath(); ctx.moveTo(x - p.dir * l * 0.2, y); ctx.lineTo(x - p.dir * l, y); ctx.stroke();
       break;
     }
     case 'ring': {
