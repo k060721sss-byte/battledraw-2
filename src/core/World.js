@@ -33,7 +33,6 @@ export class World {
     this.bullets = new Bullets(this);
     this.midX = 400;          // 팀 경계선 (main에서 화면 가운데로 갱신)
     this.battle = false;      // 양팀 모두 살아있는 상태를 한 번이라도 거쳤는지
-    this.winner = null;       // 0 | 1 | 'draw' | null
     this.groundA = 1;         // 팀 바닥색 투명도
     this.teamMode = false;    // false면 팀 없이 종류별 난전
     this.phase = 'fight';     // 팀전: 'prep'(배치 중, 시작 버튼 대기) → 'fight'
@@ -69,7 +68,7 @@ export class World {
   }
   // 팀전 on/off: 기존 유닛도 위치 기준으로 팀 재지정 (off면 팀 없음)
   setTeamMode(on) {
-    this.teamMode = on; this.battle = false; this.winner = null; this.time = 0;
+    this.teamMode = on; this.battle = false; this.time = 0;
     this.phase = on && !this.autoStart ? 'prep' : 'fight';
     // 방향이 바뀌는 유닛은 새로 만들어 자세를 새 방향에 맞춤 (배치 중엔 update가 없어 자세가 안 갱신됨)
     this.units = this.units.map((u) => {
@@ -85,7 +84,7 @@ export class World {
   }
   start() { this.phase = 'fight'; this.time = 0; }
   get canStart() { return this.teamMode && this.phase === 'prep' && this.teamCount(0) > 0 && this.teamCount(1) > 0; }
-  clear() { this.battle = false; this.winner = null; this.time = 0; if (this.teamMode && !this.autoStart) this.phase = 'prep'; this.units.length = 0; this.particles.clear(); this.bullets.clear(); }
+  clear() { this.battle = false; this.time = 0; if (this.teamMode && !this.autoStart) this.phase = 'prep'; this.units.length = 0; this.particles.clear(); this.bullets.clear(); }
   teamCount(team, type) { let n = 0; for (const u of this.units) if (u.team === team && u.alive && (!type || u.type === type)) n++; return n; }
   count(type) { let n = 0; for (const u of this.units) if (u.type === type && u.alive) n++; return n; }
 
@@ -104,13 +103,13 @@ export class World {
     }
     this.particles.update(dt);
     this.camera.update(dt);
-    // 승패: 양팀이 맞붙은 뒤 한쪽이 전멸하면 승리
+    // 양팀이 맞붙으면 전투 중, 한쪽이 전멸하면 그냥 평상시 상태
     const a = this.teamCount(0), b = this.teamCount(1);
-    if (prep) { this.battle = false; this.winner = null; }
-    else if (a && b) { this.battle = true; this.winner = null; this.time += dt; }
-    else if (this.battle) { this.battle = false; this.winner = a ? 0 : b ? 1 : 'draw'; }
+    if (prep) this.battle = false;
+    else if (a && b) { this.battle = true; this.time += dt; }
+    else this.battle = false;   // 한쪽 전멸 → 승리 표시 없이 평상시 상태로
     if (!prep && !this.teamMode) { const ts = new Set(); for (const u of this.units) if (u.alive) ts.add(u.type); if (ts.size >= 2) this.time += dt; }
-    const pre = !this.battle && this.winner == null;   // 시작 전
+    const pre = !this.battle;   // 시작 전
     this.groundA += ((pre ? 1 : 0) - this.groundA) * Math.min(1, dt * 4);
     if (this.units.some((u) => u.remove)) this.units = this.units.filter((u) => !u.remove);
   }
