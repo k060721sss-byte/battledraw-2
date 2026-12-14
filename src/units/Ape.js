@@ -249,22 +249,16 @@ export class Ape extends Unit {
     this.computePose(dt);
   }
 
-  // 질주 연출: 콧김, 속도선
+  // 질주 연출: 속도선
   updateGallopFx(dt, speed) {
     const H = this.H, f = this.facing, P = this.world.particles;
     this.landK = Math.max(0, (this.landK || 0) - dt * 5);
-    const was = this._galWas;
-    this._galWas = this.gallop;
     if (!this.gallop || this.state === 'dying') { this.fxT = 0; return; }
-    const h = this.pose.head;
-    if (!was && h) FX.puff(P, h.x + f * 0.2 * H, h.y + 0.04 * H, f, 2);   // 돌진 시작 콧김
     this.fxT = (this.fxT || 0) - dt;
     if (this.fxT <= 0) {
       this.fxT = 0.06 + Math.random() * 0.05;
       if (Math.random() < 0.5) FX.streak(P, this.x - f * 0.35 * H, this.y - H * (0.1 + Math.random() * 0.45), f, H * (0.5 + Math.random() * 0.5));
     }
-    this.puffT = (this.puffT || 0) - dt;
-    if (this.puffT <= 0 && h) { this.puffT = 0.32; FX.puff(P, h.x + f * 0.2 * H, h.y + 0.04 * H, f, 1); }
   }
 
   setStateKeep(s) { if (this.state !== s) { this.state = s; this.stateTime = 0; } }
