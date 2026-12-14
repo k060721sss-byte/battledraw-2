@@ -231,11 +231,13 @@ export class Ape extends Unit {
             // 앞으로 뻗은 양팔이 땅에 닿는 순간 그 팔을 짚고 도약 → 몸이 떠오르고 앞이 들림
             if (l.near) { this.chargeLock = 0; this.hopT = 0; this.hopDur = Math.min(0.5, (Math.max(0, (l.px - this.x) * this.facing - 0.02 * H)) / Math.max(speed, 40)); this.sPitch.impulse(-1.2); }
             FX.dust(P, l.x, l.y, 3, 0.7);
-            if (l.near) SFX.apeStep(l.x);
+            FX.skid(P, l.x, l.y, this.facing, clamp(speed / d.runSpeed, 0.5, 1.2));
+            if (l.near) { SFX.apeStep(l.x); this.landK = 1; }
           } else {
             // 뒷다리 착지: 몸이 내려앉고 다시 앞으로 숙이며 팔을 뻗을 준비
             if (l.near) { if (this.hopT !== undefined) this.hopT = Math.max(this.hopT, this.hopDur * 0.85); this.sBodyY.impulse(1.0 * H); this.sPitch.impulse(1.4); }
             FX.dust(P, l.x, l.y, 2, 0.6);
+            if (l.near) FX.skid(P, l.x, l.y, this.facing, 0.6);
           }
         } else if (l.kind === 'arm') {
           this.sBodyY.impulse(0.9 * H);   // 주먹 디딜 때 상체가 묵직하게 내려앉음
@@ -243,7 +245,26 @@ export class Ape extends Unit {
         } else this.sBodyY.impulse(0.3 * H);
       },
     });
+    this.updateGallopFx(dt, speed);
     this.computePose(dt);
+  }
+
+  // 질주 연출: 콧김, 속도선
+  updateGallopFx(dt, speed) {
+    const H = this.H, f = this.facing, P = this.world.particles;
+    this.landK = Math.max(0, (this.landK || 0) - dt * 5);
+    const was = this._galWas;
+    this._galWas = this.gallop;
+    if (!this.gallop || this.state === 'dying') { this.fxT = 0; return; }
+    const h = this.pose.head;
+    if (!was && h) FX.puff(P, h.x + f * 0.2 * H, h.y + 0.04 * H, f, 2);   // 돌진 시작 콧김
+    this.fxT = (this.fxT || 0) - dt;
+    if (this.fxT <= 0) {
+      this.fxT = 0.06 + Math.random() * 0.05;
+      if (Math.random() < 0.5) FX.streak(P, this.x - f * 0.35 * H, this.y - H * (0.1 + Math.random() * 0.45), f, H * (0.5 + Math.random() * 0.5));
+    }
+    this.puffT = (this.puffT || 0) - dt;
+    if (this.puffT <= 0 && h) { this.puffT = 0.32; FX.puff(P, h.x + f * 0.2 * H, h.y + 0.04 * H, f, 1); }
   }
 
   setStateKeep(s) { if (this.state !== s) { this.state = s; this.stateTime = 0; } }
@@ -393,7 +414,7 @@ export class Ape extends Unit {
       this.sHead.update(step, this.lookTarget);
     }
     const look = this.sHead.y;
-    const breath = Math.sin(this.time * 2.3) * (1 - speedN);
+    const breath = this.gallop ? Math.sin(this.time * 15) * 0.55 : Math.sin(this.time * 2.3) * (1 - speedN);
 
     const x = this.x, y = this.y;
     // 질주 자세: 사족 동물처럼 상체를 낮추고 앞으로 숙여 등이 수평에 가까워짐
@@ -415,6 +436,7 @@ export class Ape extends Unit {
       hop = Math.sin(Math.PI * k) * 0.14 * H * (this.gallop ? 1 : 0);
     }
     P.chest.y -= hop; P.hips.y -= hop * 0.8;
+    this.hopH = hop / (0.14 * H);
     // 질주 중 팔(어깨)을 앞쪽 위로 들어 올리는 만큼 상체가 앞으로 숙여짐
     const swing = this.gallop ? Math.min(1, armLift / (0.6 * H)) : 0;
     this.swingS = dt ? lerp(this.swingS || 0, swing, 1 - Math.exp(-14 * step)) : this.swingS || 0;
@@ -536,10 +558,11 @@ export class Ape extends Unit {
     const { ox, oy } = this.interp(a);
     const H = this.H;
     const lie = this.deathA / 1.45;
-    ctx.globalAlpha = 0.16 * this.alpha;
+    const hk = this.hopH || 0, lk = this.landK || 0;   // 도약 높이(0~1) / 착지 직후
+    ctx.globalAlpha = (0.16 * (1 - 0.45 * hk) + 0.06 * lk) * this.alpha;
     ctx.fillStyle = '#000';
     ctx.beginPath();
-    ctx.ellipse(this.x + ox + this.facing * (0.1 - lie * 0.45) * H, this.y + oy + 0.01 * H, (0.48 + lie * 0.25) * H, 0.12 * H, 0, 0, Math.PI * 2);
+    ctx.ellipse(this.x + ox + this.facing * (0.1 - lie * 0.45) * H, this.y + oy + 0.01 * H, (0.48 + lie * 0.25) * H * (1 - 0.2 * hk + 0.05 * lk), 0.12 * H * (1 - 0.25 * hk), 0, 0, Math.PI * 2);
     ctx.fill();
     ctx.globalAlpha = 1;
   }
