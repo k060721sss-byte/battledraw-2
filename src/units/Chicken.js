@@ -74,7 +74,20 @@ export class Chicken extends Unit {
     if (st === 'windup' || st === 'recover') { acc = d.decel; if (t && Math.abs(t.x - this.x) > 0.2 * H) this.facing = Math.sign(t.x - this.x); }
     else if (st === 'strike') acc = d.decel;
     else if (st !== 'hit' && t) {
-      const tdx = t.x - this.x, tdy = t.y - this.y, td = Math.hypot(tdx, tdy * 1.4), l = Math.hypot(tdx, tdy) || 1;
+      // 둘러싸기: 닭마다 목표 둘레의 자기 자리(각도)로 먼저 돌아 들어가고, 가까워지면 곧장 덤벼듦
+      if (this.slotT !== t) { this.slotT = t; this.slotAng = Math.atan2((this.y - t.y) / 0.7, this.x - t.x) + rnd(-1, 1) * 3.1; /* 온 방향 기준 좌우로 넓게 */ this.engaged = false; }
+      const R = 3.2 * H, rdx = t.x - this.x, rdy = t.y - this.y, rd = Math.hypot(rdx, rdy * 1.4);
+      if (rd < 1.4 * H + t.radius && this.engaged !== false) this.engaged = true;
+      let gx = t.x, gy = t.y;
+      if (!this.engaged) {
+        // 고리 위를 자기 자리 쪽으로 돌아가며 접근 (목표 바로 옆을 가로지르지 않음)
+        const cur = Math.atan2((this.y - t.y) / 0.7, this.x - t.x);
+        const diff = Math.atan2(Math.sin(this.slotAng - cur), Math.cos(this.slotAng - cur));
+        if (Math.abs(diff) < 0.4 && rd < R * 1.3) this.engaged = true;
+        const ga = cur + clamp(diff, -0.8, 0.8);
+        gx = t.x + Math.cos(ga) * R; gy = t.y + Math.sin(ga) * R * 0.7;
+      }
+      const tdx = gx - this.x, tdy = gy - this.y, td = this.engaged ? rd : Math.max(rd, 2.6 * H), l = Math.hypot(tdx, tdy) || 1;
       const reach = d.range * H + this.radius + t.radius;
       if (td > reach) {
         // 불규칙한 뛰기: 0.2~0.6초마다 방향 틀기·속도 변화·가끔 멈칫 (가까울수록 덜 흔들림)
