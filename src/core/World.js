@@ -126,7 +126,8 @@ export class World {
           const nx = d > 0.001 ? dx / d : 1, ny = d > 0.001 ? dy / d : 0;
           const push = rr - d;
           const mu = u.def.mass ?? 1, mo = o.def.mass ?? 1;
-          const wu = mo / (mu + mo), wo = mu / (mu + mo);
+          let wu = mo / (mu + mo), wo = mu / (mu + mo);
+          if (mu >= mo * 3) { wu = 0; wo = 1; } else if (mo >= mu * 3) { wu = 1; wo = 0; }   // 훨씬 무거운 쪽은 안 밀림 (닭 떼가 고릴라를 밀어내는 현상 방지)
           u.x -= nx * push * wu; u.y -= (ny * push * wu) / 1.6;
           o.x += nx * push * wo; o.y += (ny * push * wo) / 1.6;
         });
