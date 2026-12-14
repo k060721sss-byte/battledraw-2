@@ -239,7 +239,7 @@ export const DEFS = {
   },
   chicken: {
     name: '닭',
-    look: 1,             // 외형 시안 번호 (1 = 날렵, 2 = 통통)
+    look: 2,             // 외형 시안 번호 (1 = 날렵, 2 = 통통)
     height: 19,          // 등 높이 (볏까지 약 1.7배). 한 번 배치에 5마리
     hp: 10,              // 한 방
     mass: 0.3,
@@ -249,12 +249,12 @@ export const DEFS = {
     decel: 700,
     radius: 0.4,
     range: 0.5,
-    damage: 3,           // 약한 쪼기
+    damage: 2,           // 약한 쪼기
     knock: 15,
     windup: 0.09,
     strike: 0.12,
     recover: 0.15,
-    cooldown: 0.5,
+    cooldown: 0.75,
     spring: { f: 4, z: 0.4 },
     colors: [
       { body: '#f4f0e6', far: '#d6cfbf', wing: '#e3dccb', comb: '#d8433a', beak: '#eaa83a', leg: '#e0a030', legFar: '#b98424' },   // 흰 닭
