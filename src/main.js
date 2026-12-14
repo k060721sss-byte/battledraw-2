@@ -240,23 +240,6 @@ canvas.addEventListener('pointerdown', (e) => { SFX.unlock(); down = true; act(e
 canvas.addEventListener('pointermove', (e) => { if (down) act(e.clientX / ZOOM, e.clientY / ZOOM, false); });
 window.addEventListener('pointerup', () => (down = false));
 
-// --- 승리 배너 ---
-const winEl = $('win');
-let shownWinner = null;
-function updateWinBanner() {
-  const w = world.winner;
-  if (w === shownWinner) return;
-  shownWinner = w;
-  if (w == null) { winEl.classList.remove('show'); return; }
-  const draw = w === 'draw';
-  winEl.querySelector('.dot').style.background = draw ? '#b0b0b8' : TEAMS[w].color;
-  winEl.querySelector('.t').textContent = draw ? '무승부' : `${TEAMS[w].name} 승리`;
-  winEl.querySelector('.s').textContent = draw ? '양팀 모두 전멸' : `생존 ${world.teamCount(w)} · ${fmt(world.time)}`;
-  winEl.classList.add('show');
-  SFX.win(draw);
-}
-$('b-new').onclick = () => world.clear();
-
 // --- 팀전 토글 (오른쪽 아래) ---
 const teamEl = $('o-team');
 teamEl.checked = world.teamMode;
@@ -286,7 +269,7 @@ function frame(now) {
   world.render(ctx, acc / STEP, opts.debug);
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   if (hudT++ % 10 === 0) hud(fps);
-  updateWinBanner(); updateTimer();
+  updateTimer();
   requestAnimationFrame(frame);
 }
 if (DEV) scene1();
