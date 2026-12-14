@@ -18,6 +18,7 @@ export const DEFS = {
     chargeKill: 0.5,     // 돌진 첫 타격: 솔져 즉사 확률 (나머지는 기절)
     chargeStun: 2.0,     // 돌진 첫 타격 기절 시간(초)
     killHeal: 0.15,      // 처치당 최대 체력 대비 회복
+    swarmHeal: 0.1,      // 떼 유닛(def.swarm: 닭·들개) 처치 시엔 회복이 이 배수만 (분노 없음)
     rageTime: 3.0,       // 처치 후 공격력 증가 지속(초)
     rageMul: 1.3,        // 그동안 공격력 배수
     elbowMax: 15,
@@ -197,6 +198,7 @@ export const DEFS = {
   },
   dog: {
     name: '들개',
+    swarm: true,         // 수가 많은 약한 유닛: 고릴라 처치 회복 약화
     height: 31,          // 어깨 높이 (시안 34에서 9% 축소, 사용자 지정). 한 번 배치에 3마리
     hp: 42,
     mass: 0.6,
@@ -239,6 +241,7 @@ export const DEFS = {
   },
   chicken: {
     name: '닭',
+    swarm: true,
     look: 2,             // 외형 시안 번호 (1 = 날렵, 2 = 통통)
     height: 19,          // 등 높이 (볏까지 약 1.7배). 한 번 배치에 5마리
     hp: 10,              // 한 방

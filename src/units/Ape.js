@@ -277,7 +277,7 @@ export class Ape extends Unit {
         if (charge && !kill && o.alive) o.stun?.(d.chargeStun);
         o.freeze = 3;
         hit++;
-        if (!o.alive) this.onKill();
+        if (!o.alive) this.onKill(o);
       }
     }
     this.chargeHit = false;
@@ -291,11 +291,10 @@ export class Ape extends Unit {
   }
 
   // 처치 보상: 최대 체력 15% 회복 + 3초간 공격력 증가
-  onKill() {
-    const d = this.def;
-    this.hp = Math.min(this.maxHp, this.hp + this.maxHp * d.killHeal);
-    this.rageT = d.rageTime;
-    SFX.apeRage(this.x);
+  onKill(victim) {
+    const d = this.def, swarm = victim?.def.swarm;       // 떼로 몰려오는 약한 유닛(닭·들개)은 회복·분노를 거의 안 줌
+    this.hp = Math.min(this.maxHp, this.hp + this.maxHp * d.killHeal * (swarm ? d.swarmHeal : 1));
+    if (!swarm) { this.rageT = d.rageTime; SFX.apeRage(this.x); }
     this.chargeNext = true;
   }
 
