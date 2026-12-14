@@ -30,7 +30,7 @@ async function shoot(seg) {
   const dir = `${OUT}/${seg.id}`;
   fs.rmSync(dir, { recursive: true, force: true }); fs.mkdirSync(dir, { recursive: true });
   const p = await b.newPage({ viewport: { width: 1080, height: 1920 } });
-  await p.goto(`http://localhost:5199/tools/shorts/render.html?seed=${SEED}&sp=${SP}${Q}${seg.stage ? '&stage=1' : ''}`);
+  await p.goto(`http://localhost:5199/tools/shorts/render.html?seed=${seg.seed || SEED}&sp=${seg.sp || SP}${Q}${seg.q || ''}${seg.stage ? '&stage=1' : ''}`);
   await p.waitForFunction(() => window.R?.ready);
   const gs = seg.frames;   // 게임 시간 배열 (오름차순)
   const meta = [];

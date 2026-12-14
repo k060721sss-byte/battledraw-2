@@ -9,6 +9,8 @@ SRC = os.environ.get('SRC', '/tmp/shorts')
 W, H, FPS, SR = 1080, 1920, 60, 48000
 OUT = sys.argv[1]
 CLEAN = '--clean' in sys.argv
+LANG = os.environ.get('LANG_OUT', 'ko')
+tr = lambda v: v[LANG] if isinstance(v, dict) else v
 F = lambda w, s: ImageFont.truetype(f'{HERE}/fonts/Pretendard-{w}.otf', s)
 SAMPLES = os.path.join(HERE, '../../src/audio/samples')
 
@@ -18,12 +20,18 @@ CFG.setdefault('win', ['고릴라 승리', '남은 체력 8%', '닭 100마리 �
 CFG.setdefault('cta', ['닭 몇 마리면\n고릴라를 이길까요?', '이 싸움, 직접 붙여보세요'])
 icons = {k: Image.open(f'{SRC}/icon_{k}.png').convert('RGBA') for k in ('chicken', 'ape')}
 
-def text_img(txt, font, fill=(255, 255, 255), stroke=(20, 20, 24), sw=10, spacing=10):
+def text_img(txt, font, fill=(255, 255, 255), stroke=(20, 20, 24), sw=10, spacing=10, shadow=False):
     sw = int(sw)
     d = ImageDraw.Draw(Image.new('RGBA', (1, 1)))
     bb = d.multiline_textbbox((0, 0), txt, font=font, stroke_width=sw, spacing=spacing, align='center')
     im = Image.new("RGBA", (int(bb[2] - bb[0] + 20), int(bb[3] - bb[1] + 20)), (0, 0, 0, 0))
     ImageDraw.Draw(im).multiline_text((10 - bb[0], 10 - bb[1]), txt, font=font, fill=fill, stroke_width=sw, stroke_fill=stroke, spacing=spacing, align='center')
+    if shadow:
+        sh = Image.new('RGBA', (im.width + 30, im.height + 30), (0, 0, 0, 0))
+        a = im.getchannel('A').point(lambda v: int(v * 0.45))
+        blk = Image.new('RGBA', im.size, (20, 15, 5, 255)); blk.putalpha(a)
+        sh.alpha_composite(blk, (15, 21)); sh = sh.filter(ImageFilter.GaussianBlur(7))
+        sh.alpha_composite(im, (15, 15)); im = sh
     return im
 
 STYLES = {
@@ -36,7 +44,10 @@ def cap_img(txt, style):
     k = (txt, style)
     if k not in _cache:
         st = STYLES[style]
-        _cache[k] = text_img(txt, st['font'], fill=st.get('fill', (255, 255, 255)), sw=12 if style != 'cap' else 10)
+        thin = CFG.get('thin')
+        im = text_img(txt, st['font'], fill=st.get('fill', (255, 255, 255)), sw=(6 if style != 'cap' else 5) if thin else (12 if style != 'cap' else 10), shadow=bool(thin))
+        if im.width > 1010: im = im.resize((1010, int(im.height * 1010 / im.width)), Image.LANCZOS)   # 화면 폭 넘으면 줄임
+        _cache[k] = im
     return _cache[k]
 
 def paste_center(base, im, cx, cy, scale=1.0, alpha=1.0):
@@ -95,6 +106,37 @@ def chip2(na, n):
         dd.text((x, 8 + h / 2), tc, font=chip_font, fill=(28, 28, 31), anchor='lm')
         _chip2[k] = im
     return _chip2[k]
+
+def card_img(txt):
+    k = ('card', txt)
+    if k not in _cache:
+        num = ''.join(ch for ch in txt if ch.isdigit()); rest = txt[len(num):]
+        a = text_img(num, F('Black', 300), fill=(255, 255, 255), sw=9, shadow=True)
+        if rest:
+            b = text_img(rest, F('Black', 120), fill=(255, 255, 255), sw=6, shadow=True)
+            im = Image.new('RGBA', (a.width + b.width, a.height), (0, 0, 0, 0))
+            im.alpha_composite(a, (0, 0)); im.alpha_composite(b, (a.width - 30, a.height - b.height - 40))
+        else: im = a
+        _cache[k] = im
+    return _cache[k]
+def stamp_img(txt, kind):
+    k = ('stamp', txt, kind)
+    if k not in _cache:
+        col = (63, 185, 80) if kind == 'win' else (229, 72, 58)
+        f = F('Black', 92)
+        d = ImageDraw.Draw(Image.new('RGBA', (1, 1))); tw = d.textlength(txt, font=f)
+        w, h = int(tw + 90), 150
+        im = Image.new('RGBA', (w + 20, h + 20), (0, 0, 0, 0)); dd = ImageDraw.Draw(im)
+        dd.rounded_rectangle((10, 10, w + 10, h + 10), radius=28, fill=col + (235,), outline=(255, 255, 255), width=7)
+        dd.text((w / 2 + 10, h / 2 + 12), txt, font=f, fill=(255, 255, 255), anchor='mm')
+        _cache[k] = im.rotate(-6, resample=Image.BICUBIC, expand=True)
+    return _cache[k]
+def _ff():
+    im = Image.new('RGBA', (120, 70), (0, 0, 0, 0)); d = ImageDraw.Draw(im)
+    d.rounded_rectangle((0, 0, 119, 69), radius=20, fill=(28, 28, 31, 200))
+    for x0 in (28, 60): d.polygon([(x0, 18), (x0, 52), (x0 + 30, 35)], fill=(255, 255, 255))
+    return im
+FF = _ff()
 
 def win_card(t):
     im = Image.new('RGBA', (820, 560), (0, 0, 0, 0))
@@ -239,9 +281,16 @@ def main():
                     dim = Image.new('RGBA', (W, H), (20, 16, 10, int(min(1, u / 0.25) * 110)))
                     im.alpha_composite(dim)
                     paste_center(im, WIN, 540, 980, pop(u, 0.2))
+                if seg.get('card') and t < 0.75:
+                    paste_center(im, card_img(tr(seg['card'])), 540, 960, pop(t, 0.18), min(1, (0.75 - t) / 0.15))
+                if seg.get('stamp') and t >= seg['stamp'][0]:
+                    st = seg['stamp']; paste_center(im, stamp_img(tr(st[1]), st[2]), 540, 1250, pop(t - st[0], 0.12) * 1.0)
+                if j > 0 and not seg.get('reverse') and meta[idx]['g'] - meta[order[j - 1]]['g'] > 2.2 / 60:
+                    paste_center(im, FF, 940, 250)
                 if not CLEAN:
                     for (c0, c1, txt, style) in caps:
                         if c0 <= t < c1:
+                            txt = tr(txt)
                             if txt in ('T0', 'T1'): txt = CFG['title'][int(txt[1])]
                             paste_center(im, cap_img(txt, style), 540, STYLES[style]['y'] + (180 if style == 'title' else 0) * 0, pop(t - c0))
                 ff.stdin.write(im.convert('RGB').tobytes())
@@ -259,9 +308,9 @@ def main():
     pk = np.max(np.abs(audio)) or 1
     audio = (audio / pk * 0.89).astype(np.float32)
     if CFG.get('bgm'):
-        raw = subprocess.run(['ffmpeg', '-v', 'error', '-i', CFG['bgm'], '-f', 'f32le', '-ac', '1', '-ar', str(SR), '-'], capture_output=True).stdout
+        raw = subprocess.run(['ffmpeg', '-v', 'error', '-ss', str(CFG.get('bgmOffset', 0)), '-i', CFG['bgm'], '-f', 'f32le', '-ac', '1', '-ar', str(SR), '-'], capture_output=True).stdout
         b = np.frombuffer(raw, np.float32)[:len(audio)].copy()
-        L = len(audio); fo = int(1.2 * SR)
+        L = len(audio); fo = int((0.08 if CFG.get('loop') else 1.2) * SR)
         if len(b) >= L: b[L - fo:L] *= np.linspace(1, 0, fo)
         mix = np.zeros(L, np.float32); mix[:len(b)] = b * 0.62
         audio = mix + audio * 0.75

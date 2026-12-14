@@ -27,9 +27,9 @@ const STAGE = qs.has('stage');
 const apes = [];
 const apePos = (i) => [260 - (NA > 1 ? 40 : 0), world.bounds.y1 / 2 + (i - (NA - 1) / 2) * 240];
 if (!STAGE) for (let i = 0; i < NA; i++) apes.push(world.spawn('ape', ...apePos(i)));
-const cols = COLS, rows = NCH / 5 / cols;
+const cols = COLS, rows = Math.ceil(NCH / 5 / cols);
 const batches = [];
-for (let c = 0; c < cols; c++) for (let r = 0; r < rows; r++) batches.push([1020 + c * 85 * SP + (r % 2) * 30, world.bounds.y1 / 2 + (r - (rows - 1) / 2) * 105 * SP]);
+for (let c = 0; c < cols; c++) for (let r = 0; r < rows; r++) if (batches.length < NCH / 5) batches.push([1020 + c * 85 * SP + (r % 2) * 30, world.bounds.y1 / 2 + (r - (rows - 1) / 2) * 105 * SP]);
 if (!STAGE) for (const b of batches) world.place('chicken', ...b);
 // 등장 연출용: 시간표대로 고릴라·닭 배치, 전투 AI 없이 대기 동작만
 const FX = await import('../../src/fx/effects.js');
@@ -114,10 +114,49 @@ function vignette() {
   }
   ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.drawImage(vig, 0, 0);
 }
+// 영상 가독성 옵션: nob=검은 닭 빼기, outline=고릴라 흰 테두리, hpbar=고릴라 머리 위 체력 바(숫자 없음)
+const NOB = qs.has('nob'), OUTLINE = qs.has('outline'), HPBAR = qs.has('hpbar');
+const oc = document.createElement('canvas'); oc.width = VW; oc.height = VH; const og = oc.getContext('2d');
+function wrapApe(a) {
+  if (a.__wrapped || !OUTLINE) return;
+  const d = a.draw.bind(a);
+  // 고릴라만 따로 그린 뒤 한 번에 흰 테두리(drop-shadow) 필터 적용 — 도형마다 필터 걸면 너무 느림
+  a.draw = (g, al) => {
+    if (!a.alive) return d(g, al);
+    const T = g.getTransform(), z = Math.hypot(T.a, T.b);
+    const px = T.a * a.x + T.c * a.y + T.e, py = T.b * a.x + T.d * a.y + T.f, r = a.H * 2.2 * z;
+    const bx = Math.max(0, Math.floor(px - r)), by = Math.max(0, Math.floor(py - r * 1.3)), bw = Math.min(VW - bx, Math.ceil(r * 2)), bh = Math.min(VH - by, Math.ceil(r * 1.9));
+    og.setTransform(1, 0, 0, 1, 0, 0); og.clearRect(bx, by, bw, bh);
+    og.setTransform(T); og.lineCap = 'round'; og.lineJoin = 'round';
+    d(og, al);
+    const o = 3;
+    g.save(); g.setTransform(1, 0, 0, 1, 0, 0);
+    g.filter = `drop-shadow(${o}px 0 0 #fff) drop-shadow(-${o}px 0 0 #fff) drop-shadow(0 ${o}px 0 #fff) drop-shadow(0 -${o}px 0 #fff) drop-shadow(0 5px 7px rgba(40,30,10,.45))`;
+    if (bw > 0 && bh > 0) g.drawImage(oc, bx, by, bw, bh, bx, by, bw, bh); g.restore();
+  };
+  a.__wrapped = true;
+}
+function hpBar(cam, alpha) {
+  for (const a of apes) {
+    if (!a.alive) continue;
+    const { ox, oy } = a.interp(alpha);
+    const x = a.x + ox, y = a.y + oy - a.H * 1.45, w = 64, h = 7, k = Math.max(0, a.hp / a.maxHp);
+    ctx.save();
+    ctx.lineWidth = 2.5 / cam.z * 1.6;
+    ctx.fillStyle = 'rgba(255,255,255,.95)'; ctx.strokeStyle = '#1c1c1f';
+    ctx.beginPath(); ctx.roundRect(x - w / 2, y - h / 2, w, h, h / 2); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = k > 0.5 ? '#3fb950' : k > 0.25 ? '#f2b400' : '#e5483a';
+    ctx.beginPath(); ctx.roundRect(x - w / 2 + 1.2, y - h / 2 + 1.2, Math.max(0, (w - 2.4) * k), h - 2.4, (h - 2.4) / 2); ctx.fill();
+    ctx.restore();
+  }
+}
 function render(cam, alpha = 0, q = 0.9) {
   drawPaper(cam);
+  if (NOB) for (const u of world.units) if (u.type === 'chicken' && u.colorIdx % 3 === 2) u.colorIdx = u.id % 2;
+  for (const a of apes) wrapApe(a);
   ctx.setTransform(cam.z, 0, 0, cam.z, VW / 2 - cam.x * cam.z, VH / 2 - cam.y * cam.z);
   world.render(ctx, alpha, false);
+  if (HPBAR) hpBar(cam, alpha);
   vignette();
   return cv.toDataURL('image/jpeg', q);
 }
