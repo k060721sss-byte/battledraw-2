@@ -180,7 +180,7 @@ export const DEFS = {
     chargeKnock: 520,
     chargeStun: 1.2,
     hornW: 0.2,          // ×H, 뿔 정면 판정 반폭 (여기 걸린 사람: 솔져·바이킹 즉사, 탱커 규칙)
-    sideW: 0.4,          // ×H, 몸통 옆 판정 반폭 (스치면 옆으로 튕김)
+    sideW: 0.28,         // ×H, 몸통 옆 판정 반폭 (스치면 옆으로 튕김)
     tankerKill: 0.9,     // 탱커 뿔 정면: 방패 날아가며 90% 즉사, 나머지 기절 (사용자 지정)
     tankerStun: 3.0,
     sideDamage: 50,      // 몸통 옆에 스친 적 (솔져 체력 절반, 사용자: 꽤 아프게)
