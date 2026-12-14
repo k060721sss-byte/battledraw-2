@@ -17,12 +17,12 @@ export function findTarget(u, units) {
 // 공간 해시 그리드로 이웃만 검사
 export function separation(u, grid, out) {
   out.x = 0; out.y = 0;
-  const r = u.radius;
-  grid.query(u.x, u.y, r * 2.5, (o) => {
+  const r = u.radius, pr = u.def.personal ? u.def.personal * 0.8 * u.def.height : 0;   // 닭끼리는 조금 더 거리 유지
+  grid.query(u.x, u.y, Math.max(r * 2.5, pr), (o) => {
     if (o === u || !o.alive) return;
     if ((o.def.mass ?? 1) * 3 <= (u.def.mass ?? 1)) return;   // 훨씬 가벼운 상대(닭 등)는 피하지 않고 밀어냄
     const dx = u.x - o.x, dy = (u.y - o.y) * 1.6;
-    const rr = r + o.radius;
+    const rr = pr && o.type === u.type ? Math.max(r + o.radius, pr) : r + o.radius;
     const d = Math.hypot(dx, dy);
     if (d > 0.001 && d < rr) {
       const s = (rr - d) / rr;

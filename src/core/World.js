@@ -12,6 +12,7 @@ import { Dog } from '../units/Dog.js';
 import { Chicken } from '../units/Chicken.js';
 import { Unit } from '../units/Unit.js';
 import { Bullets } from './Bullets.js';
+import { DEFS } from '../units/defs.js';
 
 // 팀전: 0 = 파랑(왼쪽), 1 = 빨강(오른쪽)
 export const TEAMS = [
@@ -53,8 +54,11 @@ export class World {
     if (type !== 'dog' && type !== 'chicken') return [this.spawn(type, x, y)];
     const H = type === 'dog' ? 31 : 19, out = [];
     const slots = type === 'dog' ? [[0.5, 0], [-0.6, -0.55], [-0.6, 0.55]] : [[0.9, 0], [0.2, -1.2], [0.2, 1.2], [-0.9, -0.6], [-0.9, 0.6]];
+    const minD = (DEFS[type].personal ?? 0) * H;   // 닭: 이미 있는 같은 종류와 너무 가까운 자리는 건너뜀 (드래그로 겹쳐 쌓이지 않게)
     for (const [dx, dy] of slots) {
-      const px = x + dx * H, py = Math.max(this.bounds.y0, Math.min(this.bounds.y1, y + dy * H));
+      const j = minD ? 0.08 * H : 0;
+      const px = x + dx * H + (Math.random() - 0.5) * 2 * j, py = Math.max(this.bounds.y0, Math.min(this.bounds.y1, y + dy * H + (Math.random() - 0.5) * 2 * j));
+      if (minD && this.units.some((u) => u.alive && u.type === type && Math.hypot(u.x - px, (u.y - py) * 1.4) < minD)) continue;
       out.push(this.spawn(type, px, py, this.teamMode ? (x < this.midX ? 0 : 1) : null));
     }
     return out;
@@ -120,7 +124,8 @@ export class World {
         this.grid.query(u.x, u.y, u.radius * 3, (o) => {
           if (o === u || !o.alive || o.id < u.id) return;
           const dx = o.x - u.x, dy = (o.y - u.y) * 1.6;
-          const rr = (u.radius + o.radius) * 0.85;
+          let rr = (u.radius + o.radius) * 0.85;
+          if (u.type === o.type && u.def.personal) rr = Math.max(rr, u.def.personal * 0.7 * u.def.height);   // 닭끼리 최소 간격
           const d = Math.hypot(dx, dy);
           if (d >= rr) return;
           const nx = d > 0.001 ? dx / d : 1, ny = d > 0.001 ? dy / d : 0;
