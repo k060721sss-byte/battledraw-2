@@ -4,7 +4,7 @@
 let ac = null, master = null, noiseBuf = null;
 let muted = (() => { try { return localStorage.getItem('bd-mute') === '1'; } catch { return false; } })();
 let panFn = () => 0;
-const VOL = 0.28;
+const VOL = 0.18;
 const rnd = (a, b) => a + Math.random() * (b - a);
 
 // 녹음 소리(선택): src/audio/samples/<이름>[_번호].mp3 를 넣으면 그 소리가 합성음 대신 재생됨
@@ -28,7 +28,6 @@ function sample(name, x, gain = 1) {
   if (!list || !list.length) return true;  // 아직 디코딩 중이면 조용히 건너뜀
   const s = ac.createBufferSource();
   s.buffer = list[(Math.random() * list.length) | 0];
-  s.playbackRate.value = rnd(0.95, 1.05);
   s.connect(out(x, gain)); s.start();
   return true;
 }
@@ -42,7 +41,13 @@ export function unlock() {
   const comp = ac.createDynamicsCompressor();
   comp.threshold.value = -14; comp.knee.value = 12; comp.ratio.value = 6; comp.attack.value = 0.003; comp.release.value = 0.15;
   master = ac.createGain(); master.gain.value = muted ? 0 : VOL;
-  master.connect(comp); comp.connect(ac.destination);
+  // 고음 부담 줄이기: 저역통과 + 하이쉘프 컷 + 살짝 저음 보강, 마지막에 리미터
+  const lp = ac.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 6000; lp.Q.value = 0.5;
+  const hs = ac.createBiquadFilter(); hs.type = 'highshelf'; hs.frequency.value = 3000; hs.gain.value = -6;
+  const ls = ac.createBiquadFilter(); ls.type = 'lowshelf'; ls.frequency.value = 180; ls.gain.value = 3;
+  const lim = ac.createDynamicsCompressor();
+  lim.threshold.value = -3; lim.knee.value = 0; lim.ratio.value = 20; lim.attack.value = 0.001; lim.release.value = 0.08;
+  master.connect(ls); ls.connect(hs); hs.connect(lp); lp.connect(comp); comp.connect(lim); lim.connect(ac.destination);
   noiseBuf = ac.createBuffer(1, ac.sampleRate, ac.sampleRate);
   const ch = noiseBuf.getChannelData(0);
   for (let i = 0; i < ch.length; i++) ch[i] = Math.random() * 2 - 1;
@@ -191,20 +196,9 @@ export function gunshot(x) {
   tone(d, { f0: 180, f1: 60, dur: 0.07, gain: 0.5, a: 0.001 });
 }
 
-// 몸에 맞음
-export function hit(x) {
-  if (!gate('hit', 3, 0.05)) return;
-  if (sample('hit', x)) return;
-  const d = out(x, 0.7);
-  noise(d, { f0: 1100, f1: 300, dur: 0.08, gain: 0.55 });
-  tone(d, { f0: 150, f1: 70, dur: 0.08, gain: 0.45 });
-}
-export function bulletHit(x) {
-  if (!gate('bhit', 3, 0.05)) return;
-  if (sample('bullet_hit', x)) return;
-  const d = out(x, 0.45);
-  noise(d, { f0: 1800, f1: 600, ftype: 'bandpass', q: 1, dur: 0.05, gain: 0.5 });
-}
+// 몸에 맞는 소리는 넣지 않음(유닛별 공격 소리로 대신, 탱커 방패는 shieldClang/shieldPing)
+export function hit(x) {}
+export function bulletHit(x) {}
 // 들개 물기: 짧고 날카로운 딱 소리
 export function bite(x, hit) {
   if (!gate('bite', 3, 0.05)) return;
@@ -216,6 +210,7 @@ export function bite(x, hit) {
 // 닭 쪼기: 작고 가벼운 톡 소리
 export function peck(x, hit) {
   if (!gate('peck', 3, 0.06)) return;
+  if (sample('chicken_peck', x)) return;
   const d = out(x, 0.25);
   noise(d, { f0: 3200, f1: 1800, ftype: 'bandpass', q: 3, dur: 0.025, gain: 0.35 });
   if (hit) tone(d, { f0: 520, f1: 380, dur: 0.04, gain: 0.12 });
@@ -283,6 +278,7 @@ export function shieldPick(x) {
 
 // 승리 팡파르 / 무승부
 export function win(draw) {
+  if (!draw) return; // 승리 소리는 넣지 않음
   if (!gate('win', 1, 1)) return;
   if (sample(draw ? 'draw' : 'win', null)) return;
   const d = out(null, 0.5);
