@@ -78,6 +78,7 @@ export class World {
     this.grid.clear();
     for (const u of this.units) if (u.alive) this.grid.insert(u);
     const prep = this.teamMode && this.phase === 'prep';   // 배치 중엔 유닛이 움직이지 않음
+    if (prep) this.resolveOverlap();   // 배치 중에도 겹친 유닛은 밀어서 벌림
     if (!prep) {
       for (const u of this.units) u.update(dt);
       this.resolveOverlap();
