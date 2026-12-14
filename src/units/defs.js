@@ -248,8 +248,8 @@ export const DEFS = {
     accel: 900,
     decel: 700,
     radius: 0.4,
-    range: 0.5,
-    damage: 2,           // 약한 쪼기
+    range: 0.12,
+    damage: 0.6,         // 약한 쪼기 (붙은 15마리 안팎이 동시에 쪼므로 낮게)
     knock: 15,
     windup: 0.09,
     strike: 0.12,

@@ -101,7 +101,7 @@ export class Chicken extends Unit {
       if (!this.pecked && ts >= d.strike * 0.5) {
         this.pecked = true;
         const tg = this.target && this.target.alive ? this.target : null;
-        if (tg && Math.hypot(tg.x - this.x, (tg.y - this.y) * 1.4) < d.range * H + this.radius + tg.radius + 0.5 * H) this.peck(tg);
+        if (tg && Math.hypot(tg.x - this.x, (tg.y - this.y) * 1.4) < d.range * H + this.radius + tg.radius + 0.15 * H) this.peck(tg);
       }
       if (ts >= d.strike) this.setState('recover');
     } else if (s2 === 'recover' && ts >= d.recover) { this.cooldown = d.cooldown * this.variance.cooldown; this.setState('idle'); }
