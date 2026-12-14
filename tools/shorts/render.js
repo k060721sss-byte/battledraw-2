@@ -15,17 +15,20 @@ const cv = document.getElementById('c'), ctx = cv.getContext('2d');
 const VW = cv.width, VH = cv.height;
 const world = new World();
 world.teamMode = false; world.phase = 'fight';
-world.bounds = { x0: 0, y0: 0, x1: 1700, y1: 1300 };
+const SP = +(qs.get('sp') || 1), COLS = +(qs.get('cols') || 4);
+world.bounds = { x0: 0, y0: 0, x1: Math.max(1700, 1020 + COLS * 85 * SP + 250), y1: Math.max(1300, 650 * 2 * (NCH / 5 / COLS) / 10) };
 world.midX = 750;
 let step = 0;
 globalThis.__gt = 0;
 
 // 배치: 고릴라 왼쪽, 닭 100마리(5마리씩 20번) 오른쪽 덩어리
-const ape = world.spawn("ape", 260, 650);
-const SP = +(qs.get('sp') || 1);
-const cols = 4, rows = NCH / 5 / cols;
+const NA = +(qs.get('apes') || 1);
+const apes = [];
+for (let i = 0; i < NA; i++) apes.push(world.spawn('ape', 260 - (NA > 1 ? 40 : 0), world.bounds.y1 / 2 + (i - (NA - 1) / 2) * 240));
+const ape = apes[0];
+const cols = COLS, rows = NCH / 5 / cols;
 for (let c = 0; c < cols; c++) for (let r = 0; r < rows; r++) {
-  world.place('chicken', 1020 + c * 85 * SP + (r % 2) * 30, 650 + (r - (rows - 1) / 2) * 105 * SP);
+  world.place('chicken', 1020 + c * 85 * SP + (r % 2) * 30, world.bounds.y1 / 2 + (r - (rows - 1) / 2) * 105 * SP);
 }
 
 function meta() {
@@ -35,7 +38,8 @@ function meta() {
     n++; sx += u.x; sy += u.y;
     if (Math.hypot(u.x - ape.x, (u.y - ape.y) * 1.5) < R) near++;
   }
-  return { step, n, near, hp: ape.alive ? ape.hp / ape.maxHp : 0, alive: ape.alive, ax: ape.x, ay: ape.y - ape.H * 0.5, cx: n ? sx / n : ape.x, cy: n ? sy / n : ape.y };
+  const na = apes.filter((a) => a.alive).length;
+  return { step, n, near, na, hp: ape.alive ? ape.hp / ape.maxHp : 0, alive: apes.some((a) => a.alive), ax: ape.x, ay: ape.y - ape.H * 0.5, cx: n ? sx / n : ape.x, cy: n ? sy / n : ape.y };
 }
 function advance() { world.update(STEP); step++; globalThis.__gt = step * STEP; }
 function stepTo(s) { while (step < s) advance(); }
@@ -48,7 +52,7 @@ function analyze(max = 60 * 90) {
     advance();
     if (step % 6 === 0) m.push(meta());
     const mm = meta();
-    if (!end && (!mm.alive || mm.n === 0)) end = { step, winner: mm.alive ? 'ape' : 'chicken', n: mm.n, hp: mm.hp };
+    if (!end && (!mm.alive || mm.n === 0)) end = { step, winner: mm.alive ? 'ape' : 'chicken', n: mm.n, na: mm.na, hp: mm.hp };
     if (end && ++endHold > 180) break;
   }
   return { seed: SEED, end, m, events: sfxLog.filter((e) => e.name === 'ape_slam').map((e) => e.t) };

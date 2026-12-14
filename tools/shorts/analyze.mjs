@@ -10,12 +10,12 @@ const out = [];
 await Promise.all([0, 1, 2].map(async (k) => {
   const p = await b.newPage();
   for (let i = k; i < seeds.length; i += 3) {
-    await p.goto(`http://localhost:5199/tools/shorts/render.html?seed=${seeds[i]}&sp=${process.env.SP||1}&n=${process.env.N||100}`);
+    await p.goto(`http://localhost:5199/tools/shorts/render.html?seed=${seeds[i]}&sp=${process.env.SP||1}&n=${process.env.N||100}&apes=${process.env.APES||1}&cols=${process.env.COLS||4}`);
     await p.waitForFunction(() => window.R?.ready, null, { timeout: 60000 });
     const r = await p.evaluate(() => window.R.analyze());
     out.push(r);
     const e = r.end;
-    console.log(seeds[i], e ? `${e.winner} t=${(e.step / 60).toFixed(1)} chick=${e.n} hp=${(e.hp * 100).toFixed(0)}%` : 'no end', 'slams', r.events.length);
+    console.log(seeds[i], e ? `${e.winner} t=${(e.step / 60).toFixed(1)} chick=${e.n} apes=${e.na} hp=${(e.hp * 100).toFixed(0)}%` : 'no end', 'slams', r.events.length);
   }
 }));
 (await import('node:fs')).writeFileSync('/tmp/analysis.json', JSON.stringify(out));
