@@ -296,6 +296,7 @@ export class Ape extends Unit {
     const s = (this.slam = { x: (hN.x + hF.x) / 2, y: this.y });
     const R = d.aoe * H;
     let hit = 0;
+    const hitSet = new Set();
     for (const o of w.units) {
       if (this.pounding || o === this || !o.alive || !isFoe(this, o)) continue;
       // 판정: 착지 지점 원 + 몸 앞~착지 지점 사이 (바로 코앞에 붙은 적도 맞게)
@@ -312,8 +313,21 @@ export class Ape extends Unit {
         o.takeHit(dmg, o.x - this.x, o.y - this.y, d.knock * (o.fleeing ? 1.4 : 1));   // 도망치다 등에 맞으면 더 멀리
         if (charge && !kill && o.alive) o.stun?.(d.chargeStun);
         o.freeze = 3;
-        hit++;
+        hit++; hitSet.add(o);
         if (!o.alive) this.onKill(o);
+      }
+    }
+    // 충격파: 판정에 안 맞은 주변 유닛도 바깥으로 살짝 밀림 (데미지·깜빡임·소리 없음, 가까울수록·가벼울수록 많이)
+    if (!this.pounding) {
+      const R2 = R * d.shockR;
+      for (const o of w.units) {
+        if (o === this || !o.alive || hitSet.has(o)) continue;
+        const dx = o.x - s.x, dy = (o.y - s.y) * 1.8, dist = Math.hypot(dx, dy);
+        if (dist >= R2) continue;
+        const nx = dist > 0.001 ? dx / dist : this.facing, ny = dist > 0.001 ? dy / 1.8 / dist : 0;
+        const k = (d.shockPush * (1 - dist / R2)) / (o.def.mass ?? 1);
+        o.kx += nx * k; o.ky += ny * k * 0.5;
+        o.onLightHit?.(nx, ny, k * 0.3);
       }
     }
     if (!this.pounding) this.chargeHit = false;

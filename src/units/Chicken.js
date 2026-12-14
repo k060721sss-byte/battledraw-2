@@ -165,7 +165,9 @@ export class Chicken extends Unit {
 
   peck(t) {
     const d = this.def, dx = t.x - this.x, dy = t.y - this.y, l = Math.hypot(dx, dy) || 1;
+    const f0 = t.flash;
     t.takeHit(d.damage * rnd(0.85, 1.15), dx / l, dy / l, d.knock, true);   // light: 쪼기로는 경직(스턴락) 안 걸림
+    if (t.alive) t.flash = f0;   // 쪼기엔 흰 깜빡임 없음 (사용자 지정: 떼로 쪼면 고릴라가 하얗게 보임)
     SFX.peck(this.x, !t.blocked);
   }
 
