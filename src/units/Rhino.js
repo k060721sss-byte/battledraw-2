@@ -188,21 +188,27 @@ export class Rhino extends Unit {
   // 받을 때마다 기세(속도)가 줄고, 절반 아래면 멈춤. 무거운 상대(고릴라 등)에 막히면 튕기며 멈춤.
   chargeHits() {
     const d = this.def, H = this.H, w = this.world;
-    const c = Math.cos(this.heading), s = Math.sin(this.heading);
+    // 판정은 화면에 그려진 모습 기준: 가로(facing)·세로(발 깊이 y)로 보고, 뿔끝은 현재 자세(머리 숙임/몸 기울기)의 실제 위치를 씀
+    const f = this.facing, c = f, s = 0;
     const speed = Math.hypot(this.vx, this.vy);
-    if (speed < d.chargeSpeed * 0.35) return;
+    if (speed < d.chargeSpeed * 0.15) return;
     const pow = clamp(speed / d.chargeSpeed, 0.4, 1);
+    const tip = Math.max(0.6 * H, this.P.th(1.36, -0.42)[0]);
     let stopped = false, horn = 0, side = 0;
     for (const o of w.units) {
       if (o === this || !o.alive || !isFoe(this, o) || this.hitSet.has(o)) continue;
-      const rx = o.x - this.x, ry = o.y - this.y;
-      const ax = rx * c + ry * s, lat = (-rx * s + ry * c) * 1.5, al = Math.abs(lat);
-      if (ax < -0.1 * H || ax > 1.35 * H + o.radius * 0.6 || al > d.sideW * H + o.radius) continue;
+      const ax = (o.x - this.x) * f, dy = o.y - this.y, al = Math.abs(dy);
+      const hw = d.hornW * H + o.radius * 0.3, sw = d.sideW * H + o.radius * 0.3;
+      // 뿔끝이 상대 몸에 닿았나 / 몸통이 스치나(뿔 지난 뒤 몸 옆구리)
+      const inHorn = al < hw && ax > 0.55 * H && ax < tip + o.radius * 0.5;
+      const inSide = al < sw && ax > -0.9 * H && ax < tip + o.radius * 0.5;
+      if (!inHorn && !inSide) continue;
+      const lat = dy;
       this.hitSet.add(o);
       const sd = Math.sign(lat) || (Math.random() < 0.5 ? -1 : 1);
       const human = o.type === 'soldier' || o.type === 'viking' || o.type === 'tanker';
       o.freeze = 3;
-      if (al < d.hornW * H + o.radius * 0.5) {
+      if (inHorn) {
         // 뿔 정면
         horn++;
         const kx = c - s * sd * 0.35, ky = s + c * sd * 0.35;
