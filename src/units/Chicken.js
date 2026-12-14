@@ -49,6 +49,8 @@ export class Chicken extends Unit {
     this.sBob = new Spring(this.def.spring.f, this.def.spring.z);
     this.sWing = new Spring(5, 0.3);
     this.pecked = false;
+    this.popT = 0;                 // 배치 등장 연출 시간
+    this.idleAct = null; this.idleWait = rnd(0.3, 1.5);   // 대기 동작(땅 쪼기·고개 갸웃)
     this.L = LOOKS[this.def.look || 1];
     this.P = {};
     this.computePose(1 / 60);
@@ -60,7 +62,8 @@ export class Chicken extends Unit {
     this.prevX = this.x; this.prevY = this.y;
     if (this.freeze > 0) { this.freeze--; return; }
     if (this.flash > 0) this.flash--;
-    this.time += dt; this.stateTime += dt;
+    this.time += dt; this.stateTime += dt; this.popT += dt;
+    this.tickIdle(dt);
     if (this.state === 'dying') { this.updateDying(dt); return; }
     const d = this.def, H = this.H, vs = this.variance.speed;
     if (!this.attacking) {
@@ -137,6 +140,24 @@ export class Chicken extends Unit {
     this.phase = (this.phase + (speed * BETA) / (2 * this.stepA()) * dt) % 1;
     this.computePose(dt);
   }
+  // 배치 중(전투 전)에도 호출됨: 등장 연출 + 대기 동작만 진행
+  idleTick(dt) {
+    this.time += dt; this.popT += dt; this.stateTime += dt;
+    this.tickIdle(dt);
+    this.computePose(dt);
+  }
+  tickIdle(dt) {
+    const quiet = this.state === 'idle' && Math.hypot(this.vx, this.vy) < 8;
+    if (!quiet) { this.idleAct = null; this.idleWait = Math.max(this.idleWait, rnd(0.2, 0.6)); return; }
+    if (this.idleAct) { this.idleAct.t += dt; if (this.idleAct.t >= this.idleAct.dur) { this.idleAct = null; this.idleWait = rnd(0.4, 1.8); } return; }
+    this.idleWait -= dt;
+    if (this.idleWait <= 0) {
+      const r = Math.random();
+      this.idleAct = r < 0.55 ? { kind: 'peck', t: 0, dur: rnd(0.35, 0.55), n: Math.random() < 0.4 ? 2 : 1 }
+        : r < 0.9 ? { kind: 'look', t: 0, dur: rnd(0.5, 0.9) }
+        : { kind: 'turn', t: 0, dur: 0.2, done: false };
+    }
+  }
   setState2(s) { if (this.state !== s) this.setState(s); }
   stepA() { return (0.16 + 0.14 * this.runK) * this.H; }
 
@@ -190,6 +211,18 @@ export class Chicken extends Unit {
       const sp = clamp(Math.hypot(this.vx, this.vy) / 25, 0, 1);
       hx = Math.sin(this.phase * Math.PI * 2 * 2) * 0.07 * sp + 0.06 * this.runK;
       pitch = 0.1 * this.runK;
+      const ia = this.idleAct;
+      if (ia) {
+        const k = clamp(ia.t / ia.dur, 0, 1);
+        if (ia.kind === 'peck') {
+          // 땅 쪼기: 고개를 앞아래로 콕 (n번)
+          const q = Math.sin(Math.PI * ((k * ia.n) % 1)) ** 2;
+          hx += 0.26 * q; hy += 0.8 * q; pitch += 0.28 * q;
+        } else if (ia.kind === 'look') {
+          // 고개 갸웃: 뒤로 멈칫 → 앞으로 멈칫 (닭 특유의 끊어지는 머리 움직임)
+          hx += k < 0.45 ? -0.08 : k < 0.8 ? 0.07 : 0; hy += k < 0.45 ? -0.04 : 0;
+        } else if (ia.kind === 'turn' && !ia.done && this.team == null) { ia.done = true; this.facing *= -1; }
+      }
     }
     P.hx = hx; P.hy = hy;
     P.pitch = pitch;
@@ -220,11 +253,19 @@ export class Chicken extends Unit {
   }
   drawShadow(ctx, a) {
     const { ox, oy } = this.interp(a);
-    ctx.globalAlpha = 0.12 * this.alpha; ctx.fillStyle = '#000';
-    ctx.beginPath(); ctx.ellipse(this.x + ox, this.y + oy, 0.6 * this.H, 0.08 * this.H, 0, 0, Math.PI * 2); ctx.fill();
+    const up = clamp((this.flyLift || 0) / this.H, 0, 1), sk = (1 - 0.45 * up) * this.popScale();   // 날아오르면 그림자가 작고 옅어짐
+    ctx.globalAlpha = 0.12 * (1 - 0.5 * up) * this.alpha; ctx.fillStyle = '#000';
+    ctx.beginPath(); ctx.ellipse(this.x + ox, this.y + oy, 0.6 * this.H * sk, 0.08 * this.H * sk, 0, 0, Math.PI * 2); ctx.fill();
     ctx.globalAlpha = 1;
   }
 
+  // 배치 등장: 0에서 튀어나와 살짝 넘쳤다가 제자리 (0.28초)
+  popScale() {
+    const k = clamp(this.popT / 0.28, 0, 1);
+    if (k >= 1) return 1;
+    const c1 = 2.2, c3 = c1 + 1, x = k - 1;
+    return 1 + c3 * x ** 3 + c1 * x ** 2;
+  }
   draw(ctx, a) {
     const { ox, oy } = this.interp(a);
     const P = this.P, H = this.H, c = this.colors, W = this.flash > 0, L = this.L;
@@ -234,7 +275,8 @@ export class Chicken extends Unit {
     ctx.save();
     ctx.globalAlpha = this.alpha;
     ctx.translate(this.x + ox, this.y + oy);
-    ctx.scale(this.facing, 1);
+    const ps = this.popScale(), sq = this.popT < 0.28 ? 1 + 0.12 * Math.sin(Math.PI * clamp(this.popT / 0.28, 0, 1)) : 1;
+    ctx.scale(this.facing * ps * sq, ps / sq);
     if (this.deathK) { ctx.translate(0, -0.45 * H); ctx.rotate(this.deathK * 1.45); ctx.translate(0, 0.45 * H); }
     ctx.lineCap = 'round'; ctx.lineJoin = 'round';
     const lw = 2.4;
@@ -249,6 +291,16 @@ export class Chicken extends Unit {
       }
     };
     leg(P.legs[1], c.legFar);
+    if (this.fly && !W) {
+      // 날 때 반대쪽 날개: 몸 뒤에서 엇박자로 퍼덕임
+      ctx.save(); ctx.translate(...P.tb(L.WING[0] + 0.2, L.WING[1] - 0.5)); ctx.rotate(0.7 + 0.8 * (0.5 + 0.5 * Math.sin(this.time * 38 + Math.PI))); ctx.scale(1.15, 1.15);   // 등 위로 솟음
+      ctx.beginPath(); ctx.moveTo(.26 * H, -.04 * H);
+      ctx.quadraticCurveTo(.18 * H, -.2 * H, -.15 * H, -.18 * H);
+      ctx.quadraticCurveTo(-.36 * H, -.08 * H, -.38 * H, .05 * H);
+      ctx.quadraticCurveTo(-.1 * H, .22 * H, .26 * H, -.04 * H);
+      ctx.fillStyle = c.far; ctx.fill(); ctx.lineWidth = 1.4; ctx.strokeStyle = OUT; ctx.stroke();
+      ctx.restore();
+    }
     drawMerged(ctx, [
       { t: T(L.TAIL), color: col('far') },
       { t: T(L.BODY), color: col('body') },

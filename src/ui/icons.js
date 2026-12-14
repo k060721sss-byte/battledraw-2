@@ -7,6 +7,7 @@ export function unitIcon(type, size = 30) {
     w.teamMode = false;
     const u = w.spawn(type, 0, 0, 0);   // team 0 = 항상 오른쪽을 봄
     if (type === 'dog') u.colorIdx = 0;   // 아이콘은 갈색(황갈)
+    if (u.popT !== undefined) u.popT = 9;   // 아이콘엔 등장 연출 없음
     for (let i = 0; i < 6; i++) w.update(1 / 60);
     const S = 240, big = document.createElement('canvas');
     big.width = big.height = S;
