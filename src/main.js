@@ -81,6 +81,7 @@ const SND = {
   off: '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9.5v5h3.5L12 18.5v-13L7.5 9.5H4z"/><path d="M16 9.5l5 5M21 9.5l-5 5"/></svg>',
 };
 function syncSnd() { const m = SFX.isMuted(); sndBtn.innerHTML = m ? SND.off : SND.on; sndBtn.dataset.tip = m ? '소리 켜기' : '소리 끄기'; sndBtn.setAttribute('aria-label', sndBtn.dataset.tip); }
+try { SFX.unlock(); } catch {}   // 로고 음성: 자동재생 허용되면 바로, 아니면 첫 터치에서
 sndBtn.onclick = () => { SFX.unlock(); SFX.setMuted(!SFX.isMuted()); syncSnd(); };
 syncSnd();
 tools2.append(eraseBtn, clearBtn, sndBtn);
