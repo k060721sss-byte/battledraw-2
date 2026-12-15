@@ -340,7 +340,7 @@ def main():
             mix = mix * (1 - 0.6 * env); audio = audio * (1 - 0.35 * env)
             audio = audio + voice
         audio = mix + audio
-    audio.tofile('/tmp/shorts/sfx.f32')
+    audio.astype(np.float32).tofile('/tmp/shorts/sfx.f32')
     subprocess.run(['ffmpeg', '-y', '-v', 'error', '-i', '/tmp/shorts/video_only.mp4', '-f', 'f32le', '-ar', str(SR), '-ac', '1', '-i', '/tmp/shorts/sfx.f32',
                     '-af', 'lowpass=f=6000,alimiter=limit=0.9', '-ac', '2', '-c:v', 'copy', '-c:a', 'aac', '-b:a', '192k', '-shortest', OUT], check=True)
     print('frames', vf, 'sec', vf / FPS)
