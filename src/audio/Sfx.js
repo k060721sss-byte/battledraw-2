@@ -32,11 +32,23 @@ function sample(name, x, gain = 1) {
   return true;
 }
 
+// 모바일: iOS는 무음 스위치가 켜져 있으면 Web Audio를 끔 → 'playback'으로 지정하면 무음 모드에서도 남 (iOS 17+)
+// 또 터치 '시작'이 아닌 '끝/클릭'에서만 소리 잠금이 풀리는 브라우저가 있어 여러 입력에서 시도하고, 빈 소리를 한 번 재생해 확실히 깨움
+try { if (navigator.audioSession) navigator.audioSession.type = 'playback'; } catch {}
+if (typeof window !== 'undefined') {
+  for (const ev of ['touchend', 'click', 'keydown']) window.addEventListener(ev, () => unlock(), { passive: true });
+  document.addEventListener('visibilitychange', () => { if (!document.hidden && ac && ac.state !== 'running') ac.resume().catch(() => {}); });
+}
+function kick() {
+  try { const b = ac.createBuffer(1, 1, 22050), s = ac.createBufferSource(); s.buffer = b; s.connect(ac.destination); s.start(0); } catch {}
+}
 export function unlock() {
-  if (ac) { if (ac.state === 'suspended') ac.resume(); return; }
+  if (ac) { if (ac.state !== 'running') { ac.resume().catch(() => {}); kick(); } return; }
   const AC = window.AudioContext || window.webkitAudioContext;
   if (!AC) return;
   ac = new AC();
+  kick();
+  if (ac.state !== 'running') ac.resume().catch(() => {});
   // 컴프레서로 많은 소리가 겹쳐도 깨지지 않게
   const comp = ac.createDynamicsCompressor();
   comp.threshold.value = -14; comp.knee.value = 12; comp.ratio.value = 6; comp.attack.value = 0.003; comp.release.value = 0.15;

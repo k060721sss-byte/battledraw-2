@@ -9,8 +9,8 @@ const canvas = document.getElementById('game');
 const ctx = canvas.getContext('2d');
 const world = new World();
 let W = 0, H = 0, dpr = 1;
-// 그림 해상도: 기기 배율(최대 2, 3배 화면도 2로 그려도 거의 차이 없음). 렉이 생기면 자동으로 낮추고 여유 생기면 되돌림
-const DPR_MAX = Math.min(2, window.devicePixelRatio || 1);
+// 그림 해상도: 기기 배율 그대로(최대 3). 렉이 생길 때만 자동으로 낮추고 여유 생기면 되돌림
+const DPR_MAX = Math.min(3, window.devicePixelRatio || 1);
 let quality = 1;   // 1 = 원래 해상도, 낮을수록 가벼움 (배율 1 아래로는 안 내림)
 // 화면 배율: 유닛을 작게 보이게 (월드 좌표 = 화면 좌표 / ZOOM)
 const ZOOM = 0.6;
@@ -264,6 +264,7 @@ let acc = 0, last = performance.now(), fps = 60, fpsAcc = 0, fpsN = 0;
 let ftAvg = 1 / 60, slowT = 0, fastT = 0, upWait = 4, sinceUp = 99;
 function adaptQuality(real) {
   if (real > 0.24 || document.hidden) return;   // 탭 전환 등 튀는 값 무시
+  if (quality >= 1 && (performance.now() < 3000 || world.units.length < 60)) { slowT = 0; return; }   // 시작 직후·유닛 적을 땐 화질 그대로
   ftAvg += (real - ftAvg) * 0.1; sinceUp += real;
   if (ftAvg > 1 / 45) { slowT += real; fastT = 0; } else if (ftAvg < 1 / 56) { fastT += real; slowT = 0; } else { slowT = 0; fastT = 0; }
   let q = quality;
