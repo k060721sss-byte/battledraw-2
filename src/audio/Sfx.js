@@ -4,7 +4,7 @@
 let ac = null, master = null, noiseBuf = null;
 let muted = (() => { try { return localStorage.getItem('bd-mute') === '1'; } catch { return false; } })();
 let panFn = () => 0;
-const VOL = 0.09;   // 2026-12-15 사용자: 효과음 너무 큼 → 절반
+const VOL = 0.07;   // 2026-12-15 사용자: 효과음 너무 큼 → 0.18에서 0.07로
 const rnd = (a, b) => a + Math.random() * (b - a);
 
 // 녹음 소리(선택): src/audio/samples/<이름>[_번호].mp3 를 넣으면 그 소리가 합성음 대신 재생됨
