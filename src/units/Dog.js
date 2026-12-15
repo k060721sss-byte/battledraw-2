@@ -400,20 +400,22 @@ export class Dog extends Unit {
   // 코뿔소 돌진(조준·돌진) 경로에 있으면 옆으로 튐. 반응 빠르고 거의 다 피함
   rhinoDodge(dt, out) {
     const d = this.def, H = this.H;
-    let r = null;
+    // 코뿔소가 여럿이면 가장 위험한(경로 위·가장 가까운) 하나를 봄. 돌진 중이 조준 중보다 우선
+    let r = null, best = 1e9, c = 1, s = 0, ax = 0, lat = 0, tg = null;
     for (const o of this.world.units) {
       if (o.type !== 'rhino' || !o.alive || !isFoe(this, o) || (o.state !== 'aim' && o.state !== 'charge')) continue;
       if (Math.hypot(o.x - this.x, o.y - this.y) > 16 * o.H) continue;
-      r = o; break;
+      const t2 = o.target && o.target.alive ? o.target : null;
+      const h2 = o.state === 'charge' ? o.heading : (t2 ? Math.atan2((t2.y - o.y) * 1.2, t2.x - o.x) : o.heading);
+      const c2 = Math.cos(h2), s2 = Math.sin(h2), rx = this.x - o.x, ry = this.y - o.y;
+      const a2 = rx * c2 + ry * s2, l2 = (-rx * s2 + ry * c2) * 1.5, ln = o.def.sideW * o.H + this.radius;
+      const inPath = a2 > -1.1 * o.H && Math.abs(l2) < ln * 2.5;
+      const score = (inPath ? 0 : 1e5) + (o.state === 'charge' ? 0 : 5e4) + Math.max(0, a2);
+      if (score < best) { best = score; r = o; c = c2; s = s2; ax = a2; lat = l2; tg = t2; }
     }
     const g = this.rdg;
     this.rThreat = false;
     if (!r) { this.rdg = null; return false; }
-    const tg = r.target && r.target.alive ? r.target : null;
-    const hd = r.state === 'charge' ? r.heading : (tg ? Math.atan2((tg.y - r.y) * 1.2, tg.x - r.x) : r.heading);
-    const c = Math.cos(hd), s = Math.sin(hd);
-    const rx = this.x - r.x, ry = this.y - r.y;
-    const ax = rx * c + ry * s, lat = (-rx * s + ry * c) * 1.5;
     const lane = r.def.sideW * r.H + this.radius;
     const key = r.id + ':' + (r.chargeId || 0);
     // 돌진 경로 근처면 물려고 뛰어들지 않음 (도약 중엔 못 피하니까)
@@ -422,7 +424,7 @@ export class Dog extends Unit {
     if (flank || (ax > -0.2 * r.H && Math.abs(lat) < lane * 2.5)) this.rThreat = true;
     if (!g || g.key !== key) {
       // 조준 중엔 목표가 나일 때만 대비, 돌진하면 경로 위 들개 모두
-      this.rdg = { key, sd: Math.sign(lat) || (Math.random() < 0.5 ? -1 : 1), delay: Math.random() < Math.min(0.25, d.rhinoMiss + 0.03 * this.nearAllies(4 * H)) ? rnd(0.35, 0.5) : rnd(0.03, 0.12) };
+      this.rdg = { key, sd: Math.sign(lat) || (Math.random() < 0.5 ? -1 : 1), delay: g ? rnd(0.02, 0.06) : Math.random() < Math.min(0.15, d.rhinoMiss + 0.02 * this.nearAllies(4 * H)) ? rnd(0.3, 0.45) : rnd(0.03, 0.1) };   // 이미 경계 중이면(다른 코뿔소에서 바뀜) 바로 반응
       return false;
     }
     if (ax < -0.2 * r.H && !flank) return false;                       // 이미 지나감
@@ -430,16 +432,33 @@ export class Dog extends Unit {
     // 부딪히기까지 남은 시간으로 판단 (내가 코뿔소 쪽으로 달려가고 있으면 더 일찍)
     const closing = Math.max(60, Math.hypot(r.vx, r.vy) - (this.vx * c + this.vy * s));
     const tti = (ax - 1.7 * r.H) / closing;
-    const close = flank || (r.state === 'charge' ? tti < d.rhinoSee : tg === this && ax < 4 * r.H);
+    const close = flank || (r.state === 'charge' ? tti < d.rhinoSee : ax < (tg === this ? 4 : 6) * r.H);
     if (!close || (!flank && Math.abs(lat) > lane * 1.7)) { if (Math.abs(lat) > lane * 1.7) g.sd = Math.sign(lat) || g.sd; return false; }
-    if (g.delay > 0 && !(flank && r.state === 'aim')) { g.delay -= dt; return false; }
+    if (g.delay > 0 && r.state !== 'aim') { g.delay -= dt; return false; }   // 조준(땅 긁기) 중엔 바로 비켜남
     // 맵 끝이라 그쪽으로 못 가면 반대쪽
     const b = this.world.bounds, py = this.y + c * g.sd * 2 * H, px = this.x - s * g.sd * 2 * H;
     if (py < b.y0 || py > b.y1 || px < b.x0 || px > b.x1) { if (Math.abs(lat) < lane * 0.5) g.sd = -g.sd; }
-    out.x = -s * g.sd + c * 0.1; out.y = c * g.sd + s * 0.1;
+    // 코뿔소 몸 판정은 가로로 긴 상자(몸길이 쪽 x, 폭 좁은 y)라, 옆으로 돌진할 땐 위아래로 빠지는 게 가장 빠름
+    if (Math.abs(s) < 0.6) {
+      if (!g.jumped || flank) {
+        const tA = Math.max(0, ax) / Math.max(80, Math.hypot(r.vx, r.vy));
+        const py0 = r.y + r.vy * Math.min(tA, 0.6);
+        g.sy = Math.sign(this.y - py0) || g.sd;
+        if ((g.sy < 0 && this.y < b.y0 + 1.5 * H) || (g.sy > 0 && this.y > b.y1 - 1.5 * H)) g.sy = -g.sy;
+      }
+      out.x = c * 0.2; out.y = g.sy;
+    } else { out.x = -s * g.sd + c * 0.1; out.y = c * g.sd + s * 0.1; }
     const l = Math.hypot(out.x, out.y) || 1; out.x /= l; out.y /= l;
     if (!g.jumped) { g.jumped = true; this.sBob.impulse(-0.3 * H); this.sTail.impulse(2); }
     return true;
+  }
+
+  // 코뿔소 몸에 닿기 직전 펄쩍 옆으로 (Rhino에서 호출)
+  evadeRhino(sd, c, s) {
+    if (this.attacking) this.setState('move');
+    this.vx = c * 90 + rnd(-20, 20); this.vy = sd * 260;
+    this.sBob.impulse(-0.45 * this.H); this.sTail.impulse(3);
+    if (Math.abs(c) > 0.3) this.facing = Math.sign(c);
   }
 
   nearAllies(r) { let n = 0; this.world.grid.query(this.x, this.y, r, (o) => { if (o !== this && o.alive && !isFoe(this, o)) n++; }); return n; }

@@ -231,8 +231,9 @@ export const DEFS = {
     fleeTurn: 5,         // rad/s, 도망 방향 꺾는 속도 (지그재그 방지)
     fleeMax: 5,          // 혼자 버틴 시간(초)이 이만큼 되면 돌아서서 덤빔
     braveTime: 6,        // 그 뒤 이 시간 동안은 다시 안 도망
-    rhinoSee: 0.6,      // 초, 돌진에 부딪히기 이만큼 전이면 옆으로 튐
+    rhinoSee: 0.75,     // 초, 돌진에 부딪히기 이만큼 전이면 옆으로 튐
     rhinoDodgeK: 0.85,   // 회피 속도 (달리기 배수)
+    rhinoEvade: [0.3, 0.6], // 코뿔소 뿔 정면/몸통 옆에 닿는 순간 펄쩍 피할 확률
     rhinoMiss: 0.08,    // 늦게 반응해서 받힐 확률
     spring: { f: 3.5, z: 0.45 },
     colors: [

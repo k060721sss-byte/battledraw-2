@@ -48,6 +48,10 @@ function buildPaper() {
   g.fillStyle = v; g.fillRect(0, 0, SW, SH);
 }
 window.addEventListener('resize', () => { resize(); buildPaper(); });
+// 모바일에서 앱 전환·메모리 부족 시 캔버스 내용이 날아가면(context lost) 바닥이 투명해져 잔상이 남음 → 다시 그림
+paper.addEventListener('contextrestored', buildPaper);
+canvas.addEventListener('contextrestored', buildPaper);
+document.addEventListener('visibilitychange', () => { if (!document.hidden) buildPaper(); });
 resize();
 buildPaper();
 
@@ -264,6 +268,8 @@ function frame(now) {
   }
 
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over';
+  ctx.fillStyle = '#f4f0e6'; ctx.fillRect(0, 0, SW, SH);   // 바닥 이미지가 비어도 매 프레임 지워지게
   ctx.drawImage(paper, 0, 0, SW, SH);
   ctx.setTransform(dpr * ZOOM, 0, 0, dpr * ZOOM, 0, 0);
   world.render(ctx, acc / STEP, opts.debug);
