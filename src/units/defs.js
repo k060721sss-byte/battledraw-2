@@ -234,7 +234,8 @@ export const DEFS = {
     rhinoSee: 0.75,     // 초, 돌진에 부딪히기 이만큼 전이면 옆으로 튐
     rhinoDodgeK: 0.85,   // 회피 속도 (달리기 배수)
     rhinoEvade: [0.3, 0.6], // 코뿔소 뿔 정면/몸통 옆에 닿는 순간 펄쩍 피할 확률
-    rhinoMiss: 0.08,    // 늦게 반응해서 받힐 확률
+    rhinoMiss: 0.08,
+    vsRhino: 0.8,        // 코뿔소 물 때 피해 배수 (회피가 좋아져 코뿔소가 너무 죽지 않게)    // 늦게 반응해서 받힐 확률
     spring: { f: 3.5, z: 0.45 },
     colors: [
       { body: '#b48a5a', far: '#8a6640', back: '#6e5236', belly: '#dcc5a0' },   // 황갈

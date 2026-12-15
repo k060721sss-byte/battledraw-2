@@ -468,7 +468,7 @@ export class Dog extends Unit {
     const d = this.def, H = this.H;
     this.bit = true;
     const dx = t.x - this.x, dy = t.y - this.y, l = Math.hypot(dx, dy) || 1;
-    t.takeHit(d.damage * rnd(0.85, 1.1), dx / l, dy / l, d.knock);
+    t.takeHit(d.damage * (t.type === 'rhino' ? d.vsRhino : 1) * rnd(0.85, 1.1), dx / l, dy / l, d.knock);
     if (t.alive && !t.blocked && t.type !== 'ape' && t.type !== 'rhino') t.stun?.(d.biteStun);
     t.freeze = Math.max(t.freeze, 2); this.freeze = 2;
     if (t.blocked) { this.vx = -this.vx * 0.5; this.vy = -this.vy * 0.5; this.setState('recover'); this.flankSide = -this.flankSide; }
