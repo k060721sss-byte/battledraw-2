@@ -59,14 +59,19 @@ function kick() {
   iosUnmute();
   try { const b = ac.createBuffer(1, 1, 22050), s = ac.createBufferSource(); s.buffer = b; s.connect(ac.destination); s.start(0); } catch {}
 }
+// 터치 때: 멈춰 있는 오디오를 깨움 (오디오 준비·소리 파일 해독은 페이지 열 때 init()에서 미리 함 — 첫 배치부터 소리 나게)
 export function unlock() {
   iosUnmute();
-  if (ac) { if (ac.state !== 'running') { ac.resume().catch(() => {}); kick(); } return; }
+  if (!ac) init();
+  if (!ac) return;
+  if (ac.state !== 'running') ac.resume().catch(() => {});
+  if (!kicked) { kicked = true; kick(); }
+}
+let kicked = false;
+function init() {
   const AC = window.AudioContext || window.webkitAudioContext;
   if (!AC) return;
-  ac = new AC();
-  kick();
-  if (ac.state !== 'running') ac.resume().catch(() => {});
+  try { ac = new AC(); } catch { ac = null; return; }
   // 컴프레서로 많은 소리가 겹쳐도 깨지지 않게
   const comp = ac.createDynamicsCompressor();
   comp.threshold.value = -14; comp.knee.value = 12; comp.ratio.value = 6; comp.attack.value = 0.003; comp.release.value = 0.15;
@@ -83,6 +88,7 @@ export function unlock() {
   for (let i = 0; i < ch.length; i++) ch[i] = Math.random() * 2 - 1;
   loadSamples();
 }
+if (typeof window !== 'undefined') init();   // 페이지 열 때 바로 준비 (브라우저가 소리는 첫 터치 전까지 멈춰둠)
 export const isMuted = () => muted;
 export function setMuted(m) {
   muted = m;
