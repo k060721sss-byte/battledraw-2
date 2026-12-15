@@ -6,6 +6,7 @@ from PIL import Image, ImageDraw, ImageFont, ImageFilter, ImageOps
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 SRC = os.environ.get('SRC', '/tmp/shorts')
+TTS = os.environ.get('TTS', '/mnt/project-files/shorts/tts')
 W, H, FPS, SR = 1080, 1920, 60, 48000
 OUT = sys.argv[1]
 CLEAN = '--clean' in sys.argv
@@ -215,11 +216,14 @@ def main():
     ff = subprocess.Popen(['ffmpeg', '-y', '-v', 'error', '-f', 'rawvideo', '-pix_fmt', 'rgb24', '-s', f'{W}x{H}', '-r', str(FPS), '-i', '-',
                            '-c:v', 'libx264', '-preset', 'medium', '-crf', '18', '-pix_fmt', 'yuv420p', '/tmp/shorts/video_only.mp4'], stdin=subprocess.PIPE)
     vf = 0
+    vo = []
     gate_hist = {}
     pbase = paper()
     prev_n = None; pulse = 0
     for seg in edl:
         sid = seg['id']
+        for (vt, vid) in seg.get('vo', []):
+            vo.append((vf / FPS + vt, f"{TTS}/{LANG}_{vid}.wav"))
         if seg.get('nf'):
             md = json.load(open(f'{SRC}/{sid}/meta.json'))
             meta, sfx = md['meta'], md['sfx']
@@ -313,7 +317,29 @@ def main():
         L = len(audio); fo = int((0.08 if CFG.get('loop') else 1.2) * SR)
         if len(b) >= L: b[L - fo:L] *= np.linspace(1, 0, fo)
         mix = np.zeros(L, np.float32); mix[:len(b)] = b * 0.62
-        audio = mix + audio * 0.75
+        audio = audio * 0.75
+        if vo:
+            L = len(audio); voice = np.zeros(L, np.float32); act = np.zeros(L, np.float32)
+            vo.sort()
+            for k, (vt, path) in enumerate(vo):
+                lim = (vo[k + 1][0] - 0.08) if k + 1 < len(vo) else (L / SR - vt - 0.05 + vt)
+                lim -= vt
+                trim = 'silenceremove=start_periods=1:start_threshold=-40dB,areverse,silenceremove=start_periods=1:start_threshold=-40dB,areverse'
+                raw = subprocess.run(['ffmpeg', '-v', 'error', '-i', path, '-af', trim, '-f', 'f32le', '-ac', '1', '-ar', str(SR), '-'], capture_output=True).stdout
+                dur = len(raw) / 4 / SR
+                tempo = min(1.4, max(1.0, dur / lim))
+                if tempo > 1.01:
+                    raw = subprocess.run(['ffmpeg', '-v', 'error', '-f', 'f32le', '-ar', str(SR), '-ac', '1', '-i', '-', '-af', f'atempo={tempo:.3f}', '-f', 'f32le', '-ac', '1', '-ar', str(SR), '-'], input=raw, capture_output=True).stdout
+                v = np.frombuffer(raw, np.float32)
+                a = int(vt * SR); v = v[:max(0, L - a)]
+                voice[a:a + len(v)] += v; act[a:a + len(v)] = 1
+                if tempo > 1.01: print('vo tempo', path.split('/')[-1], round(tempo, 2))
+            vp = np.max(np.abs(voice)) or 1
+            voice = voice / vp * 0.95
+            w = int(0.15 * SR); env = np.convolve(act, np.ones(w) / w, 'same')
+            mix = mix * (1 - 0.6 * env); audio = audio * (1 - 0.35 * env)
+            audio = audio + voice
+        audio = mix + audio
     audio.tofile('/tmp/shorts/sfx.f32')
     subprocess.run(['ffmpeg', '-y', '-v', 'error', '-i', '/tmp/shorts/video_only.mp4', '-f', 'f32le', '-ar', str(SR), '-ac', '1', '-i', '/tmp/shorts/sfx.f32',
                     '-af', 'lowpass=f=6000,alimiter=limit=0.9', '-ac', '2', '-c:v', 'copy', '-c:a', 'aac', '-b:a', '192k', '-shortest', OUT], check=True)
