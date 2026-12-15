@@ -11,7 +11,8 @@ W, H, FPS, SR = 1080, 1920, 60, 48000
 OUT = sys.argv[1]
 CLEAN = '--clean' in sys.argv
 LANG = os.environ.get('LANG_OUT', 'ko')
-tr = lambda v: v[LANG] if isinstance(v, dict) else v
+tr = lambda v: v.get(LANG, v.get('en')) if isinstance(v, dict) else v
+VO = os.environ.get('VO', LANG if LANG != 'intl' else 'ko')
 F = lambda w, s: ImageFont.truetype(f'{HERE}/fonts/Pretendard-{w}.otf', s)
 SAMPLES = os.path.join(HERE, '../../src/audio/samples')
 
@@ -45,11 +46,48 @@ def cap_img(txt, style):
     k = (txt, style)
     if k not in _cache:
         st = STYLES[style]
+        if txt.startswith('@'):
+            im = special_img(txt)
+            if im.width > 980: im = im.resize((980, int(im.height * 980 / im.width)), Image.LANCZOS)
+            _cache[k] = im; return _cache[k]
         thin = CFG.get('thin')
         im = text_img(txt, st['font'], fill=st.get('fill', (255, 255, 255)), sw=(6 if style != 'cap' else 5) if thin else (12 if style != 'cap' else 10), shadow=bool(thin))
         if im.width > 1010: im = im.resize((1010, int(im.height * 1010 / im.width)), Image.LANCZOS)   # 화면 폭 넘으면 줄임
         _cache[k] = im
     return _cache[k]
+
+def mark_img(kind, sz):
+    im = Image.new('RGBA', (sz, sz), (0, 0, 0, 0)); d = ImageDraw.Draw(im)
+    col = (63, 185, 80) if kind == 'win' else (229, 72, 58)
+    d.ellipse((4, 4, sz - 4, sz - 4), fill=col, outline=(255, 255, 255), width=max(4, sz // 14))
+    w = max(6, sz // 9); c = sz / 2; r = sz * 0.24
+    if kind == 'win': d.line([(c - r, c + 0.02 * sz), (c - 0.06 * sz, c + r * 0.8), (c + r, c - r * 0.7)], fill=(255, 255, 255), width=w, joint='curve')
+    else:
+        d.line([(c - r, c - r), (c + r, c + r)], fill=(255, 255, 255), width=w); d.line([(c - r, c + r), (c + r, c - r)], fill=(255, 255, 255), width=w)
+    return im
+
+def row_img(parts, h):
+    # parts: ('t', text, font, fill) | ('i', img) ; 가로로 이어 붙임
+    ims = []
+    for p in parts:
+        if p[0] == 't': ims.append(text_img(p[1], p[2], fill=p[3] if len(p) > 3 else (255, 255, 255), sw=6, shadow=True))
+        else: ims.append(p[1])
+    W_ = sum(i.width for i in ims) + 14 * (len(ims) - 1); H_ = max(i.height for i in ims)
+    out = Image.new('RGBA', (W_, H_), (0, 0, 0, 0)); x = 0
+    for i in ims: out.alpha_composite(i, (x, (H_ - i.height) // 2)); x += i.width + 14
+    return out
+
+def special_img(txt):
+    big = lambda im, s: im.resize((s, s), Image.LANCZOS)
+    if txt == '@title':   # 닭 ? vs 고릴라 1
+        f = F('Black', 190)
+        return row_img([('i', big(icons['chicken'], 230)), ('t', '?', f, (255, 196, 40)), ('t', 'vs', F('Black', 90), (230, 225, 215)), ('i', big(icons['ape'], 250)), ('t', '1', f)], 260)
+    if txt == '@hist':    # 100 ✓  200 ✗  140 ?
+        f = F('Black', 110); m = 104
+        return row_img([('t', '100', f), ('i', mark_img('win', m)), ('t', ' 200', f), ('i', mark_img('lose', m)), ('t', ' 140', f), ('t', '?', f, (255, 196, 40))], 140)
+    if txt == '@who':
+        return text_img('?', F('Black', 360), fill=(255, 196, 40), sw=8, shadow=True)
+    raise ValueError(txt)
 
 def paste_center(base, im, cx, cy, scale=1.0, alpha=1.0):
     if scale != 1.0:
@@ -124,6 +162,13 @@ def stamp_img(txt, kind):
     k = ('stamp', txt, kind)
     if k not in _cache:
         col = (63, 185, 80) if kind == 'win' else (229, 72, 58)
+        if txt == '@icon':
+            ic = icons['ape'].resize((150, 150), Image.LANCZOS); mk = mark_img(kind, 120)
+            w, h = 150 + 120 + 70, 170
+            im = Image.new('RGBA', (w + 20, h + 20), (0, 0, 0, 0)); dd = ImageDraw.Draw(im)
+            dd.rounded_rectangle((10, 10, w + 10, h + 10), radius=34, fill=(255, 255, 255, 245), outline=col, width=9)
+            im.alpha_composite(ic, (34, 20)); im.alpha_composite(mk, (34 + 150 + 10, 35))
+            _cache[k] = im.rotate(-6, resample=Image.BICUBIC, expand=True); return _cache[k]
         f = F('Black', 92)
         d = ImageDraw.Draw(Image.new('RGBA', (1, 1))); tw = d.textlength(txt, font=f)
         w, h = int(tw + 90), 150
@@ -223,7 +268,7 @@ def main():
     for seg in edl:
         sid = seg['id']
         for (vt, vid) in seg.get('vo', []):
-            vo.append((vf / FPS + vt, f"{TTS}/{LANG}_{vid}.wav"))
+            vo.append((vf / FPS + vt, f"{TTS}/{VO}_{vid}.wav"))
         if seg.get('nf'):
             md = json.load(open(f'{SRC}/{sid}/meta.json'))
             meta, sfx = md['meta'], md['sfx']
@@ -295,6 +340,7 @@ def main():
                     for (c0, c1, txt, style) in caps:
                         if c0 <= t < c1:
                             txt = tr(txt)
+                            if txt is None: continue
                             if txt in ('T0', 'T1'): txt = CFG['title'][int(txt[1])]
                             paste_center(im, cap_img(txt, style), 540, STYLES[style]['y'] + (180 if style == 'title' else 0) * 0, pop(t - c0))
                 ff.stdin.write(im.convert('RGB').tobytes())
