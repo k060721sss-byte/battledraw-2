@@ -30,7 +30,8 @@ if (!STAGE) for (let i = 0; i < NA; i++) apes.push(world.spawn('ape', ...apePos(
 const cols = COLS, rows = Math.ceil(NCH / 5 / cols);
 const batches = [];
 for (let c = 0; c < cols; c++) for (let r = 0; r < rows; r++) if (batches.length < NCH / 5) batches.push([1020 + c * 85 * SP + (r % 2) * 30, world.bounds.y1 / 2 + (r - (rows - 1) / 2) * 105 * SP]);
-if (!STAGE) for (const b of batches) world.place('chicken', ...b);
+if (!STAGE && NCH < 5) for (let i = 0; i < NCH; i++) world.spawn('chicken', 1020 + i * 40, world.bounds.y1 / 2 + (i - (NCH - 1) / 2) * 50);
+else if (!STAGE) for (const b of batches) world.place('chicken', ...b);
 // 등장 연출용: 시간표대로 고릴라·닭 배치, 전투 AI 없이 대기 동작만
 const FX = await import('../../src/fx/effects.js');
 let stageT = 0, stageApe = 0, stageB = 0;
