@@ -4,7 +4,7 @@
 let ac = null, master = null, noiseBuf = null;
 let muted = (() => { try { return localStorage.getItem('bd-mute') === '1'; } catch { return false; } })();
 let panFn = () => 0;
-const VOL = 0.18;
+const VOL = 0.09;   // 2026-12-15 사용자: 효과음 너무 큼 → 절반
 const rnd = (a, b) => a + Math.random() * (b - a);
 
 // 녹음 소리(선택): src/audio/samples/<이름>[_번호].mp3 를 넣으면 그 소리가 합성음 대신 재생됨
@@ -15,10 +15,13 @@ for (const [p, url] of Object.entries(import.meta.glob('./samples/*.{mp3,ogg,wav
   (SAMPLE_URLS[name] || (SAMPLE_URLS[name] = [])).push(url);
 }
 const samples = {};
+// 파일은 페이지 열자마자 미리 받아둠 (첫 터치 후에 받기 시작하면 몇 초간 소리가 안 났음). 해독만 첫 터치 때
+const RAW = {};
+for (const urls of Object.values(SAMPLE_URLS)) for (const u of urls) RAW[u] = fetch(u).then((r) => r.arrayBuffer()).catch(() => null);
 function loadSamples() {
   for (const [name, urls] of Object.entries(SAMPLE_URLS)) {
     samples[name] = [];
-    for (const u of urls) fetch(u).then((r) => r.arrayBuffer()).then((b) => ac.decodeAudioData(b)).then((buf) => samples[name].push(buf)).catch(() => {});
+    for (const u of urls) RAW[u].then((b) => b && ac.decodeAudioData(b)).then((buf) => { if (buf) samples[name].push(buf); }).catch(() => {});
   }
 }
 // 녹음이 있으면 재생하고 true
