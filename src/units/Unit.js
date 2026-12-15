@@ -33,7 +33,7 @@ export class Unit {
     this.time = this.variance.phase;
   }
   get alive() { return this.state !== 'dying' && this.state !== 'dead'; }
-  get radius() { return (this.def.radius ?? 0.3) * this.def.height * this.variance.scale; }
+  get radius() { return this._r ??= (this.def.radius ?? 0.3) * this.def.height * this.variance.scale; }   // 자주 불려서 한 번만 계산
   setState(s) { this.state = s; this.stateTime = 0; }
   // 기절: 'hit' 상태를 sec초 동안 유지 (각 유닛의 hit 종료 조건이 stunDur를 봄)
   stun(sec) {

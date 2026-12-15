@@ -7,6 +7,7 @@ import { findTarget, separation, isFoe } from '../ai/Steering.js';
 import * as FX from '../fx/effects.js';
 import * as SFX from '../audio/Sfx.js';
 import { drawShield } from './Tanker.js';
+const NEAR = [];   // chargeHits 후보 목록 재사용
 
 const OUT = '#1a1a1a';
 const rnd = (a, b) => a + Math.random() * (b - a);
@@ -195,7 +196,8 @@ export class Rhino extends Unit {
     const pow = clamp(speed / d.chargeSpeed, 0.4, 1);
     const tip = Math.max(0.6 * H, this.P.th(1.36, -0.42)[0]);
     let stopped = false, horn = 0, side = 0;
-    for (const o of w.units) {
+    // 몸 주변(뿔끝·옆구리 판정 범위 + 여유)만 검사
+    for (const o of w.near(this.x, this.y, Math.max(tip, 0.9 * H) + 1.2 * H, NEAR)) {
       if (o === this || !o.alive || !isFoe(this, o) || this.hitSet.has(o)) continue;
       const ax = (o.x - this.x) * f, dy = o.y - this.y, al = Math.abs(dy);
       const hw = d.hornW * H + o.radius * 0.3, sw = d.sideW * H + o.radius * 0.3;

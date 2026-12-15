@@ -20,6 +20,8 @@ export const TEAMS = [
   { name: '빨강팀', color: '#f03e3e', ground: '#ffe3e3' },
 ];
 
+const NONE = [];
+const byId = (a, b) => a.id - b.id;
 const TYPES = { ape: Ape, dummy: Dummy, soldier: Soldier, tanker: Tanker, viking: Viking, rhino: Rhino, dog: Dog, chicken: Chicken };
 
 export class World {
@@ -38,6 +40,14 @@ export class World {
     this.phase = 'fight';     // 팀전: 'prep'(배치 중, 시작 버튼 대기) → 'fight'
     this.autoStart = false;   // 개발 모드: 시작 버튼 없이 바로 전투
     this.time = 0;            // 전투 시간(초)
+    this.byType = {};         // 이번 프레임 시작 때 살아있던 유닛, 종류별
+  }
+  ofType(t) { return this.byType[t] || NONE; }
+  // 반경 r 안팎(격자 칸 단위)의 살아있는 유닛 목록, 원래 유닛 순서(id순)로. out 배열을 재사용
+  near(x, y, r, out) {
+    out.length = 0;
+    this.grid.query(x, y, r, (o) => { out.push(o); });
+    return out.sort(byId);
   }
   spawn(type, x, y, team = this.teamMode ? (x < this.midX ? 0 : 1) : null) {
     Unit.nextFacing = team == null ? 0 : team === 0 ? 1 : -1;
@@ -89,10 +99,18 @@ export class World {
   count(type) { let n = 0; for (const u of this.units) if (u.type === type && u.alive) n++; return n; }
 
   update(dt) {
-    let cn = 0; for (const u of this.units) if (u.type === 'chicken' && !u.remove) cn++;
-    this.chickN = cn;   // 닭 수 (많으면 닭 그림을 캐시해서 찍음)
+    // 살아있는 유닛 종류별 목록 (특정 종류만 찾는 AI가 전체 유닛을 돌지 않게)
+    const bt = this.byType; for (const k in bt) bt[k].length = 0;
+    let cn = 0;
+    this.grid.setBounds(this.bounds);
     this.grid.clear();
-    for (const u of this.units) if (u.alive) this.grid.insert(u);
+    for (const u of this.units) {
+      if (u.type === 'chicken' && !u.remove) cn++;
+      if (!u.alive) continue;
+      this.grid.insert(u);
+      (bt[u.type] ||= []).push(u);
+    }
+    this.chickN = cn;   // 닭 수 (많으면 닭 그림을 캐시해서 찍음)
     const prep = this.teamMode && this.phase === 'prep';   // 배치 중엔 유닛이 움직이지 않음
     if (prep) this.resolveOverlap();   // 배치 중에도 겹친 유닛은 밀어서 벌림
     if (prep) for (const u of this.units) u.idleTick?.(dt);   // 배치 중에도 대기 동작·등장 연출은 움직임
@@ -117,12 +135,13 @@ export class World {
   // 하드 충돌: 살아있는 유닛끼리 겹치지 않게 위치를 직접 밀어냄 (질량 큰 쪽이 덜 밀림)
   resolveOverlap() {
     const us = this.units, bd = this.bounds;
+    let maxR = 0; for (const u of us) if (u.alive && u.radius > maxR) maxR = u.radius;
     for (let it = 0; it < 2; it++) {
       this.grid.clear();
       for (const u of us) if (u.alive) this.grid.insert(u);
       for (const u of us) {
         if (!u.alive) continue;
-        this.grid.query(u.x, u.y, Math.max(u.radius * 3, (u.def.personal || 0) * u.def.height), (o) => {
+        this.grid.query(u.x, u.y, Math.max((u.radius + maxR) * 0.85, (u.def.personal || 0) * u.def.height), (o) => {   // 겹칠 수 있는 최대 거리만 검사
           if (o === u || !o.alive || o.id < u.id) return;
           const base = (u.radius + o.radius) * 0.85;
           let rr = base, soft = false, fy = 1.6;

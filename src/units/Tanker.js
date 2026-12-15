@@ -82,7 +82,7 @@ export class Tanker extends Unit {
     let dog = null;
     if (!this.shieldOn) {
       let bd = d.brawlR * H;
-      for (const o of this.world.units) {
+      for (const o of this.world.ofType('dog')) {
         if (!o.alive || o.type !== 'dog' || !isFoe(this, o)) continue;
         const dd = Math.hypot(o.x - this.x, o.y - this.y);
         if (dd < bd) { bd = dd; dog = o; }

@@ -32,20 +32,36 @@ export function separation(u, grid, out) {
   return out;
 }
 
+// 공간 그리드: 전투 영역(bounds)을 고정 칸 배열로 나눔. 칸 배열은 매 프레임 비워서 재사용
+// (해시 Map 조회보다 훨씬 빠름 — 유닛 수백 마리일 때 이웃 찾기가 로직 시간의 큰 몫이었음)
 export class SpatialHash {
-  constructor(cell = 64) { this.cell = cell; this.map = new Map(); }
-  clear() { this.map.clear(); }
-  key(cx, cy) { return cx * 73856093 ^ cy * 19349663; }
+  constructor(cell = 64) { this.cell = cell; this.x0 = 0; this.y0 = 0; this.cols = 0; this.rows = 0; this.cells = []; this.used = []; this.bk = ''; }
+  setBounds(b) {
+    const k = b.x0 + ',' + b.y0 + ',' + b.x1 + ',' + b.y1;
+    if (k === this.bk) return;
+    this.bk = k; this.clear();
+    const m = this.cell * 2;   // 경계 밖으로 살짝 나간 유닛용 여유
+    this.x0 = b.x0 - m; this.y0 = b.y0 - m;
+    this.cols = Math.max(1, Math.ceil((b.x1 - b.x0 + 2 * m) / this.cell));
+    this.rows = Math.max(1, Math.ceil((b.y1 - b.y0 + 2 * m) / this.cell));
+    this.cells = [];
+    for (let i = 0; i < this.cols * this.rows; i++) this.cells.push([]);
+  }
+  clear() { const u = this.used; for (let i = 0; i < u.length; i++) u[i].length = 0; u.length = 0; }
+  cx(x) { const c = Math.floor((x - this.x0) / this.cell); return c < 0 ? 0 : c >= this.cols ? this.cols - 1 : c; }
+  cy(y) { const c = Math.floor((y - this.y0) / this.cell); return c < 0 ? 0 : c >= this.rows ? this.rows - 1 : c; }
   insert(u) {
-    const k = this.key(Math.floor(u.x / this.cell), Math.floor(u.y / this.cell));
-    let a = this.map.get(k); if (!a) { a = []; this.map.set(k, a); } a.push(u);
+    if (!this.cols) return;
+    const a = this.cells[this.cy(u.y) * this.cols + this.cx(u.x)];
+    if (a.length === 0) this.used.push(a);
+    a.push(u);
   }
   query(x, y, r, fn) {
-    const c = this.cell;
-    const x0 = Math.floor((x - r) / c), x1 = Math.floor((x + r) / c);
-    const y0 = Math.floor((y - r) / c), y1 = Math.floor((y + r) / c);
-    for (let i = x0; i <= x1; i++) for (let j = y0; j <= y1; j++) {
-      const a = this.map.get(this.key(i, j)); if (a) for (const u of a) fn(u);
+    if (!this.cols) return;
+    const x0 = this.cx(x - r), x1 = this.cx(x + r), y0 = this.cy(y - r), y1 = this.cy(y + r), cs = this.cells, cols = this.cols;
+    for (let j = y0; j <= y1; j++) for (let i = x0; i <= x1; i++) {
+      const a = cs[j * cols + i];
+      for (let n = 0; n < a.length; n++) fn(a[n]);
     }
   }
 }
