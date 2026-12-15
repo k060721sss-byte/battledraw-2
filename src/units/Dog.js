@@ -150,8 +150,8 @@ export class Dog extends Unit {
         else this.facing = Math.sign(tdx) || this.facing;
       }
     }
-    // 코뿔소 돌진 회피: 날렵하게 옆으로 튐 (도약 중엔 불가)
-    if (st !== 'strike' && st !== 'hit' && this.rhinoDodge(dt, dgo)) {
+    // 코뿔소 돌진 회피: 날렵하게 옆으로 튐 (물려고 뛰어든 중에도 몸 틀어 피함)
+    if (st !== 'hit' && this.rhinoDodge(dt, dgo)) {
       if (this.attacking) this.setState('move');
       dvx = dgo.x * d.runSpeed * d.rhinoDodgeK * vs; dvy = dgo.y * d.runSpeed * d.rhinoDodgeK * vs;
       acc = d.accel * 2.2;
@@ -189,6 +189,7 @@ export class Dog extends Unit {
   }
 
   startWindup(t) {
+    if (this.rThreat) return;
     this.setState('windup');
     this.faceTo(t.x - this.x);
     this.sTail.impulse(3);
@@ -406,6 +407,7 @@ export class Dog extends Unit {
       r = o; break;
     }
     const g = this.rdg;
+    this.rThreat = false;
     if (!r) { this.rdg = null; return false; }
     const tg = r.target && r.target.alive ? r.target : null;
     const hd = r.state === 'charge' ? r.heading : (tg ? Math.atan2((tg.y - r.y) * 1.2, tg.x - r.x) : r.heading);
@@ -414,18 +416,23 @@ export class Dog extends Unit {
     const ax = rx * c + ry * s, lat = (-rx * s + ry * c) * 1.5;
     const lane = r.def.sideW * r.H + this.radius;
     const key = r.id + ':' + (r.chargeId || 0);
+    // 돌진 경로 근처면 물려고 뛰어들지 않음 (도약 중엔 못 피하니까)
+    // 옆구리에 붙어 물고 있던 들개: 돌진 시작 전에 몸에서 떨어짐
+    const flank = ax > -1.1 * r.H && ax < 2 * r.H && Math.abs(lat) < lane * 2.4;
+    if (flank || (ax > -0.2 * r.H && Math.abs(lat) < lane * 2.5)) this.rThreat = true;
     if (!g || g.key !== key) {
       // 조준 중엔 목표가 나일 때만 대비, 돌진하면 경로 위 들개 모두
-      this.rdg = { key, sd: Math.sign(lat) || (Math.random() < 0.5 ? -1 : 1), delay: Math.random() < Math.min(0.55, d.rhinoMiss + 0.06 * this.nearAllies(4 * H)) ? rnd(0.35, 0.5) : rnd(0.03, 0.12) };
+      this.rdg = { key, sd: Math.sign(lat) || (Math.random() < 0.5 ? -1 : 1), delay: Math.random() < Math.min(0.25, d.rhinoMiss + 0.03 * this.nearAllies(4 * H)) ? rnd(0.35, 0.5) : rnd(0.03, 0.12) };
       return false;
     }
-    if (ax < -0.2 * r.H) return false;                                 // 이미 지나감
+    if (ax < -0.2 * r.H && !flank) return false;                       // 이미 지나감
+    if (flank) g.sd = Math.sign(lat) || g.sd;                          // 옆구리면 바깥쪽으로
     // 부딪히기까지 남은 시간으로 판단 (내가 코뿔소 쪽으로 달려가고 있으면 더 일찍)
     const closing = Math.max(60, Math.hypot(r.vx, r.vy) - (this.vx * c + this.vy * s));
     const tti = (ax - 1.7 * r.H) / closing;
-    const close = r.state === 'charge' ? tti < d.rhinoSee : tg === this && ax < 4 * r.H;
-    if (!close || Math.abs(lat) > lane * 1.7) { if (Math.abs(lat) > lane * 1.7) g.sd = Math.sign(lat) || g.sd; return false; }
-    if (g.delay > 0) { g.delay -= dt; return false; }
+    const close = flank || (r.state === 'charge' ? tti < d.rhinoSee : tg === this && ax < 4 * r.H);
+    if (!close || (!flank && Math.abs(lat) > lane * 1.7)) { if (Math.abs(lat) > lane * 1.7) g.sd = Math.sign(lat) || g.sd; return false; }
+    if (g.delay > 0 && !(flank && r.state === 'aim')) { g.delay -= dt; return false; }
     // 맵 끝이라 그쪽으로 못 가면 반대쪽
     const b = this.world.bounds, py = this.y + c * g.sd * 2 * H, px = this.x - s * g.sd * 2 * H;
     if (py < b.y0 || py > b.y1 || px < b.x0 || px > b.x1) { if (Math.abs(lat) < lane * 0.5) g.sd = -g.sd; }
