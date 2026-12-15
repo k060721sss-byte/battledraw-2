@@ -6,7 +6,7 @@ export const DODGE = {
   laneW: 1.9,        // ×H, 경로 반폭 (옆 간격×1.5 보정 후)
   safeW: 3.0,        // ×H, 이 이상 벗어나면 안전
   reach: 14,         // ×H, 이 앞까지 경로로 봄
-  speedK: 1.7,       // 걷기 속도 배수
+  speedK: 1.3,       // 걷기 속도 배수 (달리기 기준 아님. 사용자: 회피가 너무 빠름 → 1.7→1.3)
   crowdR: 3,         // ×H, 이 안 아군 수로 무리 판단
   crowdCut: 0.22,    // 아군 1명당 회피 확률 감소
   minChance: 0.3,    // 무리 속 최소 회피 확률
@@ -58,7 +58,7 @@ export function dodge(u, dt, out) {
     if (g.mode === 'ahead') { out.x = c; out.y = s * 0.75; }   // 코뿔소 앞으로 곧장 달아남
     else { out.x = -s * g.sd * 0.9 + c * 0.15; out.y = c * g.sd * 0.9 + s * 0.15; }
     const l = Math.hypot(out.x, out.y) || 1; out.x /= l; out.y /= l;
-    out.k = M.speedK;
+    out.sp = u.def.speed * (u.variance ? u.variance.speed : 1) * M.speedK;
     // 맵 밖 금지
     const b = u.world.bounds, m = 0.5 * H;
     if ((u.x < b.x0 + m && out.x < 0) || (u.x > b.x1 - m && out.x > 0)) out.x = 0;
