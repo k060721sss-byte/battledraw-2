@@ -48,6 +48,10 @@ function buildPaper() {
   g.fillStyle = v; g.fillRect(0, 0, SW, SH);
 }
 window.addEventListener('resize', () => { resize(); buildPaper(); });
+// 모바일에서 앱 전환·메모리 부족 시 캔버스 내용이 날아가면(context lost) 바닥이 투명해져 잔상이 남음 → 다시 그림
+paper.addEventListener('contextrestored', buildPaper);
+canvas.addEventListener('contextrestored', buildPaper);
+document.addEventListener('visibilitychange', () => { if (!document.hidden) buildPaper(); });
 resize();
 buildPaper();
 
@@ -77,6 +81,7 @@ const SND = {
   off: '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9.5v5h3.5L12 18.5v-13L7.5 9.5H4z"/><path d="M16 9.5l5 5M21 9.5l-5 5"/></svg>',
 };
 function syncSnd() { const m = SFX.isMuted(); sndBtn.innerHTML = m ? SND.off : SND.on; sndBtn.dataset.tip = m ? '소리 켜기' : '소리 끄기'; sndBtn.setAttribute('aria-label', sndBtn.dataset.tip); }
+try { SFX.unlock(); } catch {}   // 로고 음성: 자동재생 허용되면 바로, 아니면 첫 터치에서
 sndBtn.onclick = () => { SFX.unlock(); SFX.setMuted(!SFX.isMuted()); syncSnd(); };
 syncSnd();
 tools2.append(eraseBtn, clearBtn, sndBtn);
@@ -264,6 +269,8 @@ function frame(now) {
   }
 
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over';
+  ctx.fillStyle = '#f4f0e6'; ctx.fillRect(0, 0, SW, SH);   // 바닥 이미지가 비어도 매 프레임 지워지게
   ctx.drawImage(paper, 0, 0, SW, SH);
   ctx.setTransform(dpr * ZOOM, 0, 0, dpr * ZOOM, 0, 0);
   world.render(ctx, acc / STEP, opts.debug);

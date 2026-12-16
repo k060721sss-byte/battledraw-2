@@ -22,9 +22,12 @@ export const TEAMS = [
 
 const TYPES = { ape: Ape, dummy: Dummy, soldier: Soldier, tanker: Tanker, viking: Viking, rhino: Rhino, dog: Dog, chicken: Chicken };
 
+const HP_SHOW = 1.6, HP_FADE = 0.4;   // 체력바 보이는 시간 / 사라지는 시간 (초)
+
 export class World {
   constructor() {
     this.units = [];
+    this.clock = 0;
     this.particles = new Particles();
     this.camera = new Camera();
     this.grid = new SpatialHash(64);
@@ -89,6 +92,7 @@ export class World {
   count(type) { let n = 0; for (const u of this.units) if (u.type === type && u.alive) n++; return n; }
 
   update(dt) {
+    this.clock += dt;   // 항상 흐르는 시계 (체력바 표시 시간 등)
     let cn = 0; for (const u of this.units) if (u.type === 'chicken' && !u.remove) cn++;
     this.chickN = cn;   // 닭 수 (많으면 닭 그림을 캐시해서 찍음)
     this.grid.clear();
@@ -179,6 +183,28 @@ export class World {
     ctx.restore();
   }
 
+  // 빅유닛 체력바: 숫자 없는 얇은 바, 피격(회복) 후 HP_SHOW초 보였다가 사라짐
+  drawHpBar(ctx, u, a) {
+    const t = this.clock - u.hpShowAt;
+    if (!u.alive || t > HP_SHOW + HP_FADE) { u.hpLag = u.hp; return; }
+    const k = Math.max(0, Math.min(1, u.hp / u.maxHp));
+    // 깎인 부분은 잠깐 남았다가 따라 줄어듦
+    if (u.hpLag == null || u.hpLag < u.hp) u.hpLag = u.hp;
+    if (t > 0.35) u.hpLag += (u.hp - u.hpLag) * 0.12;
+    const lag = Math.max(k, Math.min(1, u.hpLag / u.maxHp));
+    const { ox, oy } = u.interp(a);
+    const H = u.def.height * u.variance.scale;
+    const w = Math.max(30, H * (u.def.bigUnit.w ?? 0.7)), h = 4;
+    const x = u.x + ox - w / 2, y = u.y + oy - H * u.def.bigUnit.y;
+    ctx.save();
+    ctx.globalAlpha = (t < HP_SHOW ? 1 : 1 - (t - HP_SHOW) / HP_FADE) * u.alpha;
+    ctx.fillStyle = 'rgba(30,30,36,0.55)'; ctx.fillRect(x - 1, y - 1, w + 2, h + 2);
+    ctx.fillStyle = '#fff'; ctx.fillRect(x, y, w * lag, h);
+    ctx.fillStyle = k > 0.5 ? '#5cc46a' : k > 0.25 ? '#e8b23a' : '#e0503c';
+    ctx.fillRect(x, y, w * k, h);
+    ctx.restore();
+  }
+
   render(ctx, a, debug) {
     ctx.save();
     ctx.translate(this.camera.ox, this.camera.oy);
@@ -195,6 +221,7 @@ export class World {
     if (debug) for (const u of s) u.drawDebug(ctx);
     this.bullets.draw(ctx);
     for (const p of pool) if (p.on && p.layer !== 'ground') drawParticle(ctx, p);
+    for (const u of this.units) if (u.def.bigUnit && u.hpShowAt != null) this.drawHpBar(ctx, u, a);
     ctx.restore();
   }
 }

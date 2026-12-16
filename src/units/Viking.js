@@ -100,7 +100,7 @@ export class Viking extends Unit {
     if (this.state !== 'hit' && dodge(this, dt, dgo)) {
       if (this.attacking) this.setState('move');
       this.engaged = false;
-      dvx = dgo.x * maxS * dgo.k; dvy = dgo.y * maxS * dgo.k;
+      dvx = dgo.x * dgo.sp; dvy = dgo.y * dgo.sp;
     }
 
     // --- 물리 ---

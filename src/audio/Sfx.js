@@ -32,8 +32,20 @@ function sample(name, x, gain = 1) {
   return true;
 }
 
+// 로고 음성 "What If Wars": 로고 등장 때 재생. 자동재생이 막혀 있으면 첫 터치/클릭에서(로고 뜬 지 6초 안이면) 재생
+import logoVoiceUrl from './logo_voice.mp3?url';
+const T0 = performance.now();
+let logoBuf = null, logoDone = false;
+function playLogo() {
+  if (logoDone || muted || !logoBuf || !ac || ac.state !== 'running') return;
+  logoDone = true;
+  if (performance.now() - T0 > 6000) return;
+  const s = ac.createBufferSource(); s.buffer = logoBuf;
+  s.connect(out(null, 5)); s.start();
+}
+
 export function unlock() {
-  if (ac) { if (ac.state === 'suspended') ac.resume(); return; }
+  if (ac) { if (ac.state === 'suspended') ac.resume().then(playLogo).catch(() => {}); else playLogo(); return; }
   const AC = window.AudioContext || window.webkitAudioContext;
   if (!AC) return;
   ac = new AC();
@@ -52,6 +64,8 @@ export function unlock() {
   const ch = noiseBuf.getChannelData(0);
   for (let i = 0; i < ch.length; i++) ch[i] = Math.random() * 2 - 1;
   loadSamples();
+  fetch(logoVoiceUrl).then((r) => r.arrayBuffer()).then((b) => ac.decodeAudioData(b)).then((buf) => { logoBuf = buf; playLogo(); }).catch(() => {});
+  ac.onstatechange = () => { if (ac.state === 'running') playLogo(); };
 }
 export const isMuted = () => muted;
 export function setMuted(m) {

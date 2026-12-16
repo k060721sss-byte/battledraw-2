@@ -2,6 +2,7 @@
 export const DEFS = {
   ape: {
     name: '고릴라',
+    bigUnit: { y: 1.08, w: 0.62 },   // 빅유닛: 피격 시 머리 위 체력바 (y 높이·w 폭, ×H)
     height: 84,          // 기준 몸높이 H (px)
     hp: 230,
     mass: 3,
@@ -150,6 +151,7 @@ export const DEFS = {
   },
   rhino: {
     name: '코뿔소',
+    bigUnit: { y: 1.3, w: 0.9 },   // 빅유닛: 피격 시 머리 위 체력바 (y 높이·w 폭, ×H)
     height: 57,          // 어깨 높이 (사람 키 60의 95%, 사용자 지정), 몸길이 약 2.3H
     hp: 500,
     mass: 6,
@@ -231,9 +233,11 @@ export const DEFS = {
     fleeTurn: 5,         // rad/s, 도망 방향 꺾는 속도 (지그재그 방지)
     fleeMax: 5,          // 혼자 버틴 시간(초)이 이만큼 되면 돌아서서 덤빔
     braveTime: 6,        // 그 뒤 이 시간 동안은 다시 안 도망
-    rhinoSee: 0.4,      // 초, 돌진에 부딪히기 이만큼 전이면 옆으로 튐
-    rhinoDodgeK: 0.9,    // 회피 속도 (달리기 배수)
-    rhinoMiss: 0.3,     // 늦게 반응해서 받힐 확률
+    rhinoSee: 0.75,     // 초, 돌진에 부딪히기 이만큼 전이면 옆으로 튐
+    rhinoDodgeK: 0.85,   // 회피 속도 (달리기 배수)
+    rhinoEvade: [0.3, 0.6], // 코뿔소 뿔 정면/몸통 옆에 닿는 순간 펄쩍 피할 확률
+    rhinoMiss: 0.08,
+    vsRhino: 0.8,        // 코뿔소 물 때 피해 배수 (회피가 좋아져 코뿔소가 너무 죽지 않게)    // 늦게 반응해서 받힐 확률
     spring: { f: 3.5, z: 0.45 },
     colors: [
       { body: '#b48a5a', far: '#8a6640', back: '#6e5236', belly: '#dcc5a0' },   // 황갈
