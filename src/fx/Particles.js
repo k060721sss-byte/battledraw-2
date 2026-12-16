@@ -1,30 +1,39 @@
 // 공통 파티클 풀 (배열 재사용)
 const MAX = 2000;
+const LOD0 = 700;   // 이 수를 넘으면 잔효과 솎기 시작
+const LIGHT = { dust: 1, pebble: 1, streak: 1 };
 export class Particles {
   constructor() {
     this.pool = [];
     for (let i = 0; i < MAX; i++) this.pool.push({ on: false });
     this.cursor = 0;
     this.count = 0;
+    this.free = [];   // 빈 칸 번호 (update 때 다시 모음) — 매번 2000칸을 훑지 않게
+    for (let i = MAX - 1; i >= 0; i--) this.free.push(i);
   }
   spawn(p) {
-    // 빈 칸 찾기 (없으면 가장 오래된 것을 덮어씀)
-    for (let n = 0; n < MAX; n++) {
-      const q = this.pool[this.cursor];
+    // 파티클이 아주 많을 땐(유닛 수백 마리) 먼지·자갈·속도선 같은 잔효과를 솎아냄 — 눈에 거의 안 띄고 그리기 부담이 큼
+    if (this.count > LOD0 && LIGHT[p.kind] && Math.random() < (this.count - LOD0) / (MAX - LOD0)) return undefined;
+    let q = null;
+    while (this.free.length) { const c = this.pool[this.free.pop()]; if (!c.on) { q = c; break; } }
+    if (!q) {   // 빈 칸 없으면 오래된 것부터 덮어씀
+      q = this.pool[this.cursor];
       this.cursor = (this.cursor + 1) % MAX;
-      if (!q.on || n === MAX - 1) {
-        Object.assign(q, DEFAULTS, p, { on: true, life: 0 });
-        return q;
-      }
     }
+    Object.assign(q, DEFAULTS, p, { on: true, life: 0 });
+    this.count++;
+    return q;
   }
-  clear() { for (const p of this.pool) p.on = false; }
+  clear() { for (const p of this.pool) p.on = false; this.free.length = 0; for (let i = MAX - 1; i >= 0; i--) this.free.push(i); this.count = 0; }
   update(dt) {
     let c = 0;
-    for (const p of this.pool) {
-      if (!p.on) continue;
+    const pool = this.pool, free = this.free;
+    free.length = 0;
+    for (let i = MAX - 1; i >= 0; i--) {
+      const p = pool[i];
+      if (!p.on) { free.push(i); continue; }
       p.life += dt;
-      if (p.life >= p.maxLife) { p.on = false; continue; }
+      if (p.life >= p.maxLife) { p.on = false; free.push(i); continue; }
       c++;
       p.x += p.vx * dt; p.y += p.vy * dt; p.z += p.vz * dt;
       p.size += p.sizeVel * dt;

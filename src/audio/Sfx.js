@@ -1,10 +1,19 @@
 // 효과음: Web Audio로 코드에서 직접 합성 (외부 음원 파일 없음)
 // 첫 클릭/키 입력 때 AudioContext 생성 (브라우저 자동재생 정책)
 
+// 소리 진단(주소 끝 #snd): 화면 왼쪽 위에 소리 준비 과정을 시간과 함께 표시 — 아이폰 소리 지연 원인 찾기용
+const SND_DBG = typeof location !== 'undefined' && /snd/.test(location.hash + location.search);
+const DT0 = typeof performance !== 'undefined' ? performance.now() : 0;
+let dbgEl = null;
+export function dlog(msg) {
+  if (!SND_DBG) return;
+  if (!dbgEl) { dbgEl = document.createElement('pre'); dbgEl.style.cssText = 'position:fixed;left:6px;top:60px;z-index:99;margin:0;padding:6px 8px;max-width:70vw;max-height:60vh;overflow:auto;font:11px/1.35 monospace;background:rgba(0,0,0,.75);color:#fff;border-radius:6px;pointer-events:none;white-space:pre-wrap'; document.body.appendChild(dbgEl); }
+  dbgEl.textContent += ((performance.now() - DT0) / 1000).toFixed(2) + 's ' + msg + '\n';
+}
 let ac = null, master = null, noiseBuf = null;
 let muted = (() => { try { return localStorage.getItem('bd-mute') === '1'; } catch { return false; } })();
 let panFn = () => 0;
-const VOL = 0.18;
+const VOL = 0.07;   // 2026-12-15 사용자: 효과음 너무 큼 → 0.18에서 0.07로
 const rnd = (a, b) => a + Math.random() * (b - a);
 
 // 녹음 소리(선택): src/audio/samples/<이름>[_번호].mp3 를 넣으면 그 소리가 합성음 대신 재생됨
@@ -15,41 +24,51 @@ for (const [p, url] of Object.entries(import.meta.glob('./samples/*.{mp3,ogg,wav
   (SAMPLE_URLS[name] || (SAMPLE_URLS[name] = [])).push(url);
 }
 const samples = {};
+// 파일은 페이지 열자마자 미리 받아둠 (첫 터치 후에 받기 시작하면 몇 초간 소리가 안 났음). 해독만 첫 터치 때
+const RAW = {};
+for (const urls of Object.values(SAMPLE_URLS)) for (const u of urls) RAW[u] = fetch(u).then((r) => r.arrayBuffer()).catch(() => null);
 function loadSamples() {
   for (const [name, urls] of Object.entries(SAMPLE_URLS)) {
     samples[name] = [];
-    for (const u of urls) fetch(u).then((r) => r.arrayBuffer()).then((b) => ac.decodeAudioData(b)).then((buf) => samples[name].push(buf)).catch(() => {});
+    for (const u of urls) RAW[u].then((b) => b && ac.decodeAudioData(b)).then((buf) => { if (buf) samples[name].push(buf); if (++decN === decTot) dlog('소리 파일 해독 완료 ' + decN + '개'); }).catch((e) => dlog('해독 실패 ' + name + ' ' + e));
   }
 }
+let decN = 0; const decTot = Object.values(SAMPLE_URLS).reduce((a, u) => a + u.length, 0);
 // 녹음이 있으면 재생하고 true
 function sample(name, x, gain = 1) {
   const list = samples[name];
   if (!SAMPLE_URLS[name]) return false;   // 녹음이 아예 없는 소리만 합성음
-  if (!list || !list.length) return true;  // 아직 디코딩 중이면 조용히 건너뜀
+  if (!list || !list.length) { dlog('재생 건너뜀(해독 중) ' + name); return true; }  // 아직 디코딩 중이면 조용히 건너뜀
+  if (SND_DBG && name.startsWith('place')) dlog('재생 ' + name + ' 상태=' + ac.state);
   const s = ac.createBufferSource();
   s.buffer = list[(Math.random() * list.length) | 0];
   s.connect(out(x, gain)); s.start();
   return true;
 }
 
-// 로고 음성 "What If Wars": 로고 등장 때 재생. 자동재생이 막혀 있으면 첫 터치/클릭에서(로고 뜬 지 6초 안이면) 재생
-import logoVoiceUrl from './logo_voice.mp3?url';
-const T0 = performance.now();
-let logoBuf = null, logoDone = false;
-function playLogo() {
-  if (logoDone || muted || !logoBuf || !ac || ac.state !== 'running') return;
-  logoDone = true;
-  if (performance.now() - T0 > 6000) return;
-  const s = ac.createBufferSource(); s.buffer = logoBuf;
-  s.connect(out(null, 5)); s.start();
+// 모바일: 터치 '시작'이 아닌 '끝/클릭'에서만 소리 잠금이 풀리는 브라우저가 있어 여러 입력에서 시도하고, 빈 소리를 한 번 재생해 확실히 깨움
+if (typeof window !== 'undefined') {
+  for (const ev of ['touchend', 'click', 'keydown']) window.addEventListener(ev, (e) => unlock(e), { passive: true });
+  document.addEventListener('visibilitychange', () => { if (!document.hidden && ac && ac.state !== 'running') ac.resume().catch(() => {}); });
 }
-
-export function unlock() {
-  // iOS는 잠금·전화 뒤 'interrupted'가 되므로 running이 아니면 되살림
-  if (ac) { if (ac.state !== 'running' && ac.state !== 'closed') ac.resume().then(playLogo).catch(() => {}); else playLogo(); return; }
+function kick() {
+  try { const b = ac.createBuffer(1, 1, 22050), s = ac.createBufferSource(); s.buffer = b; s.connect(ac.destination); s.start(0); } catch {}
+}
+// 터치 때: 멈춰 있는 오디오를 깨움 (오디오 준비·소리 파일 해독은 페이지 열 때 init()에서 미리 함 — 첫 배치부터 소리 나게)
+let unlockN = 0;
+export function unlock(ev) {
+  if (SND_DBG && unlockN++ < 6) dlog('터치 ' + (ev && ev.type || '') + ' 상태=' + (ac && ac.state));
+  iosMediaChannel();
+  if (!ac) init();
+  if (!ac) return;
+  if (ac.state !== 'running' && ac.state !== 'closed') ac.resume().catch(() => {});   // iOS 잠금·전화 뒤 'interrupted'도 되살림
+  if (ev && (!kicked || ac.state !== 'running')) { kicked = true; kick(); }   // 실제 터치 안에서만 (페이지 열 때 호출은 효과 없음)
+}
+let kicked = false;
+function init() {
   const AC = window.AudioContext || window.webkitAudioContext;
   if (!AC) return;
-  ac = new AC();
+  try { ac = new AC(); } catch { ac = null; return; }
   // 컴프레서로 많은 소리가 겹쳐도 깨지지 않게
   const comp = ac.createDynamicsCompressor();
   comp.threshold.value = -14; comp.knee.value = 12; comp.ratio.value = 6; comp.attack.value = 0.003; comp.release.value = 0.15;
@@ -65,9 +84,10 @@ export function unlock() {
   const ch = noiseBuf.getChannelData(0);
   for (let i = 0; i < ch.length; i++) ch[i] = Math.random() * 2 - 1;
   loadSamples();
-  fetch(logoVoiceUrl).then((r) => r.arrayBuffer()).then((b) => ac.decodeAudioData(b)).then((buf) => { logoBuf = buf; playLogo(); }).catch(() => {});
-  ac.onstatechange = () => { if (ac.state === 'running') playLogo(); };
+  ac.onstatechange = () => dlog('오디오 상태 → ' + ac.state);
+  dlog('오디오 준비 상태=' + ac.state + ' audioSession=' + (navigator.audioSession ? navigator.audioSession.type : '없음'));
 }
+if (typeof window !== 'undefined') init();   // 페이지 열 때 바로 준비 (브라우저가 소리는 첫 터치 전까지 멈춰둠)
 export const isMuted = () => muted;
 export function setMuted(m) {
   muted = m;
@@ -86,7 +106,9 @@ function iosMediaChannel() {
   if (!IOS || document.hidden) return;
   if (navigator.audioSession) {
     try { navigator.audioSession.type = muted ? 'ambient' : 'playback'; } catch {}
-    return;
+    // 다른 사이트 안에 끼워 넣어(iframe) 열리면 audioSession이 안 먹는 경우가 있어 무음 audio도 같이 씀 (Claude 테스트 링크에서 확인)
+    let framed = true; try { framed = window.top !== window; } catch {}
+    if (!framed) return;
   }
   if (muted) { if (keepAlive) keepAlive.pause(); return; }
   if (!keepAlive) {

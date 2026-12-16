@@ -284,7 +284,7 @@ export class Dog extends Unit {
       this.flankT = t;
       // 위/아래 쪽은 지금 있는 쪽, 한쪽에 둘 이상 몰리면 반대쪽
       let side = Math.sign(this.y - t.y) || (this.id % 2 ? 1 : -1), n = 0;
-      for (const o of this.world.units) if (o !== this && o.alive && o.type === 'dog' && o.flankT === t && o.flankSide === side) n++;
+      for (const o of this.world.ofType('dog')) if (o !== this && o.alive && o.type === 'dog' && o.flankT === t && o.flankSide === side) n++;
       if (n >= 2) side = -side;
       this.flankSide = side;
       this.slotX = n >= 1 ? rnd(0.6, 0.9) : rnd(0, 0.2);     // 먼저 온 놈은 옆구리, 다음 놈은 대각선 뒤
@@ -312,7 +312,7 @@ export class Dog extends Unit {
     this.tSpd = lerp(this.tSpd ?? 0, Math.hypot(t.vx || 0, t.vy || 0), Math.min(1, dt * 3));
     if (this.tSpd > d.ringSlow) return false;
     const mates = [];
-    for (const o of this.world.units) if (o.alive && o.type === 'dog' && o.target === t && !isFoe(this, o) && !o.fleeing) mates.push(o);
+    for (const o of this.world.ofType('dog')) if (o.alive && o.type === 'dog' && o.target === t && !isFoe(this, o) && !o.fleeing) mates.push(o);
     if (mates.length < d.packMin) return false;
     mates.sort((a, b) => a.id - b.id);
     const n = mates.length;
@@ -372,7 +372,7 @@ export class Dog extends Unit {
     if (this.packCount(this.def.packR * this.H) < this.def.packMin) return;
     const dir = Math.sign(t.x - this.x) || 1;
     let best = null, bd = 1e9;
-    for (const o of this.world.units) {
+    for (const o of this.world.ofType('soldier')) {
       if (!o.alive || o.type !== 'soldier' || !isFoe(this, o)) continue;
       if ((o.x - t.x) * dir < 0.5 * this.H) continue;                    // 방패병 뒤쪽
       const dd = Math.hypot(o.x - t.x, o.y - t.y);
@@ -384,7 +384,7 @@ export class Dog extends Unit {
   // 방패병 앞을 지날 땐 위/아래로 크게 돌아감 (정면 교전 영역 회피)
   avoidShield(sp, ux, uy, out) {
     let ox = ux, oy = uy, hit = false;
-    for (const o of this.world.units) {
+    for (const o of this.world.ofType('tanker')) {
       if (!o.alive || o.type !== 'tanker' || !isFoe(this, o)) continue;
       const dx = o.x - this.x, dy = o.y - this.y;
       if (Math.hypot(dx, dy) > 5 * this.H) continue;
@@ -402,7 +402,7 @@ export class Dog extends Unit {
     const d = this.def, H = this.H;
     // 코뿔소가 여럿이면 가장 위험한(경로 위·가장 가까운) 하나를 봄. 돌진 중이 조준 중보다 우선
     let r = null, best = 1e9, c = 1, s = 0, ax = 0, lat = 0, tg = null;
-    for (const o of this.world.units) {
+    for (const o of this.world.ofType('rhino')) {
       if (o.type !== 'rhino' || !o.alive || !isFoe(this, o) || (o.state !== 'aim' && o.state !== 'charge')) continue;
       if (Math.hypot(o.x - this.x, o.y - this.y) > 16 * o.H) continue;
       const t2 = o.target && o.target.alive ? o.target : null;

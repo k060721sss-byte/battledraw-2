@@ -283,7 +283,7 @@ export class Ape extends Unit {
   // t의 side쪽 공격 자리에 다른 고릴라가 서 있나
   slotTaken(t, side) {
     const H = this.H, gx = t.x + side * this.def.range * H * 0.95;
-    for (const o of this.world.units) {
+    for (const o of this.world.ofType(this.type)) {
       if (o === this || o.type !== this.type || !o.alive || isFoe(this, o)) continue;
       if (Math.abs(o.x - gx) < 0.45 * H && Math.abs(o.y - t.y) < 0.3 * H) return true;
     }

@@ -18,7 +18,7 @@ let _id = 0;
 export function dodge(u, dt, out) {
   const M = DODGE, H = u.H;
   let r = null;
-  for (const o of u.world.units) {
+  for (const o of u.world.ofType('rhino')) {
     if (o.type !== 'rhino' || !o.alive || !isFoe(u, o)) continue;
     if (o.state !== 'aim' && o.state !== 'charge') continue;
     if (Math.hypot(o.x - u.x, o.y - u.y) > M.reach * H) continue;

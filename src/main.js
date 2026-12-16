@@ -9,12 +9,15 @@ const canvas = document.getElementById('game');
 const ctx = canvas.getContext('2d');
 const world = new World();
 let W = 0, H = 0, dpr = 1;
+// 그림 해상도: 기기 배율 그대로(최대 3). 렉이 생길 때만 자동으로 낮추고 여유 생기면 되돌림
+const DPR_MAX = Math.min(3, window.devicePixelRatio || 1);
+let quality = 1;   // 1 = 원래 해상도, 낮을수록 가벼움 (배율 1 아래로는 안 내림)
 // 화면 배율: 유닛을 작게 보이게 (월드 좌표 = 화면 좌표 / ZOOM)
 const ZOOM = 0.6;
 let SW = 0, SH = 0;
 
 function resize() {
-  dpr = Math.min(3, window.devicePixelRatio || 1);
+  dpr = Math.max(1, DPR_MAX * quality);
   SW = window.innerWidth; SH = window.innerHeight;
   canvas.width = SW * dpr; canvas.height = SH * dpr;
   W = SW / ZOOM; H = SH / ZOOM;
@@ -81,8 +84,7 @@ const SND = {
   off: '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9.5v5h3.5L12 18.5v-13L7.5 9.5H4z"/><path d="M16 9.5l5 5M21 9.5l-5 5"/></svg>',
 };
 function syncSnd() { const m = SFX.isMuted(); sndBtn.innerHTML = m ? SND.off : SND.on; sndBtn.dataset.tip = m ? '소리 켜기' : '소리 끄기'; sndBtn.setAttribute('aria-label', sndBtn.dataset.tip); }
-try { SFX.unlock(); } catch {}   // 로고 음성: 자동재생 허용되면 바로, 아니면 첫 터치에서
-sndBtn.onclick = () => { SFX.unlock(); SFX.setMuted(!SFX.isMuted()); syncSnd(); };
+sndBtn.onclick = (e) => { SFX.unlock(e); SFX.setMuted(!SFX.isMuted()); syncSnd(); };
 syncSnd();
 tools2.append(eraseBtn, clearBtn, sndBtn);
 const sep2 = document.createElement('i');
@@ -241,7 +243,7 @@ function act(x, y, first) {
   world.place(tool, x, y);
   SFX.place(tool, x);
 }
-canvas.addEventListener('pointerdown', (e) => { SFX.unlock(); down = true; act(e.clientX / ZOOM, e.clientY / ZOOM, true); });
+canvas.addEventListener('pointerdown', (e) => { SFX.unlock(e); down = true; act(e.clientX / ZOOM, e.clientY / ZOOM, true); });
 canvas.addEventListener('pointermove', (e) => { if (down) act(e.clientX / ZOOM, e.clientY / ZOOM, false); });
 window.addEventListener('pointerup', () => (down = false));
 
@@ -250,7 +252,7 @@ const teamEl = $('o-team');
 teamEl.checked = world.teamMode;
 teamEl.onchange = () => world.setTeamMode(teamEl.checked);
 
-window.addEventListener('keydown', () => SFX.unlock());
+window.addEventListener('keydown', (e) => SFX.unlock(e));
 SFX.setPan((x) => ((x * ZOOM) / SW) * 1.4 - 0.7);
 
 // --- 루프: 60Hz 고정 업데이트 + 렌더 보간 ---
@@ -258,6 +260,23 @@ const hud = createHud(world, DEV);
 let hudT = 0;
 const STEP = 1 / 60;
 let acc = 0, last = performance.now(), fps = 60, fpsAcc = 0, fpsN = 0;
+// 프레임 간격 평균을 보고 해상도 조절 (그리기 비용은 픽셀 수에 비례하는 부분이 커서)
+let ftAvg = 1 / 60, slowT = 0, fastT = 0, upWait = 4, sinceUp = 99;
+function adaptQuality(real) {
+  if (real > 0.24 || document.hidden) return;   // 탭 전환 등 튀는 값 무시
+  if (quality >= 1 && (performance.now() < 3000 || world.units.length < 60)) { slowT = 0; return; }   // 시작 직후·유닛 적을 땐 화질 그대로
+  ftAvg += (real - ftAvg) * 0.1; sinceUp += real;
+  if (ftAvg > 1 / 45) { slowT += real; fastT = 0; } else if (ftAvg < 1 / 56) { fastT += real; slowT = 0; } else { slowT = 0; fastT = 0; }
+  let q = quality;
+  if (slowT > 0.6) { q = Math.max(1 / DPR_MAX, quality - 0.15); if (sinceUp < 5) upWait = Math.min(60, upWait * 2); }   // 올리자마자 다시 느려지면 다음엔 더 오래 기다렸다 올림 (깜빡임 방지)
+  else if (fastT > upWait) { q = Math.min(1, quality + 0.15); sinceUp = 0; }
+  else return;
+  slowT = 0; fastT = 0;
+  if (q === quality) return;
+  quality = q;
+  const nd = Math.max(1, DPR_MAX * q);
+  if (Math.abs(nd - dpr) > 0.01) { resize(); buildPaper(); }
+}
 function frame(now) {
   const real = Math.min(0.25, (now - last) / 1000);
   last = now;
@@ -265,8 +284,11 @@ function frame(now) {
   if (fpsAcc > 0.5) { fps = Math.round(fpsN / fpsAcc); fpsAcc = 0; fpsN = 0; }
   if (!paused) {
     acc += real * speed * (opts.slow ? 0.25 : 1);
+    // 한 프레임에 따라잡는 로직 횟수 제한: 느려진 프레임에서 업데이트가 몰려 더 느려지는 악순환(렉 폭주) 방지 → 대신 잠깐 슬로모션처럼 됨
+    acc = Math.min(acc, STEP * (speed > 1 ? 5 : 3));
     while (acc >= STEP) { world.update(STEP); acc -= STEP; }
   }
+  adaptQuality(real);
 
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over';

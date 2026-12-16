@@ -57,15 +57,28 @@ export function updateMorale(u, dt, out) {
   if (u.cornerCD > 0) u.cornerCD -= dt;
 
   // 위협: 다른 종류 유닛, 가까울수록 강하게
-  let tx = 0, ty = 0, nearest = Infinity, charger = null;
-  for (const o of u.world.units) {
-    if (!o.alive || !isFoe(u, o)) continue;
-    const dx = u.x - o.x, dy = u.y - o.y, d = Math.hypot(dx, dy) || 1;
-    if (d < nearest) nearest = d;
-    if (d < M.threatR * H) { const w = 1 / (d * d); tx += dx * w; ty += dy * w; }
-    if (o.running && o.target === u && d < M.threatR * H) charger = o;
-    if (d < M.closeR * H) addFear(u, M.close * dt);
+  // 위협 훑기: 매 프레임 전체 유닛을 도는 루프라, 유닛이 많으면 3프레임에 한 번만 (결과는 저장해 두고 씀, 유닛마다 차례를 엇갈림)
+  const us = u.world.units, every = us.length > 150 ? 3 : 1;
+  u.mTick = ((u.mTick ?? u.id) + 1) % every;
+  let sc = u.mScan;
+  if (!sc || u.mTick === 0) {
+    sc = u.mScan ||= { tx: 0, ty: 0, near2: Infinity, charger: null };
+    let tx = 0, ty = 0, near2 = Infinity, charger = null, nClose = 0;
+    const tR2 = (M.threatR * H) ** 2, cR2 = (M.closeR * H) ** 2;
+    for (let i = 0; i < us.length; i++) {
+      const o = us[i];
+      if (!o.alive || !isFoe(u, o)) continue;
+      const dx = u.x - o.x, dy = u.y - o.y, d2 = dx * dx + dy * dy || 1;   // 제곱 거리로 비교 (sqrt 아낌)
+      if (d2 < near2) near2 = d2;
+      if (d2 < tR2) { const w = 1 / d2; tx += dx * w; ty += dy * w; if (o.running && o.target === u) charger = o; }
+      if (d2 < cR2) nClose++;
+    }
+    sc.tx = tx; sc.ty = ty; sc.near2 = near2; sc.charger = charger;
+    if (nClose) addFear(u, M.close * dt * every * nClose);   // 가까운 적 수만큼 한 번에 (적마다 주변 아군을 다시 세지 않게)
   }
+  let tx = sc.tx, ty = sc.ty;
+  const near2 = sc.near2, charger = sc.charger && sc.charger.alive ? sc.charger : null;
+  const nearest = Math.sqrt(near2);
   if (charger && u.chargeSeen !== charger) addFear(u, M.charged);
   u.chargeSeen = charger;
   if (!u.lowHpSeen && u.hp < u.maxHp * M.lowHpK) { u.lowHpSeen = true; addFear(u, M.lowHp); }
