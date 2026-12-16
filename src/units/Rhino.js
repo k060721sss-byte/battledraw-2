@@ -101,7 +101,8 @@ export class Rhino extends Unit {
       const wall = this.x <= b.x0 + 2 || this.x >= b.x1 - 2;
       // 목표가 죽어도 그 자리까지는 계속 밀고 나감
       if (t) this.aimX = t.x;
-      const passed = (this.aimX - this.x) * this.facing < -d.overrun * H && this.chargeDist > 2 * H;
+      // 대열을 뚫고 있는 중(방금 뿔로 받음)이면 목표를 지나쳐도 계속 밀고 나감
+      const passed = (this.aimX - this.x) * this.facing < -d.overrun * H && this.chargeDist > 2 * H && this.stateTime - (this.plowAt ?? -9) > 0.3;
       if (this.state === 'charge' && (passed || this.chargeDist > this.chargeLimit || wall)) this.setState('brake');
     } else if (st === 'brake') {
       acc = d.brakeDecel;
@@ -235,9 +236,12 @@ export class Rhino extends Unit {
         if (o.alive && o.type !== 'ape') o.stun?.(d.sideStun);
         if ((o.def.mass ?? 1) >= d.stopMass * 1.5) stopped = true;
       }
+      // 가벼운 상대는 공중으로 튕겨 오름 (뿔 정면은 높이, 옆은 낮게)
+      if ((o.def.mass ?? 1) < d.stopMass) o.launch?.(pow * (inHorn ? rnd(d.tossUp[0], d.tossUp[1]) : rnd(d.tossSide[0], d.tossSide[1])), -o.facing * (inHorn ? rnd(5, 8) : rnd(2, 4)) * (Math.random() < 0.8 ? 1 : -1));
     }
     if (!horn && !side) return;
     this.hornCount = (this.hornCount || 0) + horn;
+    if (horn) this.plowAt = this.stateTime;
     const bx = this.x + this.facing * 1.25 * H;
     if (horn) FX.impact(w.particles, bx, this.y + 0.002, 0.35 * H, H / 30);
     FX.dust(w.particles, bx, this.y, 3 + horn * 2, 1.1);

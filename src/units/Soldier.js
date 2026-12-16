@@ -243,7 +243,7 @@ export class Soldier extends Unit {
     }
     if (!this.ghosted && t > 0.5) {
       this.ghosted = true;
-      FX.ghost(this.world.particles, this.x - this.facing * 0.55 * H, this.y, 0.25 * H, this.def.colors.helmet, this.variance.scale * 0.85);
+      FX.ghost(this.world.particles, this.x - this.facing * 0.55 * H, this.y - (this.airZ || 0), 0.25 * H, this.def.colors.helmet, this.variance.scale * 0.85);
     }
     if (t > 2.6) this.alpha = Math.max(0, 1 - (t - 2.6) / 0.8);
     if (t > 3.4) this.remove = true;

@@ -1,5 +1,6 @@
 import { DEFS } from './defs.js';
 import * as SFX from '../audio/Sfx.js';
+import * as FX from '../fx/effects.js';
 
 let NEXT_ID = 1;
 const rnd = (a, b) => a + Math.random() * (b - a);
@@ -61,10 +62,29 @@ export class Unit {
   // 빅유닛 체력바: 체력이 바뀌면 잠깐 보임 (World.drawHpBar)
   showHp() { if (this.def.bigUnit) this.hpShowAt = this.world.clock; }
 
+  // 공중으로 튕겨 오름 (코뿔소 돌진 등): 높이 airZ, 회전 airRot. 그림만 들어 올리고 위치는 넉백으로 이동
+  launch(vz, spin, maxKnock = 700) {
+    this.airVz = vz; this.airZ = this.airZ || 0.01; this.airSpin = spin; this.airRot = this.airRot || 0; this.airBounce = 1;
+    const k = Math.hypot(this.kx, this.ky);
+    if (k > maxKnock) { this.kx *= maxKnock / k; this.ky *= maxKnock / k; }
+  }
+  tickAir(dt) {
+    if (this.airVz == null) { if (this.airRot) { this.airRot *= Math.exp(-18 * dt); if (Math.abs(this.airRot) < 0.01) this.airRot = 0; } return; }
+    this.airVz -= AIR_G * dt; this.airZ += this.airVz * dt; this.airRot += this.airSpin * dt;
+    if (this.airZ <= 0) {
+      this.airZ = 0;
+      if (this.airBounce-- > 0 && this.airVz < -250) {
+        this.airVz *= -0.28; this.airSpin *= 0.35;
+        FX.dust(this.world.particles, this.x, this.y, 5, 0.9);
+      } else { this.airVz = null; this.airSpin = 0; this.airRot = Math.atan2(Math.sin(this.airRot), Math.cos(this.airRot)) * 0.5; }
+    }
+  }
+  get airborne() { return this.airZ > 0; }
+
   integrate(dt) {
     this.x += (this.vx + this.kx) * dt;
     this.y += (this.vy + this.ky) * dt;
-    const f = Math.exp(-7 * dt);
+    const f = Math.exp((this.airZ > 0 ? -1.2 : -7) * dt);   // 공중에선 넉백이 거의 안 줄어듦
     this.kx *= f; this.ky *= f;
     const b = this.world.bounds;
     this.x = Math.max(b.x0, Math.min(b.x1, this.x));
@@ -72,3 +92,4 @@ export class Unit {
   }
 }
 Unit.nextFacing = 0;
+const AIR_G = 1500;   // 월드 px/s², 튕겨 오른 유닛 중력

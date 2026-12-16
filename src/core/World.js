@@ -101,7 +101,7 @@ export class World {
     if (prep) this.resolveOverlap();   // 배치 중에도 겹친 유닛은 밀어서 벌림
     if (prep) for (const u of this.units) u.idleTick?.(dt);   // 배치 중에도 대기 동작·등장 연출은 움직임
     if (!prep) {
-      for (const u of this.units) u.update(dt);
+      for (const u of this.units) { u.update(dt); u.tickAir(dt); }
       this.resolveOverlap();
       this.bullets.update(dt);
     }
@@ -217,7 +217,13 @@ export class World {
     const s = this.sorted; s.length = 0;
     for (const u of this.units) s.push(u);
     s.sort((p, q) => p.y - q.y);
-    for (const u of s) u.draw(ctx, a);
+    for (const u of s) {
+      if (!u.airZ && !u.airRot) { u.draw(ctx, a); continue; }
+      // 공중에 뜬 유닛: 몸 가운데를 축으로 들어 올리고 회전 (그림자는 땅에 남음)
+      const cy = u.y - u.H * 0.5;
+      ctx.save(); ctx.translate(u.x, cy - u.airZ); ctx.rotate(u.airRot * u.facing); ctx.translate(-u.x, -cy);
+      u.draw(ctx, a); ctx.restore();
+    }
     if (debug) for (const u of s) u.drawDebug(ctx);
     this.bullets.draw(ctx);
     for (const p of pool) if (p.on && p.layer !== 'ground') drawParticle(ctx, p);
