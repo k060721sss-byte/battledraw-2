@@ -6,7 +6,7 @@ const { SEGMENTS, SEED, SP, Q = '' } = await import(process.env.EDL || './edl.mj
 const { chromium } = createRequire(import.meta.url)('playwright');
 const OUT = process.env.OUT || '/tmp/shorts';
 const only = process.argv[2] ? process.argv[2].split(',') : null;
-const srv = spawn('npx', ['vite', '--config', 'tools/shorts/vite.config.js'], { cwd: '/home/user/bd', stdio: 'ignore' });
+const srv = spawn('npx', ['vite', '--config', 'tools/shorts/vite.config.js'], { cwd: process.cwd(), stdio: 'ignore' });
 await new Promise((r) => setTimeout(r, 2500));
 const b = await chromium.launch();
 const ease = (u) => u < 0.5 ? 4 * u * u * u : 1 - Math.pow(-2 * u + 2, 3) / 2;
@@ -20,7 +20,7 @@ const keyAt = (ks, u, k) => { if (typeof ks === 'number') return ks; let i = 0; 
   await p.goto('http://localhost:5199/tools/shorts/render.html?seed=1');
   await p.waitForFunction(() => window.R?.ready);
   const icons = {};
-  for (const t of ['chicken', 'ape']) icons[t] = await p.evaluate((t) => window.R.icon(t, 160), t);
+  for (const t of ['chicken', 'ape', 'soldier', 'rhino']) icons[t] = await p.evaluate((t) => window.R.icon(t, 160), t);
   fs.mkdirSync(OUT, { recursive: true });
   for (const [k, v] of Object.entries(icons)) fs.writeFileSync(`${OUT}/icon_${k}.png`, Buffer.from(v.split(',')[1], 'base64'));
   await p.close();
@@ -57,7 +57,7 @@ async function shoot(seg) {
     cam.x += (tx - cam.x) * k; cam.y += (ty - cam.y) * k;
     const url = await p.evaluate(([cam, a]) => window.R.render(cam, a, 0.92), [{ x: cam.x, y: cam.y, z }, seg.stage ? 0 : a]);
     fs.writeFileSync(`${dir}/${String(i).padStart(5, '0')}.jpg`, Buffer.from(url.split(',')[1], 'base64'));
-    meta.push({ g, n: m.n, na: m.na, hp: m.hp });
+    meta.push({ g, n: m.n, na: m.na, hp: m.hp, tossed: m.tossed });
   }
   const sfx = (await p.evaluate(() => window.R.sfx())).filter((e) => e.t >= gs[0] - 1e-6 && e.t <= gs[gs.length - 1] + 1e-6);
   fs.writeFileSync(`${dir}/meta.json`, JSON.stringify({ meta, sfx }));

@@ -26,7 +26,8 @@ globalThis.__gt = 0;
 const NA = +(qs.get('apes') || 1);
 const STAGE = qs.has('stage');
 const apes = [];
-const apePos = (i) => [260 - (NA > 1 ? 40 : 0), world.bounds.y1 / 2 + (i - (NA - 1) / 2) * 240];
+const BX = +(qs.get('bx') || 260);
+const apePos = (i) => [BX - (NA > 1 ? 40 : 0), world.bounds.y1 / 2 + (i - (NA - 1) / 2) * 240];
 if (!STAGE) for (let i = 0; i < NA; i++) apes.push(world.spawn(BIG, ...apePos(i)));
 const cols = COLS, rows = Math.ceil(NCH / PB / cols);
 const batches = [];
@@ -71,7 +72,7 @@ function meta() {
   }
   const na = apes.filter((a) => a.alive).length;
   const b2 = apes[1] || { x: apePos(1)[0], y: apePos(1)[1], H: 84, alive: true, hp: 1, maxHp: 1 };
-  return { step, n, near, na, hp: ape.alive ? ape.hp / ape.maxHp : 0, alive: apes.some((a) => a.alive), bx: b2.x, by: b2.y - b2.H * 0.5, bAlive: b2.alive, hp2: b2.alive ? b2.hp / b2.maxHp : 0, ax: ape.x, ay: ape.y - ape.H * 0.5, cx: n ? sx / n : ape.x, cy: n ? sy / n : ape.y };
+  return { step, n, near, na, tossed: apes[0]?.hitSet?.size || 0, hp: ape.alive ? ape.hp / ape.maxHp : 0, alive: apes.some((a) => a.alive), bx: b2.x, by: b2.y - b2.H * 0.5, bAlive: b2.alive, hp2: b2.alive ? b2.hp / b2.maxHp : 0, ax: ape.x, ay: ape.y - ape.H * 0.5, cx: n ? sx / n : ape.x, cy: n ? sy / n : ape.y };
 }
 // 영상용 과장 연출(fling=배율): 코뿔소 돌진에 맞은 유닛을 공중으로 띄워 빙글 돌며 날아가게 그림.
 // 그림만 바꾸고 시뮬레이션 위치·결과는 그대로라 승패·맞은 수는 실제 게임과 같음.

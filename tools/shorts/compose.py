@@ -20,7 +20,7 @@ _e = json.load(open(f'{SRC}/edl.json'))
 edl, CFG = (_e['segments'], _e.get('config', {})) if isinstance(_e, dict) else (_e, {})
 CFG.setdefault('win', ['고릴라 승리', '남은 체력 8%', '닭 100마리 전멸'])
 CFG.setdefault('cta', ['닭 몇 마리면\n고릴라를 이길까요?', '이 싸움, 직접 붙여보세요'])
-icons = {k: Image.open(f'{SRC}/icon_{k}.png').convert('RGBA') for k in ('chicken', 'ape')}
+icons = {k: Image.open(f'{SRC}/icon_{k}.png').convert('RGBA') for k in ('chicken', 'ape', 'soldier', 'rhino') if os.path.exists(f'{SRC}/icon_{k}.png')}
 
 def text_img(txt, font, fill=(255, 255, 255), stroke=(20, 20, 24), sw=10, spacing=10, shadow=False):
     sw = int(sw)
@@ -39,6 +39,7 @@ def text_img(txt, font, fill=(255, 255, 255), stroke=(20, 20, 24), sw=10, spacin
 STYLES = {
     'cap': dict(font=F('ExtraBold', 76), y=1330),
     'big': dict(font=F('Black', 132), y=1310, fill=(255, 196, 40)),
+    'end': dict(font=F('Black', 104), y=600, fill=(255, 196, 40)),
     'title': dict(font=F('Black', 116), y=420),
 }
 _cache = {}
@@ -85,6 +86,9 @@ def special_img(txt):
     if txt == '@hist':    # 100 ✓  200 ✗  140 ?
         f = F('Black', 110); m = 104
         return row_img([('t', '100', f), ('i', mark_img('win', m)), ('t', ' 200', f), ('i', mark_img('lose', m)), ('t', ' 140', f), ('t', '?', f, (255, 196, 40))], 140)
+    if txt == '@title_rc':   # 코뿔소 → 병사 ?
+        f = F('Black', 190)
+        return row_img([('i', big(icons['rhino'], 250)), ('t', '→', F('Black', 120), (230, 225, 215)), ('i', big(icons['soldier'], 210)), ('t', '?', f, (255, 196, 40))], 260)
     if txt == '@who':
         return text_img('?', F('Black', 360), fill=(255, 196, 40), sw=8, shadow=True)
     raise ValueError(txt)
@@ -123,6 +127,24 @@ def chip(n):
     return _chip[n]
 
 ape_icon = icons['ape'].resize((92, 92), Image.LANCZOS)
+# 날아간 수 칩 (아이콘 + 숫자, 언어 없음)
+_chipt = {}
+def chip_toss(n):
+    if n not in _chipt:
+        ic = icons['soldier'].resize((92, 92), Image.LANCZOS)
+        f = F('Black', 64); txt = f'{n}'
+        d = ImageDraw.Draw(Image.new('RGBA', (1, 1))); tw = d.textlength(txt, font=f)
+        w, h = int(tw + 92 + 64), 104
+        im = Image.new('RGBA', (w + 16, h + 16), (0, 0, 0, 0))
+        sh = Image.new('RGBA', im.size, (0, 0, 0, 0))
+        ImageDraw.Draw(sh).rounded_rectangle((8, 12, w + 8, h + 12), radius=52, fill=(60, 45, 20, 70))
+        im.alpha_composite(sh.filter(ImageFilter.GaussianBlur(5)))
+        dd = ImageDraw.Draw(im)
+        dd.rounded_rectangle((8, 8, w + 8, h + 8), radius=52, fill=(255, 255, 255, 245), outline=(28, 28, 31), width=4)
+        im.alpha_composite(ic, (24, 8 + (h - 92) // 2 - 2))
+        dd.text((24 + 92 + 10, 8 + h / 2), txt, font=f, fill=(28, 28, 31), anchor='lm')
+        _chipt[n] = im
+    return _chipt[n]
 _chip2 = {}
 def chip2(na, n):
     k = (na, n)
@@ -317,10 +339,12 @@ def main():
                     im = im.crop((x0, y0, x0 + w2, y0 + h2)).resize((W, H), Image.BILINEAR)
                 if seg.get('fx') == 'rewind': im = rewind_fx(im, t)
                 # 칩
-                cn = meta[idx]['n']
-                if prev_n is not None and cn != prev_n: pulse = 1.0
+                cn = meta[idx]['tossed'] if CFG.get('chip') == 'toss' else meta[idx]['n']
+                if prev_n is not None and cn != prev_n and not (CFG.get('chip') == 'toss' and cn == 0): pulse = 1.0
                 prev_n = cn
-                if CFG.get('chip') == 'both':
+                if CFG.get('chip') == 'toss':
+                    if not seg.get('nochip'): paste_center(im, chip_toss(cn), 540, 250, 1 + 0.18 * pulse)
+                elif CFG.get('chip') == 'both':
                     if not seg.get('nochip'): paste_center(im, chip2(meta[idx].get('na', 1), cn), 540, 250, 1 + 0.1 * pulse)
                 elif sid not in ('01_hook', '02_rewind', '03_ape'):
                     paste_center(im, chip(cn), 540, 250, 1 + 0.14 * pulse)
