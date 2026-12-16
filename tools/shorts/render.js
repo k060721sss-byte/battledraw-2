@@ -124,7 +124,21 @@ function stillWrap() {
     };
   }
 }
-function advance() { stillWrap(); world.update(STEP); step++; globalThis.__gt = step * STEP; flingTrack(); }
+// 슬로모 보간: 보간 기능 없는 유닛(솔져 등)도 위치·공중 높이·회전을 이전 스텝과 섞어 그림. tossK = 영상용 공중 높이 과장 배율
+const TOSSK = +(qs.get('tossK') || 1);
+function snapPrev() { for (const u of world.units) { u._px = u.x; u._py = u.y; u._pz = u.airZ || 0; u._pr = u.airRot || 0; } }
+function lerpIn(alpha) {
+  const saved = [];
+  for (const u of world.units) {
+    if (u._px == null) continue;
+    saved.push([u, u.x, u.y, u.airZ, u.airRot]);
+    if (!u.interp) { u.x = u._px + (u.x - u._px) * alpha; u.y = u._py + (u.y - u._py) * alpha; }
+    const z = u._pz + ((u.airZ || 0) - u._pz) * alpha;
+    u.airZ = z * TOSSK; u.airRot = u._pr + ((u.airRot || 0) - u._pr) * alpha;
+  }
+  return () => { for (const [u, x, y, z, r] of saved) { u.x = x; u.y = y; u.airZ = z; u.airRot = r; } };
+}
+function advance() { stillWrap(); snapPrev(); world.update(STEP); step++; globalThis.__gt = step * STEP; flingTrack(); }
 function stepTo(s) { while (step < s) advance(); }
 
 // 끝까지 돌려 요약 (렌더 없음)
@@ -208,7 +222,9 @@ function render(cam, alpha = 0, q = 0.9) {
   if (NOB) for (const u of world.units) if (u.type === SMALL && u.colorIdx % 3 === 2) u.colorIdx = u.id % 2;
   for (const a of apes) wrapApe(a);
   ctx.setTransform(cam.z, 0, 0, cam.z, VW / 2 - cam.x * cam.z, VH / 2 - cam.y * cam.z);
+  const undo = lerpIn(alpha);
   world.render(ctx, alpha, false);
+  undo();
   if (HPBAR) hpBar(cam, alpha);
   vignette();
   return cv.toDataURL('image/jpeg', q);
