@@ -2,6 +2,7 @@
 export const DEFS = {
   ape: {
     name: '고릴라',
+    bigUnit: { y: 1.08, w: 0.62 },   // 빅유닛: 피격 시 머리 위 체력바 (y 높이·w 폭, ×H)
     height: 84,          // 기준 몸높이 H (px)
     hp: 230,
     mass: 3,
@@ -150,6 +151,7 @@ export const DEFS = {
   },
   rhino: {
     name: '코뿔소',
+    bigUnit: { y: 1.3, w: 0.9 },   // 빅유닛: 피격 시 머리 위 체력바 (y 높이·w 폭, ×H)
     height: 57,          // 어깨 높이 (사람 키 60의 95%, 사용자 지정), 몸길이 약 2.3H
     hp: 500,
     mass: 6,

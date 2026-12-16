@@ -51,11 +51,15 @@ export class Unit {
     this.kx += (dirx / n) * k; this.ky += (diry / n) * k * 0.5;
     this.hp -= dmg;
     this.flash = 2;
+    this.showHp();
     // light: 총알 같은 가벼운 피격 → 경직(onHit) 없이 onLightHit만
     if (light) this.onLightHit?.(dirx / n, diry / n, k); else this.onHit?.(dirx / n, diry / n, k);
     if (!this.blocked) (light ? SFX.bulletHit : SFX.hit)(this.x);
     if (this.hp <= 0) { this.hp = 0; this.setState('dying'); this.onDie?.(dirx / n, k); }
   }
+
+  // 빅유닛 체력바: 체력이 바뀌면 잠깐 보임 (World.drawHpBar)
+  showHp() { if (this.def.bigUnit) this.hpShowAt = this.world.clock; }
 
   integrate(dt) {
     this.x += (this.vx + this.kx) * dt;

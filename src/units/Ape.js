@@ -344,6 +344,7 @@ export class Ape extends Unit {
   onKill(victim) {
     const d = this.def, swarm = victim?.def.swarm;       // 떼로 몰려오는 약한 유닛(닭·들개)은 회복·분노를 거의 안 줌
     this.hp = Math.min(this.maxHp, this.hp + this.maxHp * d.killHeal * (swarm ? d.swarmHeal : 1));
+    this.showHp();
     if (!swarm) { this.rageT = d.rageTime; SFX.apeRage(this.x); }
     this.chargeNext = true;
   }
