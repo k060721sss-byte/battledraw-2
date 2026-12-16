@@ -85,7 +85,7 @@ const SND = {
 };
 function syncSnd() { const m = SFX.isMuted(); sndBtn.innerHTML = m ? SND.off : SND.on; sndBtn.dataset.tip = m ? '소리 켜기' : '소리 끄기'; sndBtn.setAttribute('aria-label', sndBtn.dataset.tip); }
 try { SFX.unlock(); } catch {}   // 로고 음성: 자동재생 허용되면 바로, 아니면 첫 터치에서
-sndBtn.onclick = () => { SFX.unlock(); SFX.setMuted(!SFX.isMuted()); syncSnd(); };
+sndBtn.onclick = (e) => { SFX.unlock(e); SFX.setMuted(!SFX.isMuted()); syncSnd(); };
 syncSnd();
 tools2.append(eraseBtn, clearBtn, sndBtn);
 const sep2 = document.createElement('i');
@@ -244,7 +244,7 @@ function act(x, y, first) {
   world.place(tool, x, y);
   SFX.place(tool, x);
 }
-canvas.addEventListener('pointerdown', (e) => { SFX.unlock(); down = true; act(e.clientX / ZOOM, e.clientY / ZOOM, true); });
+canvas.addEventListener('pointerdown', (e) => { SFX.unlock(e); down = true; act(e.clientX / ZOOM, e.clientY / ZOOM, true); });
 canvas.addEventListener('pointermove', (e) => { if (down) act(e.clientX / ZOOM, e.clientY / ZOOM, false); });
 window.addEventListener('pointerup', () => (down = false));
 
@@ -253,7 +253,7 @@ const teamEl = $('o-team');
 teamEl.checked = world.teamMode;
 teamEl.onchange = () => world.setTeamMode(teamEl.checked);
 
-window.addEventListener('keydown', () => SFX.unlock());
+window.addEventListener('keydown', (e) => SFX.unlock(e));
 SFX.setPan((x) => ((x * ZOOM) / SW) * 1.4 - 0.7);
 
 // --- 루프: 60Hz 고정 업데이트 + 렌더 보간 ---
