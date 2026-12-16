@@ -46,19 +46,6 @@ function sample(name, x, gain = 1) {
   return true;
 }
 
-// 로고 음성 "What If Wars": 로고 등장 때 재생. 자동재생이 막혀 있으면 첫 터치/클릭에서(로고 뜬 지 6초 안이면) 재생
-import logoVoiceUrl from './logo_voice.mp3?url';
-const T0 = performance.now();
-let logoBuf = null, logoDone = false;
-function playLogo() {
-  if (logoDone || muted || !logoBuf || !ac || ac.state !== 'running') return;
-  logoDone = true;
-  if (performance.now() - T0 > 6000) { dlog('로고 음성 생략(6초 지남)'); return; }
-  dlog('로고 음성 재생');
-  const s = ac.createBufferSource(); s.buffer = logoBuf;
-  s.connect(out(null, 5)); s.start();
-}
-
 // 모바일: iOS는 무음 스위치가 켜져 있으면 Web Audio를 끔 → 'playback'으로 지정하면 무음 모드에서도 남 (iOS 17+)
 // 또 터치 '시작'이 아닌 '끝/클릭'에서만 소리 잠금이 풀리는 브라우저가 있어 여러 입력에서 시도하고, 빈 소리를 한 번 재생해 확실히 깨움
 try { if (navigator.audioSession) navigator.audioSession.type = 'playback'; } catch {}
@@ -91,7 +78,7 @@ export function unlock(ev) {
   iosUnmute();
   if (!ac) init();
   if (!ac) return;
-  if (ac.state !== 'running') ac.resume().then(playLogo).catch(() => {}); else playLogo();
+  if (ac.state !== 'running') ac.resume().catch(() => {});
   if (ev && (!kicked || ac.state !== 'running')) { kicked = true; kick(); }   // 실제 터치 안에서만 (페이지 열 때 호출은 효과 없음)
 }
 let kicked = false;
@@ -114,8 +101,7 @@ function init() {
   const ch = noiseBuf.getChannelData(0);
   for (let i = 0; i < ch.length; i++) ch[i] = Math.random() * 2 - 1;
   loadSamples();
-  fetch(logoVoiceUrl).then((r) => r.arrayBuffer()).then((b) => ac.decodeAudioData(b)).then((buf) => { logoBuf = buf; dlog('로고 음성 해독 완료'); playLogo(); }).catch(() => {});
-  ac.onstatechange = () => { dlog('오디오 상태 → ' + ac.state); if (ac.state === 'running') playLogo(); };
+  ac.onstatechange = () => dlog('오디오 상태 → ' + ac.state);
   dlog('오디오 준비 상태=' + ac.state + ' audioSession=' + (navigator.audioSession ? navigator.audioSession.type : '없음'));
 }
 if (typeof window !== 'undefined') init();   // 페이지 열 때 바로 준비 (브라우저가 소리는 첫 터치 전까지 멈춰둠)
