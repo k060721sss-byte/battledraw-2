@@ -45,7 +45,8 @@ function playLogo() {
 }
 
 export function unlock() {
-  if (ac) { if (ac.state === 'suspended') ac.resume().then(playLogo).catch(() => {}); else playLogo(); return; }
+  // iOS는 잠금·전화 뒤 'interrupted'가 되므로 running이 아니면 되살림
+  if (ac) { if (ac.state !== 'running' && ac.state !== 'closed') ac.resume().then(playLogo).catch(() => {}); else playLogo(); return; }
   const AC = window.AudioContext || window.webkitAudioContext;
   if (!AC) return;
   ac = new AC();
@@ -72,7 +73,49 @@ export function setMuted(m) {
   muted = m;
   try { localStorage.setItem('bd-mute', m ? '1' : '0'); } catch {}
   if (master) master.gain.setTargetAtTime(m ? 0 : VOL, ac.currentTime, 0.02);
+  iosMediaChannel();
 }
+
+// 아이폰 무음 스위치를 켜도 소리 나게: Web Audio는 기본이 '벨소리' 취급이라 무음 스위치에 막힘.
+// iOS 16.4+는 audioSession을 'playback'(음악·영상과 같은 취급)으로 두면 되고,
+// 그보다 옛 iOS만 소리 없는 <audio>를 계속 틀어 같은 효과를 냄 (잠금 화면 재생 위젯이 떠서 꼭 필요할 때만).
+// 게임 안에서 소리를 끄면 'ambient'로 내려 다른 앱 음악을 끊지 않음. 터치 안에서 불려야 하므로 모든 터치·소리 버튼 때 맞춤.
+const IOS = /iP(hone|ad|od)/.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
+let keepAlive = null;
+function iosMediaChannel() {
+  if (!IOS || document.hidden) return;
+  if (navigator.audioSession) {
+    try { navigator.audioSession.type = muted ? 'ambient' : 'playback'; } catch {}
+    return;
+  }
+  if (muted) { if (keepAlive) keepAlive.pause(); return; }
+  if (!keepAlive) {
+    keepAlive = new Audio(silentWav());
+    keepAlive.loop = true;
+    keepAlive.setAttribute('playsinline', '');
+    keepAlive.setAttribute('x-webkit-airplay', 'deny');
+  }
+  if (keepAlive.paused) keepAlive.play().catch(() => {});
+}
+// 0.5초짜리 무음 WAV(8kHz·8bit)를 코드로 만듦 (파일 없음)
+function silentWav() {
+  const rate = 8000, n = rate / 2, b = new DataView(new ArrayBuffer(44 + n));
+  const str = (o, t) => [...t].forEach((c, i) => b.setUint8(o + i, c.charCodeAt(0)));
+  str(0, 'RIFF'); b.setUint32(4, 36 + n, true); str(8, 'WAVEfmt ');
+  b.setUint32(16, 16, true); b.setUint16(20, 1, true); b.setUint16(22, 1, true);
+  b.setUint32(24, rate, true); b.setUint32(28, rate, true); b.setUint16(32, 1, true); b.setUint16(34, 8, true);
+  str(36, 'data'); b.setUint32(40, n, true);
+  for (let i = 0; i < n; i++) b.setUint8(44 + i, 128);   // 8비트 무음 = 128
+  return URL.createObjectURL(new Blob([b], { type: 'audio/wav' }));
+}
+['touchend', 'pointerdown', 'keydown'].forEach((t) => addEventListener(t, () => {
+  iosMediaChannel();
+  if (ac && ac.state !== 'running' && ac.state !== 'closed') ac.resume().catch(() => {});
+}, { capture: true, passive: true }));
+document.addEventListener('visibilitychange', () => {
+  if (!keepAlive) return;
+  if (document.hidden) keepAlive.pause(); else if (!muted) keepAlive.play().catch(() => {});
+});
 // 월드 x → 좌우 패닝(-1..1)
 export function setPan(fn) { panFn = fn; }
 
