@@ -7,7 +7,7 @@ function mulberry(a) {
 const qs = new URLSearchParams(location.search);
 const SEED = +(qs.get('seed') || 1);
 const NCH = +(qs.get('n') || 100);
-const BIG = qs.get('big') || 'ape', SMALL = qs.get('small') || 'chicken', PB = SMALL === 'dog' ? 3 : 5;
+const BIG = qs.get('big') || 'ape', SMALL = qs.get('small') || 'chicken', PB = SMALL === 'dog' ? 3 : SMALL === 'chicken' ? 5 : 1;
 Math.random = mulberry(SEED);
 const { World } = await import('../../src/core/World.js');
 
@@ -73,7 +73,58 @@ function meta() {
   const b2 = apes[1] || { x: apePos(1)[0], y: apePos(1)[1], H: 84, alive: true, hp: 1, maxHp: 1 };
   return { step, n, near, na, hp: ape.alive ? ape.hp / ape.maxHp : 0, alive: apes.some((a) => a.alive), bx: b2.x, by: b2.y - b2.H * 0.5, bAlive: b2.alive, hp2: b2.alive ? b2.hp / b2.maxHp : 0, ax: ape.x, ay: ape.y - ape.H * 0.5, cx: n ? sx / n : ape.x, cy: n ? sy / n : ape.y };
 }
-function advance() { world.update(STEP); step++; globalThis.__gt = step * STEP; }
+// 영상용 과장 연출(fling=배율): 코뿔소 돌진에 맞은 유닛을 공중으로 띄워 빙글 돌며 날아가게 그림.
+// 그림만 바꾸고 시뮬레이션 위치·결과는 그대로라 승패·맞은 수는 실제 게임과 같음.
+const FLING = +(qs.get('fling') || 0);
+const flung = new Map();
+function flingTrack() {
+  if (!FLING) return;
+  for (const r of apes) if (r.hitSet) for (const o of r.hitSet) if (!flung.has(o)) {
+    const sd = Math.sign(o.y - r.y) || (Math.random() < 0.5 ? -1 : 1);
+    const horn = Math.abs(o.y - r.y) < r.def.hornW * r.H + o.radius * 0.3;
+    const up = (horn ? 1 : 0.55) * FLING * (360 + Math.random() * 220);
+    flung.set(o, { t0: step, vz: up, vx: r.facing * (horn ? 1 : 0.35) * FLING * (120 + Math.random() * 90), vy: sd * (horn ? 0.4 : 1) * FLING * (60 + Math.random() * 50), spin: (Math.random() < 0.5 ? -1 : 1) * (9 + Math.random() * 8) * Math.min(1.5, FLING), bounce: 0 });
+    wrapFling(o);
+  }
+}
+function flingState(o) {
+  const f = flung.get(o); if (!f) return null;
+  // 탄도: 높이 z, 화면 x/y 오프셋, 회전. 한 번 통 튀고 멈춤
+  const t = (step - f.t0) * STEP, g = 1500;
+  const t1 = 2 * f.vz / g, v2 = f.vz * 0.32, t2 = 2 * v2 / g;
+  let z = 0, k;
+  if (t < t1) { z = f.vz * t - g * t * t / 2; k = t; }
+  else if (t < t1 + t2) { const u = t - t1; z = v2 * u - g * u * u / 2; k = t1 + u * 0.5; }
+  else k = t1 + t2 * 0.5;
+  return { z, ox: f.vx * k, oy: f.vy * k, rot: f.spin * Math.min(t, t1) + (t > t1 ? f.spin * 0.3 * Math.min(t - t1, t2) : 0) };
+}
+function wrapFling(o) {
+  if (o.__fling) return; o.__fling = true;
+  const d = o.draw.bind(o), sh = o.drawShadow.bind(o);
+  o.draw = (g, al) => {
+    const s = flingState(o); if (!s) return d(g, al);
+    const cx = o.x + s.ox, cy = o.y + s.oy - s.z - o.H * 0.5;
+    g.save(); g.translate(cx, cy); g.rotate(s.rot); g.translate(-o.x, -o.y + o.H * 0.5); d(g, al); g.restore();
+  };
+  o.drawShadow = (g, al) => {
+    const s = flingState(o); if (!s) return sh(g, al);
+    g.save(); g.translate(s.ox, s.oy); sh(g, al); g.restore();
+  };
+}
+// still: 작은 유닛이 처음 맞기 전까지 대열 그대로 서 있음(기습 연출). 첫 돌진이 끝나면 정상 AI
+const STILL = qs.has('still');
+function stillWrap() {
+  if (!STILL) return;
+  for (const u of world.units) if (u.type === SMALL && !u.__still) {
+    u.__still = true; const up = u.update.bind(u);
+    u.update = (dt) => {
+      const r = apes[0], free = !r || !r.alive || (r.hitSet && r.hitSet.has(u)) || (r.chargeId > 1) || u.state === 'dying';
+      if (free) return up(dt);
+      u.time += dt; u.stateTime += dt; u.vx = u.vy = 0; u.integrate(dt); u.computePose(dt);
+    };
+  }
+}
+function advance() { stillWrap(); world.update(STEP); step++; globalThis.__gt = step * STEP; flingTrack(); }
 function stepTo(s) { while (step < s) advance(); }
 
 // 끝까지 돌려 요약 (렌더 없음)
@@ -167,4 +218,4 @@ function unitPos(id) { const u = world.units.find((v) => v.id === id); return u 
 // 맨 앞(고릴라 쪽) 닭 id
 function frontChicken() { let b = null; for (const u of world.units) if (u.type === SMALL && (!b || u.x < b.x)) b = u; return b.id; }
 async function icon(type, size) { const { unitIcon } = await import('../../src/ui/icons.js'); return unitIcon(type, size); }
-window.R = { ready: true, stageTo, unitPos, frontChicken, icon, apeId: ape.id, stepTo, step: () => step, meta, analyze, render, sfx: () => sfxLog, apeH: ape.H };
+window.R = { ready: true, world, apes, stageTo, unitPos, frontChicken, icon, apeId: ape.id, stepTo, step: () => step, meta, analyze, render, sfx: () => sfxLog, apeH: ape.H };
