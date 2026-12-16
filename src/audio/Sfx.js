@@ -46,39 +46,22 @@ function sample(name, x, gain = 1) {
   return true;
 }
 
-// 모바일: iOS는 무음 스위치가 켜져 있으면 Web Audio를 끔 → 'playback'으로 지정하면 무음 모드에서도 남 (iOS 17+)
-// 또 터치 '시작'이 아닌 '끝/클릭'에서만 소리 잠금이 풀리는 브라우저가 있어 여러 입력에서 시도하고, 빈 소리를 한 번 재생해 확실히 깨움
-try { if (navigator.audioSession) navigator.audioSession.type = 'playback'; } catch {}
+// 모바일: 터치 '시작'이 아닌 '끝/클릭'에서만 소리 잠금이 풀리는 브라우저가 있어 여러 입력에서 시도하고, 빈 소리를 한 번 재생해 확실히 깨움
 if (typeof window !== 'undefined') {
   for (const ev of ['touchend', 'click', 'keydown']) window.addEventListener(ev, (e) => unlock(e), { passive: true });
   document.addEventListener('visibilitychange', () => { if (!document.hidden && ac && ac.state !== 'running') ac.resume().catch(() => {}); });
 }
-// 아이폰 무음 스위치 우회: 무음 <audio>를 반복 재생해 두면 오디오 세션이 '재생' 모드가 되어 Web Audio 소리도 남 (iOS 16 이하·앱 내 브라우저 포함)
-let silentEl = null;
-function iosUnmute() {
-  try {
-    if (!silentEl) {
-      silentEl = document.createElement('audio');
-      silentEl.setAttribute('playsinline', ''); silentEl.setAttribute('x-webkit-airplay', 'deny');
-      silentEl.loop = true; silentEl.preload = 'auto';
-      silentEl.addEventListener('playing', () => dlog('무음 audio 재생 시작'));
-      silentEl.src = 'data:audio/wav;base64,UklGRsQPAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YaAPAACAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICA';
-    }
-    if (silentEl.paused) silentEl.play().catch((e) => dlog('무음 audio 실패 ' + e.name));
-  } catch {}
-}
 function kick() {
-  iosUnmute();
   try { const b = ac.createBuffer(1, 1, 22050), s = ac.createBufferSource(); s.buffer = b; s.connect(ac.destination); s.start(0); } catch {}
 }
 // 터치 때: 멈춰 있는 오디오를 깨움 (오디오 준비·소리 파일 해독은 페이지 열 때 init()에서 미리 함 — 첫 배치부터 소리 나게)
 let unlockN = 0;
 export function unlock(ev) {
   if (SND_DBG && unlockN++ < 6) dlog('터치 ' + (ev && ev.type || '') + ' 상태=' + (ac && ac.state));
-  iosUnmute();
+  iosMediaChannel();
   if (!ac) init();
   if (!ac) return;
-  if (ac.state !== 'running') ac.resume().catch(() => {});
+  if (ac.state !== 'running' && ac.state !== 'closed') ac.resume().catch(() => {});   // iOS 잠금·전화 뒤 'interrupted'도 되살림
   if (ev && (!kicked || ac.state !== 'running')) { kicked = true; kick(); }   // 실제 터치 안에서만 (페이지 열 때 호출은 효과 없음)
 }
 let kicked = false;
@@ -110,7 +93,51 @@ export function setMuted(m) {
   muted = m;
   try { localStorage.setItem('bd-mute', m ? '1' : '0'); } catch {}
   if (master) master.gain.setTargetAtTime(m ? 0 : VOL, ac.currentTime, 0.02);
+  iosMediaChannel();
 }
+
+// 아이폰 무음 스위치를 켜도 소리 나게: Web Audio는 기본이 '벨소리' 취급이라 무음 스위치에 막힘.
+// iOS 16.4+는 audioSession을 'playback'(음악·영상과 같은 취급)으로 두면 되고,
+// 그보다 옛 iOS만 소리 없는 <audio>를 계속 틀어 같은 효과를 냄 (잠금 화면 재생 위젯이 떠서 꼭 필요할 때만).
+// 게임 안에서 소리를 끄면 'ambient'로 내려 다른 앱 음악을 끊지 않음. 터치 안에서 불려야 하므로 모든 터치·소리 버튼 때 맞춤.
+const IOS = /iP(hone|ad|od)/.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
+let keepAlive = null;
+function iosMediaChannel() {
+  if (!IOS || document.hidden) return;
+  if (navigator.audioSession) {
+    try { navigator.audioSession.type = muted ? 'ambient' : 'playback'; } catch {}
+    // 다른 사이트 안에 끼워 넣어(iframe) 열리면 audioSession이 안 먹는 경우가 있어 무음 audio도 같이 씀 (Claude 테스트 링크에서 확인)
+    let framed = true; try { framed = window.top !== window; } catch {}
+    if (!framed) return;
+  }
+  if (muted) { if (keepAlive) keepAlive.pause(); return; }
+  if (!keepAlive) {
+    keepAlive = new Audio(silentWav());
+    keepAlive.loop = true;
+    keepAlive.setAttribute('playsinline', '');
+    keepAlive.setAttribute('x-webkit-airplay', 'deny');
+  }
+  if (keepAlive.paused) keepAlive.play().catch(() => {});
+}
+// 0.5초짜리 무음 WAV(8kHz·8bit)를 코드로 만듦 (파일 없음)
+function silentWav() {
+  const rate = 8000, n = rate / 2, b = new DataView(new ArrayBuffer(44 + n));
+  const str = (o, t) => [...t].forEach((c, i) => b.setUint8(o + i, c.charCodeAt(0)));
+  str(0, 'RIFF'); b.setUint32(4, 36 + n, true); str(8, 'WAVEfmt ');
+  b.setUint32(16, 16, true); b.setUint16(20, 1, true); b.setUint16(22, 1, true);
+  b.setUint32(24, rate, true); b.setUint32(28, rate, true); b.setUint16(32, 1, true); b.setUint16(34, 8, true);
+  str(36, 'data'); b.setUint32(40, n, true);
+  for (let i = 0; i < n; i++) b.setUint8(44 + i, 128);   // 8비트 무음 = 128
+  return URL.createObjectURL(new Blob([b], { type: 'audio/wav' }));
+}
+['touchend', 'pointerdown', 'keydown'].forEach((t) => addEventListener(t, () => {
+  iosMediaChannel();
+  if (ac && ac.state !== 'running' && ac.state !== 'closed') ac.resume().catch(() => {});
+}, { capture: true, passive: true }));
+document.addEventListener('visibilitychange', () => {
+  if (!keepAlive) return;
+  if (document.hidden) keepAlive.pause(); else if (!muted) keepAlive.play().catch(() => {});
+});
 // 월드 x → 좌우 패닝(-1..1)
 export function setPan(fn) { panFn = fn; }
 
