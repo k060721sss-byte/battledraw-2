@@ -11,7 +11,7 @@ const t0 = await p.evaluate(() => { const r = R.apes[0]; R.__s = R.world.units.f
 const dir = '/tmp/clipf'; fs.rmSync(dir, { recursive: true, force: true }); fs.mkdirSync(dir);
 await p.goto(url); await p.waitForFunction(() => window.R?.ready);
 await p.evaluate(() => { const r = R.apes[0]; R.__s = R.world.units.filter(u => u !== r).map(u => ({ x: u.x, y: u.y })); });
-const start = Math.max(0, t0 - 110), slowA = t0 - 12, slowB = t0 + 45, end = t0 + 150;
+const start = Math.max(0, t0 - 110), slowA = t0, slowB = t0 + 50, end = t0 + 150;
 let fi = 0;
 for (let s = start; s < end; s++) {
   const sub = s >= slowA && s < slowB ? 4 : 1;
