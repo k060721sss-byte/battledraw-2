@@ -1,0 +1,608 @@
+import { Unit } from './Unit.js';
+import { Spring } from '../anim/Spring.js';
+import { solve2 } from '../anim/IK.js';
+import { clamp, lerp } from '../anim/Ease.js';
+import { findTarget, separation, isFoe } from '../ai/Steering.js';
+import { addFear } from '../ai/Morale.js';
+import * as FX from '../fx/effects.js';
+import * as SFX from '../audio/Sfx.js';
+
+// 드래곤 (신화): 4족 서양 드래곤. 몸통·목·꼬리·다리 모두 마디 도형 사슬(캡슐 연결), 마디마다 윤곽선.
+// 단위는 R(= height). 원점 = 발밑, 앞 = +x, 위 = -y. 시안: previews/src/dragon-final.html
+// 공격: 불 뿜기(파티클 불, 범위) / 꼬리 휘두르기(몸 둘레) / 물기(가까운 적)
+const OUT = '#1a1a1a';
+const D = Math.PI / 180;
+const rnd = (a, b) => a + Math.random() * (b - a);
+const ease = (k) => 0.5 - 0.5 * Math.cos(Math.PI * clamp(k, 0, 1));
+const GRID = [];
+
+const BETA = 0.62;                                          // 한 주기 중 디딤 비율
+const PH = { HN: 0, FN: 0.25, HF: 0.5, FF: 0.75 };          // 걷기: 측면 순서
+const LEGS = {   // 뿌리(몸 기준), 발목 기준 위치, 뼈 길이, 굵기, 굽는 방향
+  FN: { root: [.15, -.74], home: .36, l1: .36, l2: .34, r: .2, front: true, near: true },
+  FF: { root: [.32, -.74], home: .6, l1: .36, l2: .34, r: .18, front: true, near: false },
+  HN: { root: [-.78, -.78], home: -.65, l1: .38, l2: .34, r: .26, front: false, near: true },
+  HF: { root: [-.6, -.78], home: -.4, l1: .38, l2: .34, r: .23, front: false, near: false },
+};
+const FAR_DX = 0.16;   // 먼 쪽 다리는 살짝 앞으로 밀어 그림 (깊이감)
+
+// ---- 자세 목표 (각도: 도). 마디별 굽힘 값은 시안 그대로 ----
+const IDLE = { neck: [-62, 22, 22, 12], head: -5, jaw: 6, tail: [-8, -5, 5, 8, 5, -4, -8], cdy: 0, hdy: 0, open: 0 };
+const FIRE_W = { neck: [-74, 16, 14, 12], head: -20, jaw: 30, tail: [4, 14, 18, 18, 16, 10, 6], cdy: -0.05, hdy: 0.03, open: 1 };
+const FIRE_S = { neck: [-50, 16, 16, 8], head: 0, jaw: 34, tail: [4, 14, 18, 18, 16, 10, 6], cdy: -0.03, hdy: 0.02, open: 1 };
+const TAIL_W = { neck: [-62, 22, 22, 12], head: -5, jaw: 10, tail: [8, 16, 20, 20, 16, 12, 8], cdy: 0.04, hdy: -0.06, open: 0.55 };
+const TAIL_S = { neck: [-45, 14, 24, 20], head: 12, jaw: 6, tail: [-30, -40, -35, -30, -25, -20, -10], cdy: 0.03, hdy: -0.02, open: 0.4 };
+const BITE_W = { neck: [-80, 14, 16, 16], head: -8, jaw: 40, tail: [-8, -5, 5, 8, 5, -4, -8], cdy: -0.03, hdy: 0.02, open: 0.25 };
+const BITE_S = { neck: [-20, 26, 26, 14], head: 14, jaw: 40, tail: [-8, -5, 5, 8, 5, -4, -8], cdy: 0.05, hdy: -0.01, open: 0.2 };
+const DEAD = { neck: [-8, 20, 24, 20], head: 24, jaw: 18, tail: [-2, 0, 2, 0, -2, 0, 2], cdy: 0.3, hdy: 0.3, open: 0 };
+// 날개: 접은 자세 / 편 자세(날개 위) / 편 자세(날개 아래). fan = [손가락 각도, 길이]
+const WING_FOLD = { a1: 235, a2: 165, fan: [[140, .55], [128, .52], [116, .48], [104, .42]] };
+const WING_UP = { a1: 250, a2: 285, fan: [[215, .95], [190, 1.15], [165, 1.1], [122, 1.0]] };
+const WING_DOWN = { a1: 296, a2: 335, fan: [[262, .85], [238, 1.0], [214, .95], [172, .88]] };
+const mixWing = (a, b, k) => ({ a1: lerp(a.a1, b.a1, k), a2: lerp(a.a2, b.a2, k), fan: a.fan.map(([x, l], i) => [lerp(x, b.fan[i][0], k), lerp(l, b.fan[i][1], k)]) });
+
+const cloneT = (t) => ({ neck: t.neck.slice(), head: t.head, jaw: t.jaw, tail: t.tail.slice(), cdy: t.cdy, hdy: t.hdy, open: t.open });
+const sumA = (a) => a.reduce((s, v) => s + v, 0);
+
+export class Dragon extends Unit {
+  constructor(world, x, y) {
+    super(world, 'dragon', x, y);
+    this.H = this.def.height * this.variance.scale;
+    this.phase = Math.random();
+    this.sBob = new Spring(1.6, 0.5);
+    this.sHead = new Spring(2.2, 0.35);
+    this.sTail = new Spring(1.8, 0.3);
+    this.cur = cloneT(IDLE);
+    this.flapPh = Math.random() * 6;
+    this.flutter = -rnd(3, 8);          // 음수면 대기 중, 0 이상이면 날개를 파닥이는 중
+    this.cooldown = rnd(0.2, 0.8);
+    this.fireCD = rnd(0.5, 2);
+    this.tailCD = 0;
+    this.fireAcc = 0; this.tickT = 0;
+    this.deathK = 0; this.ghosted = false; this.landed = false;
+    this.P = {};
+    this.atk = null;
+    this.computePose(1 / 60);
+  }
+  get attacking() { return this.state === 'windup' || this.state === 'strike' || this.state === 'recover'; }
+
+  update(dt) {
+    this.prevX = this.x; this.prevY = this.y;
+    if (this.freeze > 0) { this.freeze--; return; }
+    if (this.flash > 0) this.flash--;
+    this.time += dt; this.stateTime += dt;
+    if (this.state === 'dying') { this.updateDying(dt); return; }
+    const d = this.def, H = this.H, vs = this.variance.speed;
+
+    if (!this.attacking) {
+      this.retarget -= dt;
+      if (this.retarget <= 0 || (this.target && !this.target.alive)) { this.retarget = 0.5; this.target = findTarget(this, this.world.units); }
+    }
+    this.cooldown -= dt; this.fireCD -= dt; this.tailCD -= dt;
+    const t = this.target && this.target.alive ? this.target : null;
+    let dvx = 0, dvy = 0, acc = d.accel;
+    const st = this.state;
+
+    if (this.attacking) {
+      acc = d.decel;
+      if (st === 'windup' && this.atk === 'bite' && t) this.facing = Math.sign(t.x - this.x) || this.facing;
+      if (st === 'strike' && this.atk === 'fire') {
+        this.fireTick(dt);
+        if (t) dvy = clamp((t.y - this.y) * 2, -28, 28);   // 불을 뿜는 동안 목표 줄을 천천히 따라감
+      }
+    } else if (st !== 'hit' && t) {
+      const dx = t.x - this.x, dy = t.y - this.y;
+      const ax = dx * (Math.sign(dx) || this.facing);   // 목표 쪽으로 본 거리
+      if (Math.abs(dx) > 0.25 * H) this.facing = Math.sign(dx) || this.facing;
+      const f = this.facing, fx = dx * f, ady = Math.abs(dy) * 1.6;
+      const biteR = d.biteRange * H + t.radius;
+      const pick = this.cooldown <= 0 ? this.pickAttack(t, fx, ady, biteR) : null;
+      if (pick) { this.atk = pick; this.setState('windup'); this.hitSet = null; if (pick === 'fire') SFX.rhinoCharge(this.x + f * H); }
+      else {
+        // 접근: 불이 준비됐으면 사정거리 안쪽까지만, 아니면 물 수 있는 거리까지. 줄(y)도 맞춤
+        const stopX = this.fireCD <= 0 ? d.fireMax * H * 0.8 : biteR * 0.9;
+        const l = Math.hypot(dx, dy) || 1;
+        if (fx > stopX || fx < -0.3 * H || ady > 0.5 * H + t.radius) {
+          const want = fx > stopX || fx < -0.3 * H;
+          dvx = want ? (dx / l) * d.speed * vs : 0;
+          dvy = (want ? dy / l : Math.sign(dy) * 0.8) * d.speed * vs;
+          if (!want && ady < 0.3 * H) dvy = 0;
+        }
+      }
+    }
+    if (!this.attacking) {
+      separation(this, this.world.grid, SEP);
+      dvx += SEP.x * d.speed * 1.2; dvy += SEP.y * d.speed * 1.2;
+    }
+    if (this.state === 'hit') { dvx = 0; dvy = 0; }
+    if (!this.attacking && this.state !== 'hit') {
+      const s = Math.hypot(this.vx, this.vy) > 5 ? 'move' : 'idle';
+      if (this.state !== s) this.setState(s);
+    }
+    const ex = dvx - this.vx, ey = dvy - this.vy, el = Math.hypot(ex, ey), step = acc * dt;
+    if (el <= step) { this.vx = dvx; this.vy = dvy; } else { this.vx += (ex / el) * step; this.vy += (ey / el) * step; }
+    this.integrate(dt);
+
+    // 공격 단계 전환
+    const a = this.atk, ts = this.stateTime, s2 = this.state;
+    const T = d[a] || d.fire;
+    if (s2 === 'windup' && ts >= T.windup) { this.setState('strike'); this.onStrikeStart(); }
+    else if (s2 === 'strike' && ts >= T.strike) { this.onStrikeEnd(); this.setState('recover'); }
+    else if (s2 === 'recover' && ts >= T.recover) { this.cooldown = d.cooldown * this.variance.cooldown; this.setState('idle'); this.atk = null; }
+    else if (s2 === 'hit' && ts >= Math.max(0.3, this.stunDur || 0)) { this.stunDur = 0; this.setState('idle'); }
+
+    // 걸음: 위상 기반 사족 보행. 디딤 구간에서 발이 몸 속도로 뒤로 → 땅에 붙어 보임
+    const speed = Math.hypot(this.vx + this.kx, this.vy + this.ky);
+    const A = this.stepA();
+    const prev = this.phase;
+    this.phase = (this.phase + (speed * BETA) / (2 * A) * dt) % 1;
+    if (speed > 8) {
+      const x0 = (prev - PH.FN + 1) % 1, x1 = (this.phase - PH.FN + 1) % 1;
+      if (x1 < x0) {   // 앞발 착지: 들썩 + 쿵
+        this.sBob.impulse(0.45); this.sHead.impulse(8); this.sTail.impulse(-4);
+        SFX.rhinoStep(this.x); this.world.camera.shake(0.9);
+        FX.dust(this.world.particles, this.x + this.facing * 0.4 * H, this.y + 0.02 * H, 2, 0.7);
+      }
+    }
+    // 가끔 날개 파닥 (쉴 때만)
+    if (!this.attacking && st !== 'move') {
+      if (this.flutter < 0) { this.flutter += dt; if (this.flutter >= 0) this.flutter = 1e-4; }
+      else { this.flutter += dt; if (this.flutter > 1.3) this.flutter = -rnd(4, 10); }
+    } else if (this.flutter > 0) this.flutter = -rnd(4, 10);
+    this.computePose(dt);
+  }
+
+  // 공격 고르기: 뒤나 둘레에 적이 있으면 꼬리, 가까우면 물기, 멀면 불
+  pickAttack(t, fx, ady, biteR) {
+    const d = this.def, H = this.H, f = this.facing;
+    if (this.tailCD <= 0) {
+      let n = 0, behind = false;
+      const cx = this.x - f * 0.6 * H;
+      this.world.grid.query(cx, this.y, d.tailR * H + 30, (o) => {
+        if (o === this || !o.alive || !isFoe(this, o)) return;
+        if (Math.abs(o.x - cx) < d.tailR * H * 0.8 + o.radius && Math.abs(o.y - this.y) * 1.6 < 0.9 * H + o.radius) {
+          n++; if ((o.x - this.x) * f < -0.35 * H) behind = true;
+        }
+      });
+      if (behind || n >= 3) return 'tail';
+    }
+    if (fx > -0.2 * H && fx < biteR && ady < 0.6 * H + t.radius) return 'bite';
+    if (this.fireCD <= 0 && fx > d.fireMin * H && fx < d.fireMax * H && ady < 0.6 * H + t.radius) return 'fire';
+    return null;
+  }
+
+  onStrikeStart() {
+    const H = this.H, f = this.facing, w = this.world;
+    if (this.atk === 'fire') { this.tickT = 0; this.fireAcc = 0; SFX.dragonFire(this.x + f * 1.5 * H); }
+    else if (this.atk === 'tail') SFX.axeSwing(this.x - f * 1.5 * H);
+    else if (this.atk === 'bite') SFX.bite(this.x + f * 1.5 * H, false);
+    this.sHead.impulse(this.atk === 'bite' ? -10 : -3);
+    if (this.atk === 'tail') w.camera.shake(1.5);
+  }
+  onStrikeEnd() {
+    if (this.atk === 'fire') { this.fireCD = this.def.fireCooldown * this.variance.cooldown; }
+    else if (this.atk === 'tail') { this.tailCD = this.def.tail.cooldown; this.tailHit(); }
+    else if (this.atk === 'bite') this.biteHit();
+  }
+
+  // 불 뿜기: 입에서 파티클 불, 앞쪽 부채꼴에 일정 간격으로 피해
+  fireTick(dt) {
+    const d = this.def, H = this.H, f = this.facing, w = this.world, P = this.P;
+    const m = P.mouth, ha = P.headAng * D;
+    const k = clamp(this.stateTime / d.fire.strike, 0, 1);
+    const fade = k > 0.85 ? Math.max(0, (1 - k) / 0.15) : 1;   // 끝에서 잦아듦
+    this.fireAcc += (this.def.fire.rate * fade) * dt;
+    const mx = this.x + f * m[0] * H, mz = -m[1] * H;
+    const sc = H / 100;
+    while (this.fireAcc >= 1) {
+      this.fireAcc -= 1;
+      const sp = rnd(430, 650) * sc, side = rnd(-35, 35) * sc, ca = Math.cos(ha), sa = Math.sin(ha);
+      w.particles.spawn({ kind: 'custom', drawFn: drawFlame, k: 0, x: mx + rnd(-3, 3) * sc, y: this.y + 0.001 + rnd(-1, 1), z: mz + rnd(-3, 3) * sc,
+        vx: f * ca * sp, vy: side, vz: -sa * sp, drag: 1.7, gravity: -rnd(70, 110) * sc, bounce: 0, maxLife: rnd(0.45, 0.85), size: rnd(7, 11) * sc, layer: 'top' });
+    }
+    if (Math.random() < dt * 24) {
+      const sp = rnd(380, 580) * sc, ca = Math.cos(ha), sa = Math.sin(ha);
+      w.particles.spawn({ kind: 'custom', drawFn: drawFlame, k: 1, x: mx, y: this.y + 0.001, z: mz, vx: f * ca * sp + rnd(-70, 70) * sc, vy: rnd(-40, 40) * sc, vz: -sa * sp + rnd(-30, 90) * sc,
+        drag: 1.2, gravity: -rnd(150, 250) * sc, bounce: 0, maxLife: rnd(0.5, 1.0), size: 2.2 * Math.max(0.7, sc * 1.3), layer: 'top' });
+    }
+    // 피해 판정 (0.1초 간격): 입 앞에서 멀어질수록 넓어지는 부채꼴 (바닥 기준)
+    this.tickT -= dt;
+    if (this.tickT > 0) return;
+    this.tickT = d.fire.tick;
+    const x0 = this.x + f * 1.1 * H, len = d.fire.len * H;
+    let hit = 0;
+    w.grid.query(this.x + f * (1.1 + d.fire.len / 2) * H, this.y, len / 2 + 2 * H, (o) => {
+      if (o === this || !o.alive || !isFoe(this, o)) return;
+      const ax = (o.x - x0) * f;
+      if (ax < -o.radius || ax > len + o.radius) return;
+      const half = (0.36 + 0.5 * clamp(ax / len, 0, 1)) * H + o.radius;
+      if (Math.abs(o.y - this.y) * 1.5 > half) return;
+      o.takeHit(d.fire.damage * rnd(0.9, 1.1), f, (o.y - this.y) * 0.01, d.fire.knock, true);
+      if (o.fear !== undefined && o.alive) addFear(o, d.fire.fear);
+      o.freeze = Math.max(o.freeze, 1); hit++;
+    });
+    if (hit) w.camera.shake(0.6);
+  }
+
+  // 꼬리 휘두르기: 엉덩이 둘레 타원 안의 모든 적을 바깥쪽으로 날림
+  tailHit() {
+    const d = this.def, H = this.H, f = this.facing, w = this.world, T = d.tail;
+    const cx = this.x - f * 0.6 * H;
+    let hit = 0;
+    w.grid.query(cx, this.y, T.reach * H + 40, (o) => {
+      if (o === this || !o.alive || !isFoe(this, o)) return;
+      const dx = o.x - cx, dy = (o.y - this.y) * 1.6;
+      if (Math.abs(dx) > T.reach * H + o.radius || Math.abs(dy) > 0.9 * H + o.radius) return;
+      const sd = Math.sign(dx) || -f;
+      o.takeHit(T.damage * rnd(0.9, 1.05), sd, (o.y - this.y) * 0.02, T.knock);
+      if (o.alive && !o.blocked && o.type !== 'ape') o.stun?.(T.stun);
+      o.freeze = 3; hit++;
+    });
+    const bx = this.x - f * 1.9 * H;
+    FX.dust(w.particles, bx, this.y, hit ? 7 : 4, 1.1);
+    SFX.rhinoRam(bx, hit > 0);
+    if (hit) { FX.impact(w.particles, bx, this.y + 0.002, 0.5 * H, H / 32); this.freeze = 3; w.camera.shake(4); }
+  }
+
+  // 물기: 입(머리 끝) 둘레
+  biteHit() {
+    const d = this.def, H = this.H, f = this.facing, w = this.world, B = d.bite;
+    const m = this.P.mouth;
+    const mx = this.x + f * m[0] * H;
+    let hit = 0;
+    w.grid.query(mx, this.y, 1.5 * H, (o) => {
+      if (o === this || !o.alive || !isFoe(this, o)) return;
+      const ax = (o.x - mx) * f;
+      if (ax < -0.75 * H - o.radius || ax > 0.55 * H + o.radius || Math.abs(o.y - this.y) * 1.6 > 0.6 * H + o.radius) return;
+      o.takeHit(B.damage * rnd(0.9, 1.05), f, (o.y - this.y) * 0.02, B.knock);
+      if (o.alive && !o.blocked && o.type !== 'ape') o.stun?.(B.stun);
+      o.freeze = 3; hit++;
+    });
+    SFX.bite(mx, hit > 0);
+    if (hit) { FX.impact(w.particles, mx, this.y + 0.002, 0.4 * H, H / 36); this.freeze = 3; w.camera.shake(2.5); }
+  }
+
+  // 비늘: 총알 같은 가벼운 공격은 많이 튕겨냄 (느리게 걸어 다가가는 동안 버티게)
+  takeHit(dmg, dirx, diry, force, light = false) {
+    if (light) dmg *= this.def.lightArmor;
+    super.takeHit(dmg, dirx, diry, force, light);
+  }
+  onHit(dx, dy, k) {
+    this.sBob.impulse(-k * 0.0015);
+    this.sHead.impulse(-dx * this.facing * k * 0.03);
+  }
+  onLightHit() { this.sHead.impulse(-1); }
+  stun(sec) { if (!this.attacking) super.stun(Math.min(sec, 0.6)); }
+  onDie(dx) {
+    this.flash = 3;
+    this.target = null;
+    this.hitSet = null;
+  }
+
+  updateDying(dt) {
+    const t = this.stateTime, H = this.H;
+    this.vx *= Math.exp(-4 * dt); this.vy *= Math.exp(-4 * dt);
+    this.integrate(dt);
+    this.deathK = clamp((t - 0.05) / 0.8, 0, 1) ** 2;
+    if (this.deathK >= 1 && !this.landed) {
+      this.landed = true; SFX.bodyFall(this.x, true); this.world.camera.shake(5);
+      FX.dust(this.world.particles, this.x, this.y, 12, 1.3);
+    }
+    if (!this.ghosted && t > 0.9) {
+      this.ghosted = true;
+      FX.ghost(this.world.particles, this.x + this.facing * 0.2 * H, this.y, 0.9 * H, this.def.colors.body, this.variance.scale * 1.8);
+    }
+    if (t > 3.2) this.alpha = Math.max(0, 1 - (t - 3.2) / 0.8);
+    if (t > 4.0) this.remove = true;
+    this.computePose(dt);
+  }
+
+  stepA() { return 0.2 * this.H; }
+
+  // 발목 위치 (로컬 R 단위): 디딤 구간엔 +A → -A 직선, 들 때는 곡선으로 앞으로
+  foot(id) {
+    const L = LEGS[id];
+    const speed = Math.hypot(this.vx + this.kx, this.vy + this.ky);
+    const amp = clamp(speed / 22, 0, 1), A = 0.22 * amp;
+    const ph = (this.phase - PH[id] + 1) % 1;
+    let x, lift = 0;
+    if (ph < BETA) x = lerp(A, -A, ph / BETA);
+    else { const k = (ph - BETA) / (1 - BETA); x = lerp(-A, A, ease(k)); lift = Math.sin(Math.PI * k) * 0.14 * amp; }
+    return [L.home + x, -L.r * 0.45 - lift];
+  }
+
+  computePose(dt) {
+    const H = this.H, P = this.P, d = this.def, st = this.state, ts = this.stateTime, a = this.atk;
+    // 목표 자세 고르기
+    let tgt = IDLE, rate = 6, jawK = null;
+    if (st === 'windup') { tgt = a === 'fire' ? FIRE_W : a === 'tail' ? TAIL_W : BITE_W; rate = a === 'bite' ? 12 : 8; }
+    else if (st === 'strike') { tgt = a === 'fire' ? FIRE_S : a === 'tail' ? TAIL_S : BITE_S; rate = a === 'fire' ? 9 : 32; }
+    else if (st === 'recover') { tgt = IDLE; rate = 6; }
+    else if (st === 'dying') { tgt = DEAD; rate = 5; }
+    const cur = this.cur, k = 1 - Math.exp(-rate * dt);
+    for (let i = 0; i < 4; i++) cur.neck[i] = lerp(cur.neck[i], tgt.neck[i], k);
+    for (let i = 0; i < 7; i++) cur.tail[i] = lerp(cur.tail[i], tgt.tail[i], k);
+    cur.head = lerp(cur.head, tgt.head, k); cur.jaw = lerp(cur.jaw, tgt.jaw, k);
+    cur.cdy = lerp(cur.cdy, tgt.cdy, k); cur.hdy = lerp(cur.hdy, tgt.hdy, k); cur.open = lerp(cur.open, tgt.open, k);
+
+    // 날개 펼침/파닥: 공격 중엔 펴고 파닥, 쉴 때 가끔 파닥
+    let open = cur.open, flapRate = 0;
+    if (st === 'windup' && a === 'fire') flapRate = 13;
+    else if (st === 'strike' && a === 'fire') flapRate = 17;
+    else if (st === 'windup' || st === 'strike') flapRate = 10;
+    if (this.flutter > 0 && !this.attacking) { open = Math.sin(Math.PI * clamp(this.flutter / 1.3, 0, 1)) * 0.55; flapRate = 12; }
+    this.flapPh += flapRate * dt;
+    const flapS = flapRate ? 0.5 + 0.5 * Math.sin(this.flapPh) : 0.35;
+    P.wing = mixWing(WING_FOLD, mixWing(WING_UP, WING_DOWN, flapS), clamp(open, 0, 1));
+
+    // 몸: 척추 3점 (엉덩이·가운데·가슴)
+    const speed = Math.hypot(this.vx, this.vy);
+    const dk = this.deathK;
+    const bob = this.sBob.update(dt, 0);
+    const walkBob = Math.sin(this.phase * Math.PI * 4) * 0.012 * clamp(speed / 22, 0, 1);
+    const breath = Math.sin(this.time * 1.9) * 0.008 * (1 - dk);
+    P.dy = clamp(bob, -0.06, 0.06) + walkBob + breath + dk * 0.0;
+    const cdy = cur.cdy + (st === 'strike' && a === 'fire' ? Math.sin(this.time * 17) * 0.012 : 0);
+    const hip = { x: -.7, y: -.88 + P.dy + cur.hdy, r: .4 }, mid = { x: -.28, y: -.92 + P.dy + (cur.hdy + cdy) / 2, r: .44 }, chest = { x: .2, y: -.92 + P.dy + cdy, r: .46 };
+    P.hip = hip; P.mid = mid; P.chest = chest;
+
+    // 목·머리 (스프링으로 끄덕임 + 걸을 때 흔들)
+    const hy = this.sHead.update(dt, 0), wk = Math.sin(this.phase * Math.PI * 4) * 2 * clamp(speed / 22, 0, 1);
+    const idleSway = (st === 'idle' || st === 'move') ? Math.sin(this.time * 0.9) * 2.5 : 0;
+    const nk = [cur.neck[0] + wk + idleSway, cur.neck[1] + hy * 0.4, cur.neck[2] + hy * 0.4 + idleSway * 0.4, cur.neck[3] + hy * 0.2];
+    let head = cur.head, jaw = cur.jaw;
+    if (st === 'strike' && a === 'fire') {
+      // 불: 목표 쪽 지면으로 살짝 내려 겨누고, 좌우 위아래로 훑음
+      const sweep = Math.sin(clamp(ts / d.fire.strike, 0, 1) * Math.PI * 2) * 7;
+      head = this.fireAim - sumA(nk) + sweep;
+    }
+    if (st === 'strike' && a === 'bite') jaw = lerp(cur.jaw, 0, ease(ts / d.bite.strike));
+    if (st === 'recover' && a === 'bite') jaw = lerp(0, cur.jaw, ease(ts / 0.2));
+    P.neck = chain(chest.x + .1, chest.y - .1, .3, [[nk[0], .36, .27], [nk[1], .36, .24], [nk[2], .34, .21], [nk[3], .3, .19]]);
+    const hd = P.neck[P.neck.length - 1];
+    P.hd = hd;
+    P.headAng = hd.a + head;
+    const ha = P.headAng * D;
+    P.head = [{ ...hd, r: .19 }, { x: hd.x + Math.cos(ha) * .5, y: hd.y + Math.sin(ha) * .5, r: .07 }];
+    const jawA = (P.headAng + jaw) * D;
+    P.jaw = [{ x: hd.x, y: hd.y, r: .13 }, { x: hd.x + Math.cos(jawA) * .46, y: hd.y + Math.sin(jawA) * .46, r: .05 }];
+    P.jawDeg = jaw;
+    P.mouth = [hd.x + Math.cos(ha) * .52, hd.y + Math.sin(ha) * .52];
+
+    // 꼬리: 마디마다 사인으로 흔들림 (걸을 때·쉴 때)
+    const atkT = (st === 'windup' || st === 'strike') && a === 'tail' ? 0.2 : 1;
+    const ts2 = this.sTail.update(dt, 0), mv = clamp(speed / 22, 0, 1);
+    const tl = [];
+    for (let i = 0; i < 7; i++) {
+      const w = Math.sin(this.time * 1.7 - i * 0.8) * (1.2 + i * 0.5) * (1 - mv * 0.3) + Math.sin(this.phase * Math.PI * 2 - i * 0.7) * (1.5 + i * 0.4) * mv;
+      tl.push(cur.tail[i] + w * atkT + (i < 3 ? ts2 * 0.5 : 0));
+    }
+    const rs = [.33, .29, .25, .2, .16, .12, .08];
+    P.tail = chain(hip.x - .1, hip.y + .02, .36, tl.map((v, i) => [v, .34, rs[i]]), 180);
+
+    // 다리 IK
+    P.legs = {};
+    for (const id in LEGS) {
+      const L = LEGS[id];
+      const off = P.dy + (L.front ? cdy * 0.8 : cur.hdy * 0.8);
+      const rx = L.root[0], ry = L.root[1] + off;
+      let [fx, fy] = this.foot(id);
+      if (dk) { fx = lerp(fx, rx + (L.front ? 0.35 : -0.3), dk); fy = lerp(fy, -L.r * 0.45, dk); }
+      const o = solve2(rx, ry, fx, fy, L.l1, L.l2, L.front ? 1 : -1, {});
+      const j = [{ x: rx, y: ry, r: L.r }, { x: o.jx, y: o.jy, r: L.r * .7 }, { x: o.ex, y: o.ey, r: L.r * .5 }];
+      j.push({ x: o.ex + .2, y: o.ey, r: L.r * .4 });
+      P.legs[id] = j;
+    }
+    // 불 겨냥 각도: 목표까지 거리로 정함 (멀수록 수평에 가깝게)
+    const t = this.target;
+    if (st === 'windup' && a === 'fire' && t) {
+      const dist = Math.max(1.2 * H, Math.abs(t.x - this.x) - 1.3 * H);
+      this.fireAim = clamp(Math.atan2(0.95 * H, dist) / D - 4, 2, 28);
+    } else if (this.fireAim === undefined) this.fireAim = 14;
+  }
+
+  interp(a) {
+    this.drawX = lerp(this.prevX, this.x, a);
+    this.drawY = lerp(this.prevY, this.y, a);
+    return { ox: this.drawX - this.x, oy: this.drawY - this.y };
+  }
+
+  drawShadow(ctx, a) {
+    const { ox, oy } = this.interp(a);
+    const H = this.H;
+    ctx.globalAlpha = 0.16 * this.alpha;
+    ctx.fillStyle = '#000';
+    ctx.beginPath();
+    ctx.ellipse(this.x + ox - this.facing * 0.5 * H, this.y + oy, 1.9 * H, 0.14 * H, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.globalAlpha = 1;
+  }
+
+  draw(ctx, a) {
+    const { ox, oy } = this.interp(a);
+    const H = this.H;
+    ctx.save();
+    ctx.globalAlpha = this.alpha;
+    ctx.translate(this.x + ox, this.y + oy);
+    ctx.scale(this.facing * H, H);
+    ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+    drawDragon(ctx, this.P, this.def.colors, this.flash > 0);
+    ctx.restore();
+  }
+
+  drawDebug(ctx) {
+    const H = this.H;
+    ctx.fillStyle = '#333'; ctx.font = '10px system-ui';
+    ctx.fillText(`${Math.ceil(this.hp)} ${this.state}${this.atk ? ':' + this.atk : ''}`, this.x - 14, this.y + 14);
+  }
+}
+const SEP = { x: 0, y: 0 };
+
+// ================= 그리기 (R 단위 좌표, ctx는 이미 R만큼 확대됨) =================
+// 마디 사슬: 시작점, 시작 굵기, [각도(도), 길이, 끝 굵기]... → 관절 목록
+function chain(x, y, r, segs, base = 0) {
+  const J = [{ x, y, r }]; let a = base;
+  for (const [da, l, r1] of segs) { a += da; x += Math.cos(a * D) * l; y += Math.sin(a * D) * l; J.push({ x, y, r: r1, a }); }
+  return J;
+}
+// 두 관절을 잇는 캡슐(굵기가 변함)
+function cap(p, q, k = 1) {
+  const dx = q.x - p.x, dy = q.y - p.y, L = Math.hypot(dx, dy) || 1e-6, a = Math.atan2(dy, dx), r0 = p.r * k, r1 = q.r * k;
+  const c = Math.max(-1, Math.min(1, (r0 - r1) / L)), b = Math.acos(c);
+  const pa = new Path2D();
+  pa.arc(p.x, p.y, r0, a + b, a + 2 * Math.PI - b); pa.arc(q.x, q.y, r1, a - b, a + b); pa.closePath();
+  return pa;
+}
+function chainPath(J, k = 1) { const P = new Path2D(); for (let i = 0; i < J.length - 1; i++) P.addPath(cap(J[i], J[i + 1], k)); return P; }
+// 외곽선을 전부 먼저, 채우기를 나중에 → 겹친 부위 사이 선이 사라져 한 덩어리
+function mergedDraw(ctx, paths, col, lw = 0.038) {
+  ctx.strokeStyle = OUT; ctx.lineWidth = lw;
+  for (const p of paths) ctx.stroke(p);
+  ctx.fillStyle = col;
+  for (const p of paths) ctx.fill(p);
+}
+// 마디마다 윤곽선 (홀수 마디는 살짝 어둡게 → 비늘/갑각판)
+function plates(ctx, J, col, tone, W) {
+  for (let i = J.length - 2; i >= 0; i--) {
+    const p = cap(J[i], J[i + 1], .97);
+    ctx.fillStyle = col; ctx.fill(p);
+    if (i % 2 && !W) { ctx.fillStyle = 'rgba(0,0,0,' + tone + ')'; ctx.fill(p); }
+    ctx.lineWidth = 0.017; ctx.strokeStyle = OUT; ctx.stroke(p);
+  }
+}
+// 모서리를 둥글린 다각형 (뾰족한 모서리에서도 선이 튀지 않게 반경을 변 길이에 맞춰 줄임)
+function poly(ctx, pts, rad = .02) {
+  const n = pts.length;
+  ctx.beginPath();
+  for (let i = 0; i < n; i++) {
+    const a = pts[(i + n - 1) % n], b = pts[i], c = pts[(i + 1) % n];
+    const la = Math.hypot(a[0] - b[0], a[1] - b[1]) || 1, lc = Math.hypot(c[0] - b[0], c[1] - b[1]) || 1;
+    const ra = Math.min(rad, la * 0.45), rc = Math.min(rad, lc * 0.45);
+    const p1x = b[0] + (a[0] - b[0]) / la * ra, p1y = b[1] + (a[1] - b[1]) / la * ra;
+    const p2x = b[0] + (c[0] - b[0]) / lc * rc, p2y = b[1] + (c[1] - b[1]) / lc * rc;
+    if (i === 0) ctx.moveTo(p1x, p1y); else ctx.lineTo(p1x, p1y);
+    ctx.quadraticCurveTo(b[0], b[1], p2x, p2y);
+  }
+  ctx.closePath();
+}
+function fillPoly(ctx, pts, col, rad, lw = 0.018) {
+  poly(ctx, pts, rad); ctx.fillStyle = col; ctx.fill(); ctx.lineWidth = lw; ctx.strokeStyle = OUT; ctx.stroke();
+}
+// 발: 옆모습이라 앞발톱 하나가 크게, 뒤쪽 작은 발톱 하나가 살짝 가려져 보임
+function foot(ctx, L, dx, far, C, W) {
+  const a = L[L.length - 1], x = a.x + dx + a.r * .75, y = a.y;
+  const claws = [[-.03, -8, .7, 'rgba(0,0,0,.18)'], [.015, 12, 1, null]];
+  for (const [o, ang, k, sh] of claws) {
+    const th = ang * D, len = (far ? .11 : .15) * k, w = .032 * k, by = y + o;
+    ctx.beginPath(); ctx.moveTo(x - .025, by - w);
+    ctx.quadraticCurveTo(x + len * .75 * Math.cos(th), by + len * .75 * Math.sin(th) - w * .5, x + len * Math.cos(th), by + len * Math.sin(th) + .02);
+    ctx.quadraticCurveTo(x + len * .3, by + w * .8, x - .025, by + w); ctx.closePath();
+    ctx.fillStyle = W ? '#fff' : C.horn; ctx.fill(); if (sh && !W) { ctx.fillStyle = sh; ctx.fill(); }
+    ctx.lineWidth = 0.016; ctx.strokeStyle = OUT; ctx.stroke();
+  }
+}
+// 박쥐 날개: 팔뼈(어깨→팔꿈치→손목) + 손가락뼈 4개 + 막(손가락 끝 사이는 안쪽으로 파임, 아랫끝은 엉덩이 쪽 몸통에 붙음) + 엄지 발톱
+function drawWing(ctx, w, chest, far, hip, C, W) {
+  const o = far ? .16 : 0, S = { x: chest.x - .12 + o, y: chest.y - .4, r: .075 }, A1 = w.a1 * D, A2 = w.a2 * D;
+  const E = { x: S.x + Math.cos(A1) * .55, y: S.y + Math.sin(A1) * .55, r: .055 };
+  const Wr = { x: E.x + Math.cos(A2) * .6, y: E.y + Math.sin(A2) * .6, r: .045 };
+  const tips = w.fan.map(([a, l]) => ({ x: Wr.x + Math.cos(a * D) * l, y: Wr.y + Math.sin(a * D) * l, r: .012, a }));
+  const mem = [[S.x, S.y], [E.x, E.y], [Wr.x, Wr.y]];
+  tips.forEach((t, i) => { mem.push([t.x, t.y]); if (i < tips.length - 1) { const n = tips[i + 1]; mem.push([(t.x + n.x) / 2 * .55 + Wr.x * .45, (t.y + n.y) / 2 * .55 + Wr.y * .45]); } });
+  const last = tips[tips.length - 1];
+  const at1 = [hip.x + .02 + o * .5, hip.y - .12], at2 = [S.x - .28 + o * .3, S.y + .42];
+  mem.push([(last.x + at1[0]) / 2 * .6 + Wr.x * .1, (last.y + at1[1]) / 2 * .75], at1, [(at1[0] + at2[0]) / 2, (at1[1] + at2[1]) / 2 - .12], at2);
+  fillPoly(ctx, mem, W ? '#fff' : far ? C.wingFar : C.wing, .012, far ? .018 : .024);
+  if (!far && !W) {   // 막 주름
+    ctx.strokeStyle = 'rgba(0,0,0,.22)'; ctx.lineWidth = .012;
+    for (const t of tips) { ctx.beginPath(); ctx.moveTo(Wr.x * .6 + t.x * .4, Wr.y * .6 + t.y * .4); ctx.lineTo(Wr.x * .25 + t.x * .75 + (hip.x - Wr.x) * .08, Wr.y * .25 + t.y * .75); ctx.stroke(); }
+  }
+  const bone = W ? '#fff' : far ? C.far : C.body;
+  plates(ctx, [S, E, Wr], bone, .12, W);
+  for (const t of tips) { const p = cap(Wr, t, 1); ctx.fillStyle = bone; ctx.fill(p); ctx.lineWidth = far ? .014 : .018; ctx.strokeStyle = OUT; ctx.stroke(p); }
+  ctx.beginPath(); ctx.arc(Wr.x, Wr.y, .05, 0, 7); ctx.fillStyle = bone; ctx.fill(); ctx.lineWidth = .018; ctx.strokeStyle = OUT; ctx.stroke();
+  const ta = (w.a2 - 35) * D;
+  fillPoly(ctx, [[Wr.x + Math.cos(ta + 1.57) * .04, Wr.y + Math.sin(ta + 1.57) * .04], [Wr.x + Math.cos(ta) * .2, Wr.y + Math.sin(ta) * .2], [Wr.x - Math.cos(ta + 1.57) * .04, Wr.y - Math.sin(ta + 1.57) * .04]], W ? '#fff' : C.horn, .005, .015);
+}
+
+function drawDragon(ctx, P, C, W) {
+  const col = (k) => (W ? '#fff' : C[k]);
+  const { hip, mid, chest, neck, tail, head, jaw, legs } = P, hd = P.hd, ha = P.headAng;
+  // 먼 쪽 날개
+  drawWing(ctx, P.wing, chest, true, hip, C, W);
+  // 먼 쪽 다리
+  for (const id of ['FF', 'HF']) {
+    const L = legs[id];
+    ctx.save(); ctx.translate(FAR_DX, 0);
+    mergedDraw(ctx, [chainPath(L)], col('far'), .03); plates(ctx, L, col('far'), .12, W);
+    ctx.restore();
+    foot(ctx, L, FAR_DX, true, C, W);
+  }
+  // 몸 전체: 하나의 실루엣 (꼬리·척추·목·머리·가까운 다리)
+  const spine = [hip, mid, chest];
+  mergedDraw(ctx, [chainPath(tail), chainPath(spine), chainPath(neck), chainPath(head), chainPath(legs.FN), chainPath(legs.HN)], col('body'));
+  plates(ctx, tail, col('body'), .1, W); plates(ctx, spine, col('body'), .1, W); plates(ctx, neck, col('body'), .1, W);
+  plates(ctx, legs.FN, col('body'), .1, W); plates(ctx, legs.HN, col('body'), .1, W);
+  // 아래턱 (따로), 위턱을 다시 위에
+  const jp = chainPath(jaw); ctx.lineWidth = .03; ctx.strokeStyle = OUT; ctx.stroke(jp); ctx.fillStyle = col('far'); ctx.fill(jp);
+  mergedDraw(ctx, [chainPath(head)], col('body'), .03);
+  foot(ctx, legs.FN, 0, false, C, W); foot(ctx, legs.HN, 0, false, C, W);
+  // 등 가시 (척추·목·꼬리 관절마다)
+  const sp = [...tail.slice(1).reverse().map((j) => [j, 't']), [hip, 'b'], [mid, 'b'], [chest, 'b'], ...neck.slice(0, -1).map((j) => [j, 'n'])];
+  for (const [j, k] of sp) {
+    const a = (k === 'n' ? (j.a || -60) - 90 : -90) * D, s = Math.max(.07, j.r * .4), bx = j.x + Math.cos(a) * j.r * .95, by = j.y + Math.sin(a) * j.r * .95;
+    const tip = [bx + Math.cos(a) * s * 1.8, by + Math.sin(a) * s * 1.8], n = [Math.cos(a + Math.PI / 2), Math.sin(a + Math.PI / 2)];
+    fillPoly(ctx, [[bx - n[0] * s * .7, by - n[1] * s * .7], tip, [bx + n[0] * s * .9, by + n[1] * s * .9]], col('spike'), .01, .015);
+  }
+  // 꼬리 끝 칼날
+  const te = tail[tail.length - 1], ta = te.a * D;
+  { const f = (l, w) => [te.x + Math.cos(ta) * l - Math.sin(ta) * w, te.y + Math.sin(ta) * l + Math.cos(ta) * w]; fillPoly(ctx, [f(-.04, -.06), f(.3, -.16), f(.2, 0), f(.34, .15), f(-.04, .06)], col('spike'), .01, .018); }
+  // 가까운 쪽 날개
+  drawWing(ctx, P.wing, chest, false, hip, C, W);
+  // 뿔·눈·이빨
+  const hx = hd.x, hy = hd.y, hA = ha * D, c = Math.cos(hA), s = Math.sin(hA);
+  const Hh = (u, v) => [hx + c * u - s * v, hy + s * u + c * v];
+  const curl = (u, v, k) => {
+    const J = chain(...Hh(u, v), .075 * k, [[0, .15 * k, .065 * k], [-30, .14 * k, .055 * k], [-45, .13 * k, .045 * k], [-50, .12 * k, .033 * k], [-45, .1 * k, .02 * k]], ha + 225);
+    mergedDraw(ctx, [chainPath(J)], col('horn'), .026);
+    if (W) return;
+    ctx.strokeStyle = 'rgba(0,0,0,.35)'; ctx.lineWidth = .013;
+    for (let i = 1; i < J.length - 1; i++) { const p = J[i], an = (J[i].a + 90) * D; ctx.beginPath(); ctx.moveTo(p.x + Math.cos(an) * p.r * .9, p.y + Math.sin(an) * p.r * .9); ctx.lineTo(p.x - Math.cos(an) * p.r * .9, p.y - Math.sin(an) * p.r * .9); ctx.stroke(); }
+  };
+  curl(.03, -.18, 1.0); curl(-.12, -.19, 1.3);
+  ctx.fillStyle = col('eye'); ctx.beginPath(); ctx.ellipse(...Hh(.1, -.07), .055, .04, hA + .25, 0, 7); ctx.fill(); ctx.lineWidth = .016; ctx.strokeStyle = OUT; ctx.stroke();
+  ctx.fillStyle = OUT; ctx.beginPath(); ctx.ellipse(...Hh(.11, -.07), .012, .032, hA + .25, 0, 7); ctx.fill();
+  ctx.lineWidth = .03; ctx.beginPath(); ctx.moveTo(...Hh(0, -.14)); ctx.lineTo(...Hh(.22, -.08)); ctx.stroke();
+  ctx.fillStyle = OUT; ctx.beginPath(); ctx.ellipse(...Hh(.5, -.02), .022, .012, hA, 0, 7); ctx.fill();
+  for (const u of [.22, .34, .44]) {
+    ctx.beginPath(); ctx.moveTo(...Hh(u - .03, .07)); ctx.lineTo(...Hh(u, .14)); ctx.lineTo(...Hh(u + .03, .07));
+    ctx.fillStyle = W ? '#fff' : '#f2ecdc'; ctx.fill(); ctx.lineWidth = .01; ctx.stroke();
+  }
+}
+
+// ================= 불 파티클 (일반 합성, 진한 색: 노랑 → 주황 → 빨강 → 검은 연기) =================
+const RAMP = [[255, 214, 60], [255, 170, 40], [255, 128, 24], [240, 84, 24], [214, 44, 22], [150, 30, 20]];
+let SPR = null;
+function sprite(rgb) {   // 가운데 진하고 가장자리 투명한 둥근 점 (미리 그려 두고 확대해서 찍음)
+  const c = document.createElement('canvas'); c.width = c.height = 48;
+  const g = c.getContext('2d'), gr = g.createRadialGradient(24, 24, 0, 24, 24, 24);
+  gr.addColorStop(0, `rgba(${rgb},1)`); gr.addColorStop(0.55, `rgba(${rgb},.5)`); gr.addColorStop(1, `rgba(${rgb},0)`);
+  g.fillStyle = gr; g.fillRect(0, 0, 48, 48);
+  return c;
+}
+function drawFlame(ctx, p, x, y, t) {
+  if (!SPR) SPR = { fire: RAMP.map(sprite), smoke: sprite([52, 40, 40]) };
+  if (p.k) {   // 불티
+    ctx.globalAlpha = 1 - t; ctx.fillStyle = `rgb(255,${170 + 60 * (1 - t) | 0},80)`;
+    ctx.beginPath(); ctx.arc(x, y, p.size * (1 - t * 0.6), 0, Math.PI * 2); ctx.fill();
+    return;
+  }
+  if (t > 0.55) {   // 연기
+    const a = (1 - t) * 0.5, r = p.size * (1.6 + t * 2.2);
+    ctx.globalAlpha = a; ctx.drawImage(SPR.smoke, x - r, y - t * 10 - r, r * 2, r * 2);
+  }
+  const r = p.size * (0.8 + Math.sin(Math.min(1, t * 1.4) * Math.PI) * 1.8) * (1.2 - t * 0.3);
+  const idx = t < 0.12 ? 0 : t < 0.25 ? 1 : t < 0.42 ? 2 : t < 0.6 ? 3 : t < 0.8 ? 4 : 5;
+  ctx.globalAlpha = Math.min(0.9, (1 - t) * 1.3);
+  ctx.drawImage(SPR.fire[idx], x - r, y - r, r * 2, r * 2);
+}

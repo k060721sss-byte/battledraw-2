@@ -272,6 +272,30 @@ export const DEFS = {
       { body: '#5e554d', far: '#3f3832', wing: '#463f38', comb: '#d8433a', beak: '#eaa83a', leg: '#e0a030', legFar: '#b98424' },   // 검은 닭
     ],
   },
+  dragon: {
+    name: '드래곤',
+    bigUnit: { y: 1.95, w: 1.2 },   // 빅유닛: 피격 시 머리 위 체력바
+    height: 78,          // 기준 길이 R. 등 높이 약 0.9R, 몸길이(꼬리 끝~머리) 약 4.5R
+    hp: 800,
+    mass: 8,
+    speed: 66,           // px/s 걷기 (날지 않음)
+    lightArmor: 0.3,    // 총알 등 가벼운 공격 피해 배수 (비늘)
+    accel: 130,
+    decel: 230,
+    radius: 0.62,        // ×H
+    cooldown: 0.6,       // 공격 사이 쉬는 시간
+    biteRange: 1.75,     // ×H, 몸 중심에서 입까지 닿는 거리
+    fireMin: 2.1,        // ×H, 이보다 가까우면 불 대신 물기
+    fireMax: 5.0,        // ×H, 이 안이면 불을 뿜음
+    fireCooldown: 3.0,
+    tailR: 2.3,          // ×H, 꼬리 감지 반경 (엉덩이 기준)
+    fire: { windup: 0.75, strike: 1.1, recover: 0.6, len: 4.0, tick: 0.1, damage: 12, knock: 40, fear: 9, rate: 300 },   // 불: 초당 파티클 수 rate, len ×H
+    tail: { windup: 0.5, strike: 0.18, recover: 0.55, reach: 2.2, damage: 45, knock: 340, stun: 0.6, cooldown: 2.0 },
+    bite: { windup: 0.4, strike: 0.12, recover: 0.5, damage: 75, knock: 220, stun: 0.5 },
+    iconScale: 0.4,
+    spring: { f: 1.6, z: 0.5 },
+    colors: { body: '#42424c', far: '#2b2b33', wing: '#b0293d', wingFar: '#6e1826', spike: '#15151a', horn: '#ece0bf', eye: '#c9c2ea' },
+  },
   dummy: {
     name: '허수아비',
     height: 48,          // 사람 크기 기준 (고릴라가 사람의 약 1.5배)

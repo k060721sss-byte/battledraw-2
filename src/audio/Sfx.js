@@ -195,7 +195,7 @@ function metal(dst, { base, dur, gain = 0.3, t = 0, ratios = [1, 2.41, 3.83, 5.2
 }
 
 // ---------- 소리 목록 ----------
-const PLACE_PITCH = { chicken: 900, ape: 330, soldier: 620, tanker: 440, viking: 400, dummy: 520 };
+const PLACE_PITCH = { chicken: 900, ape: 330, soldier: 620, tanker: 440, viking: 400, dummy: 520, dragon: 230 };
 export function place(type, x) {
   if (!gate('place', 2, 0.04)) return;
   if (sample('place_' + type, x) || (type === 'viking' && sample('place_tanker', x)) || sample('place', x)) return;
@@ -263,6 +263,15 @@ export function rhinoRam(x, hit) {
   if (!gate('ram', 3, 0.08)) return;
   if (sample('rhino_ram', x)) return;
   apeSlam(x, hit);
+}
+
+// 드래곤 불 뿜기: 낮은 바람 소리 (부드럽게, 높은 소리 없이)
+export function dragonFire(x) {
+  if (!gate('dfire', 1, 0.5)) return;
+  if (sample('dragon_fire', x)) return;
+  const d = out(x, 0.55);
+  noise(d, { f0: 300, f1: 900, ftype: 'lowpass', q: 0.7, dur: 1.0, gain: 0.5, a: 0.15 });
+  noise(d, { f0: 150, f1: 400, ftype: 'lowpass', q: 0.7, dur: 0.9, gain: 0.4, a: 0.1 });
 }
 
 // 솔져 소총

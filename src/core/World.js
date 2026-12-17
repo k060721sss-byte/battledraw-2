@@ -8,6 +8,7 @@ import { Soldier } from '../units/Soldier.js';
 import { Tanker } from '../units/Tanker.js';
 import { Viking } from '../units/Viking.js';
 import { Rhino } from '../units/Rhino.js';
+import { Dragon } from '../units/Dragon.js';
 import { Dog } from '../units/Dog.js';
 import { Chicken } from '../units/Chicken.js';
 import { Unit } from '../units/Unit.js';
@@ -22,7 +23,7 @@ export const TEAMS = [
 
 const NONE = [];
 const byId = (a, b) => a.id - b.id;
-const TYPES = { ape: Ape, dummy: Dummy, soldier: Soldier, tanker: Tanker, viking: Viking, rhino: Rhino, dog: Dog, chicken: Chicken };
+const TYPES = { ape: Ape, dummy: Dummy, soldier: Soldier, tanker: Tanker, viking: Viking, rhino: Rhino, dog: Dog, chicken: Chicken, dragon: Dragon };
 
 const HP_SHOW = 1.6, HP_FADE = 0.4;   // 체력바 보이는 시간 / 사라지는 시간 (초)
 
