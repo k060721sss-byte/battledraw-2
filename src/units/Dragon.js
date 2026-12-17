@@ -47,6 +47,10 @@ const mixWing = (a, b, k) => ({ a1: lerp(a.a1, b.a1, k), a2: lerp(a.a2, b.a2, k)
 const cloneT = (t) => ({ neck: t.neck.slice(), head: t.head, jaw: t.jaw, tail: t.tail.slice(), cdy: t.cdy, hdy: t.hdy, open: t.open });
 const sumA = (a) => a.reduce((s, v) => s + v, 0);
 
+// 위협도: 드래곤에게 실제로 피해를 주는 정도 (총 든 병사·고릴라·코뿔소는 높고, 방패병은 낮음, 닭은 거의 0)
+const THREAT = { soldier: 3, ape: 3, rhino: 3, viking: 2, dragon: 3, dog: 1, tanker: 0.5, chicken: 0.15 };
+const threat = (o) => THREAT[o.type] ?? 1.5;
+
 export class Dragon extends Unit {
   constructor(world, x, y) {
     super(world, 'dragon', x, y);
@@ -230,16 +234,14 @@ export class Dragon extends Unit {
     const H = this.H, cs = 3 * H, cells = new Map(); let foes = [];
     for (const o of this.world.units) {
       if (o === this || !o.alive || !isFoe(this, o)) continue;
-      foes.push(o); const k = Math.floor(o.x / cs) * 4096 + Math.floor(o.y / cs); cells.set(k, (cells.get(k) || 0) + 1);
+      foes.push(o); const k = Math.floor(o.x / cs) * 4096 + Math.floor(o.y / cs); cells.set(k, (cells.get(k) || 0) + threat(o));
     }
-    const atk = foes.filter((o) => o.target === this);   // 나를 노리는 적이 있으면 그들 중에서만 고름 (맞고 있는데 딴 데 안 감)
-    if (atk.length) { foes = atk; cells.clear(); for (const o of foes) { const k = Math.floor(o.x / cs) * 4096 + Math.floor(o.y / cs); cells.set(k, (cells.get(k) || 0) + 1); } }
     let best = null, bs = -1e9;
     for (const o of foes) {
       const cx = Math.floor(o.x / cs), cy = Math.floor(o.y / cs); let n = 0;
       for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) n += cells.get((cx + a) * 4096 + cy + b) || 0;
       const dist = Math.hypot(o.x - this.x, (o.y - this.y) * 1.4) / H;
-      const sc = n * 1.0 - dist * 0.35 + (o === this.target ? 1.5 : 0);
+      const sc = n * 1.0 + threat(o) * 0.5 + (o.target === this ? 2 : 0) - dist * 0.35 + (o === this.target ? 1.5 : 0);
       if (sc > bs) { bs = sc; best = o; }
     }
     return best;
@@ -465,7 +467,7 @@ export class Dragon extends Unit {
   // 비늘: 총알 같은 가벼운 공격은 많이 튕겨냄 (느리게 걸어 다가가는 동안 버티게)
   takeHit(dmg, dirx, diry, force, light = false) {
     this.recentHit = 2;
-    if (this.alt > 14 && !(light && Math.random() < 0.25)) return;   // 공중에선 근접은 닿지 않고, 총알만 낮은 확률(25%)로 맞음
+    if (this.alt > 14 && !(light && Math.random() < 0.55)) return;   // 공중에선 근접은 닿지 않고, 총알만 55%로 맞음
     dmg *= light ? this.def.lightArmor : this.def.armor;
     super.takeHit(dmg, dirx, diry, force, light);
   }

@@ -10,7 +10,7 @@ export class Bullets {
 
   fire(o) {
     const t = o.target, H = t.H ?? 48;
-    let tx = t.x, ty = t.y, tz = H * 0.55;
+    let tx = t.x, ty = t.y, tz = H * 0.55 + (t.alt || 0);
     if (!o.hit) { tx += rnd(-0.3, 0.3) * H; ty += (Math.random() < 0.5 ? -1 : 1) * rnd(0.35, 0.6) * H; tz += rnd(-0.3, 0.5) * H; }
     const dx = tx - o.x, dy = ty - o.y, dz = tz - o.z;
     const L = Math.hypot(dx, dy, dz) || 1, sp = o.speed;
@@ -27,7 +27,7 @@ export class Bullets {
       const t = b.target;
       if (b.hit && t.alive) {
         // 명중탄: 목표 가슴으로 방향 보정
-        const tz = (t.H ?? 48) * 0.55;
+        const tz = (t.H ?? 48) * 0.55 + (t.alt || 0);   // 공중에 뜬 목표는 뜬 높이만큼 위를 겨눔
         const dx = t.x - b.x, dy = t.y - b.y, dz = tz - b.z;
         const L = Math.hypot(dx, dy, dz);
         if (L <= b.sp * dt) {
