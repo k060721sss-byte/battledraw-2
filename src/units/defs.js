@@ -103,7 +103,7 @@ export const DEFS = {
     nakedSpeed: 50,      // px/s 방패 없이 도망
     brawlR: 6,           // ×H, 방패 없을 때 들개가 이 안이면 도망 대신 맨손으로 맞섬
     nakedDamage: 14,     // 맨손 타격 피해
-    nakedTaken: 2.8,     // 방패 없을 때 받는 근접 피해 배수 (체력 170 → 솔져 60 수준으로 약해짐)
+    nakedTaken: 4.5,     // 방패 없을 때 받는 근접 피해 배수 (체력 170 → 약 38, 솔져 60보다 물렁, 사용자 지정)
     panicSpeed: 145,     // px/s 방패 잃은 직후 전력 질주 (고릴라 질주 160보다 조금 느림, 사용자 지정)
     panicTime: 3,        // 초, 전력 질주 시간
     panicAccel: 600,     // 전력 질주 중 가속 (바로 튀어나가게)
@@ -236,7 +236,7 @@ export const DEFS = {
     retreatSpeed: 110,   // px/s, 물고 나서 뒤로 빠지는 속도
     kiteGap: 0.9,        // ×H, 쿨다운 동안 벌리는 최대 거리 (공격 시각엔 사거리로 복귀)
     kiteApproach: 70,   // px/s, 다시 다가오는 속도
-    apeSurvive: 0.1,     // 풀피 들개는 고릴라 한 방에 안 죽고 최대체력의 이만큼 남음
+    apeSurvive: 0.25,    // 풀피 들개는 고릴라 한 방에 안 죽고 최대체력의 이만큼 남음
     dodge: 0.2,          // 총알 회피 확률 (사용자 요청으로 0.35→0.2)
     dodgeKick: 140,
     packR: 4,            // ×H, 무리로 보는 반경
