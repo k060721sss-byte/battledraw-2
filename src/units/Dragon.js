@@ -58,8 +58,9 @@ export class Dragon extends Unit {
     this.cur = cloneT(IDLE);
     this.flapPh = Math.random() * 6;
     this.flutter = -rnd(3, 8);          // 음수면 대기 중, 0 이상이면 날개를 파닥이는 중
-    this.cooldown = rnd(0.2, 0.8);
-    this.fireCD = rnd(0.5, 2);
+    this.cooldown = rnd(0.05, 0.25);
+    this.fireCD = 0;   // 처음 사정거리에 들어오면 바로 불
+    this.escCD = 0; this.escMode = false; this.escape = false;
     this.tailCD = 0;
     this.alt = 0;                     // 날 때 지면에서 뜬 높이(px)
     this.flyCD = rnd(0, 2);
@@ -83,7 +84,7 @@ export class Dragon extends Unit {
       this.retarget -= dt;
       if (this.retarget <= 0 || (this.target && !this.target.alive)) { this.retarget = 0.5; this.target = findTarget(this, this.world.units); }
     }
-    this.cooldown -= dt; this.fireCD -= dt; this.tailCD -= dt; this.flyCD -= dt;
+    this.cooldown -= dt; this.fireCD -= dt; this.tailCD -= dt; this.flyCD -= dt; this.escCD -= dt;
     const t = this.target && this.target.alive ? this.target : null;
     if (this.flightStep(dt, t)) { this.computePose(dt); return; }
     let dvx = 0, dvy = 0, acc = d.accel;
@@ -94,7 +95,7 @@ export class Dragon extends Unit {
       if (st === 'windup' && this.atk === 'bite' && t) this.facing = Math.sign(t.x - this.x) || this.facing;
       // 공격 중에도 목표 쪽(위아래 깊이)으로 조금씩 몸을 틀어 따라감 → 정면에 서 있지 않아도 맞음
       if (t && st !== 'recover') dvy = clamp((t.y - this.y) * 2.5, -40, 40);
-      if (this.air && st !== 'recover') dvx = this.facing * d.speed * 0.6;
+      if (this.air && st !== 'recover') dvx = (this.escMode ? Math.sign(this.escX - this.x) : this.facing) * d.speed * 0.6;
       if (this.atk === 'fire' && t && st !== 'recover') {   // 불은 목표 쪽으로 비스듬히
         const lead = st === 'windup' ? 0.45 + (this.def.fire.windup - this.stateTime) : 0.45;   // 불이 닿을 때쯤 목표가 있을 곳을 겨냥
         const py = t.y + (t.vy + t.ky) * lead, px = t.x + (t.vx + t.kx) * lead;
@@ -117,11 +118,27 @@ export class Dragon extends Unit {
       }
       if (st === 'strike' && this.atk === 'fire') {
         this.fireTick(dt);
+        if (this.stateTime > 0.25) {   // 적이 너무 가까워져 불이 어색해지면 멈춤 (멀리 남은 적이 없고 가까운 적만 있을 때)
+          let near = 0, far = 0; const f0 = this.facing;
+          this.world.grid.query(this.x + f0 * 3 * H, this.y, this.def.fire.len * H, (o) => {
+            if (o === this || !o.alive || !isFoe(this, o) || Math.abs(o.y - this.y) * 1.6 > 1.7 * H + o.radius) return;
+            const ax = (o.x - this.x) * f0; if (ax > 1.9 * H) far++; else if (ax > -0.3 * H) near++;
+          });
+          if (near > 0 && far === 0) { this.onStrikeEnd(); this.setState('recover'); }
+        }
         if (t && (t.x - this.x) * this.facing > this.def.fireMax * H * 0.75) dvx = this.facing * d.speed * 0.5 * vs;   // 멀어지는 목표는 불을 뿜으며 따라감
       }
     } else if (st !== 'hit' && t) {
       const dx = t.x - this.x, dy = t.y - this.y;
       const ax = dx * (Math.sign(dx) || this.facing);   // 목표 쪽으로 본 거리
+      if (this.escCD <= 0) {   // 둘러싸이면: 꼬리로 한 번 밀고 → 날아서 다른 곳에 착지
+        let ring = 0; this.world.grid.query(this.x, this.y, 2.2 * H, (o) => { if (o !== this && o.alive && isFoe(this, o) && Math.hypot(o.x - this.x, (o.y - this.y) * 1.6) < 1.9 * H) ring++; });
+        if (ring >= 3) {
+          this.escCD = 6; this.escape = true;
+          if (this.tailCD <= 0) { this.atk = 'tail'; this.setState('windup'); this.hitSet = null; return; }
+          this.beginEscape(); return;
+        }
+      }
       const tailNow = this.tailCD <= 0 && this.pickAttack(t, 0, 99, 0) === 'tail';   // 방향을 돌리기 전에: 옆·뒤 적이면 꼬리부터
       if (tailNow && this.cooldown <= 0) { this.atk = 'tail'; this.setState('windup'); this.hitSet = null; return; }
       if (!tailNow && Math.abs(dx) > 0.25 * H) this.facing = Math.sign(dx) || this.facing;
@@ -162,7 +179,7 @@ export class Dragon extends Unit {
     const T = d[a] || d.fire;
     if (s2 === 'windup' && ts >= T.windup) { this.setState('strike'); this.onStrikeStart(); }
     else if (s2 === 'strike' && ts >= T.strike) { this.onStrikeEnd(); this.setState('recover'); }
-    else if (s2 === 'recover' && ts >= T.recover) { this.cooldown = d.cooldown * this.variance.cooldown; this.atk = null; if (this.air) { this.air = false; this.setState('fly'); } else this.setState('idle'); }
+    else if (s2 === 'recover' && ts >= T.recover) { this.cooldown = d.cooldown * this.variance.cooldown; this.atk = null; if (this.escape) { this.escape = false; this.beginEscape(); } else if (this.air) { this.air = false; this.setState('fly'); } else this.setState('idle'); }
     else if (s2 === 'hit' && ts >= Math.max(0.3, this.stunDur || 0)) { this.stunDur = 0; this.setState('idle'); }
 
     // 걸음: 위상 기반 사족 보행. 디딤 구간에서 발이 몸 속도로 뒤로 → 땅에 붙어 보임
@@ -186,6 +203,17 @@ export class Dragon extends Unit {
     this.computePose(dt);
   }
 
+  // 탈출: 적 무리 반대쪽 멀리 날아가 착지 (날면서도 사정거리 안의 적에게 불)
+  beginEscape() {
+    const H = this.H, b = this.world.bounds; let cx = 0, n = 0;
+    this.world.grid.query(this.x, this.y, 4 * H, (o) => { if (o !== this && o.alive && isFoe(this, o)) { cx += o.x; n++; } });
+    cx = n ? cx / n : this.x;
+    let dir = Math.sign(this.x - cx) || (this.x < (b.x0 + b.x1) / 2 ? 1 : -1);
+    if ((dir > 0 && this.x > b.x1 - 9 * H) || (dir < 0 && this.x < b.x0 + 9 * H)) dir = -dir;   // 벽에 가까우면 반대로
+    this.escX = clamp(this.x + dir * 8 * H, b.x0 + 40, b.x1 - 40); this.escY = clamp(this.y + rnd(-0.6, 0.6) * H, b.y0 + 30, b.y1 - 30);
+    this.escMode = true; this.setState('takeoff'); this.flyCD = 0; this.computePose(0.016);
+  }
+
   // 비행: 이륙 → 순항(목표 쪽으로 빠르게) → 착지. 하늘에서는 공격하지 않음
   flightStep(dt, t) {
     const st = this.state;
@@ -196,22 +224,26 @@ export class Dragon extends Unit {
     if (t) { const dx = t.x - this.x; if (Math.abs(dx) > 0.25 * H) this.facing = Math.sign(dx); }
     if (st === 'takeoff') {
       if (ts < 0.02) this.flyT = 0;
-      if (t) { dvx = Math.sign(t.x - this.x) * d.flySpeed * 0.35 * vs; }
+      if (this.escMode) dvx = Math.sign(this.escX - this.x) * d.flySpeed * 0.35 * vs;
+      else if (t) { dvx = Math.sign(t.x - this.x) * d.flySpeed * 0.35 * vs; }
       if (ts >= d.takeoffTime) this.setState('fly');
     } else if (st === 'fly') {
       this.flyT = (this.flyT || 0) + dt;
-      if (!t || this.flyT > d.flyMax) this.setState('land');
+      if (this.escMode && (Math.abs(this.escX - this.x) < 1.2 * H || this.flyT > 4)) this.setState('land');
+      else if (!t && !this.escMode || this.flyT > d.flyMax) this.setState('land');
       else {
-        const dx = t.x - this.x, dy = t.y - this.y, dist = Math.hypot(dx, dy * 1.4), l = Math.hypot(dx, dy) || 1;
+        const gx = this.escMode ? this.escX : t.x, gy = this.escMode ? this.escY : t.y;
+        const dx = t ? t.x - this.x : 0, dy = t ? t.y - this.y : 0, dist = Math.hypot(dx, dy * 1.4);
+        const mx = gx - this.x, my = gy - this.y, l = Math.hypot(mx, my) || 1;
         const fx2 = dx * this.facing;
-        if (this.fireCD <= 0 && fx2 > d.fireMin * H && fx2 < d.fireMax * H && Math.abs(dy) * 1.6 < 1.6 * H + t.radius) {   // 날면서 사정거리에 들어오면 불
+        if (t && this.fireCD <= 0 && fx2 > d.fireMin * H && fx2 < d.fireMax * H && Math.abs(dy) * 1.6 < 1.6 * H + t.radius) {   // 날면서 사정거리에 들어오면 불
           this.atk = 'fire'; this.air = true; this.setState('windup'); SFX.rhinoCharge(this.x + this.facing * H); return true;
         }
-        if (dist < d.landDist * H) this.setState('land');
-        else { dvx = (dx / l) * d.flySpeed * vs; dvy = (dy / l) * d.flySpeed * vs; }
+        if (!this.escMode && dist < d.landDist * H) this.setState('land');
+        else { dvx = (mx / l) * d.flySpeed * vs; dvy = (my / l) * d.flySpeed * vs; }
       }
     } else {
-      if (t) { dvx = (t.x - this.x) * 0.9; dvy = (t.y - this.y) * 0.6; const m = Math.hypot(dvx, dvy); if (m > 60) { dvx *= 60 / m; dvy *= 60 / m; } }
+      if (t && !this.escMode) { dvx = (t.x - this.x) * 0.9; dvy = (t.y - this.y) * 0.6; const m = Math.hypot(dvx, dvy); if (m > 60) { dvx *= 60 / m; dvy *= 60 / m; } }
     }
     const ex = dvx - this.vx, ey = dvy - this.vy, el = Math.hypot(ex, ey), step = d.flyAccel * dt;
     if (el <= step) { this.vx = dvx; this.vy = dvy; } else { this.vx += (ex / el) * step; this.vy += (ey / el) * step; }
@@ -221,7 +253,7 @@ export class Dragon extends Unit {
     if (st === 'land') {
       this.alt = Math.max(0, this.alt - 45 * dt);
       if (this.alt < 1.5) {   // 착지: 쿵 + 먼지
-        this.alt = 0; this.setState('idle'); this.cooldown = 0.3; this.flyCD = d.flyCooldown;
+        this.alt = 0; this.escMode = false; this.setState('idle'); this.cooldown = 0.3; this.flyCD = d.flyCooldown;
         this.sBob.impulse(1.2); this.sHead.impulse(10); this.world.camera.shake(3.5);
         FX.dust(this.world.particles, this.x, this.y, 10, 1.2);
         SFX.bodyFall(this.x, true);
@@ -237,7 +269,7 @@ export class Dragon extends Unit {
     const d = this.def, H = this.H, f = this.facing;
     if (this.fireCD <= 0 && fx >= 0) {   // 근접에 3명 이상이면 무조건 불
       let L = 0, R = 0;   // 몸 앞쪽(좌/우)으로 확실히 벗어난 적만 셈. 몸 밑·바로 옆에 겹친 적은 꼬리·물기 담당
-      this.world.grid.query(this.x, this.y, 3.2 * H, (o) => { if (o !== this && o.alive && isFoe(this, o) && Math.hypot(o.x - this.x, (o.y - this.y) * 1.6) < 3 * H) { const dx = o.x - this.x; if (dx > 0.6 * H) R++; else if (dx < -0.6 * H) L++; } });
+      this.world.grid.query(this.x, this.y, 3.2 * H, (o) => { if (o !== this && o.alive && isFoe(this, o) && Math.hypot(o.x - this.x, (o.y - this.y) * 1.6) < 3 * H) { const dx = o.x - this.x; if (dx > 1.3 * H) R++; else if (dx < -1.3 * H) L++; } });
       if (R >= 3 || L >= 3) { this.crowdSide = R >= L ? 1 : -1; return 'fire'; }
     }
     if (this.tailCD <= 0) {
@@ -357,9 +389,9 @@ export class Dragon extends Unit {
     this.sHead.impulse(-dx * this.facing * k * 0.03);
   }
   onLightHit() { this.sHead.impulse(-1); }
-  stun(sec) { if (!this.attacking) super.stun(Math.min(sec, 0.6)); }
+  stun(sec) { if (!this.attacking && this.alt < 2 && this.state !== 'takeoff' && this.state !== 'fly' && this.state !== 'land') super.stun(Math.min(sec, 0.6)); }
   onDie(dx) {
-    this.air = false;
+    this.air = false; this.escMode = false; this.escape = false;
     this.flash = 3;
     this.target = null;
     this.hitSet = null;
