@@ -293,6 +293,14 @@ export const DEFS = {
     fire: { windup: 0.75, strike: 1.1, recover: 0.6, len: 5.0, tick: 0.1, damage: 12, knock: 40, fear: 9, rate: 300 },   // 불: 초당 파티클 수 rate, len ×H
     tail: { windup: 0.5, strike: 0.18, recover: 0.55, reach: 2.2, damage: 45, knock: 340, stun: 0.6, cooldown: 1.3 },
     bite: { windup: 0.4, strike: 0.12, recover: 0.5, damage: 75, knock: 220, stun: 0.5 },
+    flyDist: 9,          // ×H, 목표가 이보다 멀면 날아서 다가감
+    landDist: 3.6,       // ×H, 이 거리까지 다가가면 내려앉음
+    flySpeed: 150,       // px/s 비행 속도 (걷기 66의 2배 이상)
+    flyAccel: 260,
+    flyAlt: 1.5,         // ×H, 순항 높이
+    takeoffTime: 0.8,
+    flyMax: 9,           // 초, 한 번에 나는 최대 시간
+    flyCooldown: 4,      // 착지 후 다시 날기까지
     iconScale: 0.4,
     spring: { f: 1.6, z: 0.5 },
     colors: { body: '#42424c', far: '#2b2b33', wing: '#b0293d', wingFar: '#6e1826', spike: '#15151a', horn: '#ece0bf', eye: '#c9c2ea' },

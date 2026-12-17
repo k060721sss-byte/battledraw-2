@@ -34,6 +34,9 @@ const TAIL_W = { neck: [-62, 22, 22, 12], head: -5, jaw: 10, tail: [8, 16, 20, 2
 const TAIL_S = { neck: [-45, 14, 24, 20], head: 12, jaw: 6, tail: [-30, -40, -35, -30, -25, -20, -10], cdy: 0.03, hdy: -0.02, open: 0.4 };
 const BITE_W = { neck: [-80, 14, 16, 16], head: -8, jaw: 40, tail: [-8, -5, 5, 8, 5, -4, -8], cdy: -0.03, hdy: 0.02, open: 0.25 };
 const BITE_S = { neck: [-20, 26, 26, 14], head: 14, jaw: 40, tail: [-8, -5, 5, 8, 5, -4, -8], cdy: 0.05, hdy: -0.01, open: 0.2 };
+const TAKEOFF = { neck: [-40, 12, 10, 6], head: 4, jaw: 8, tail: [6, 4, 2, 0, -2, -3, -3], cdy: -0.1, hdy: 0.06, open: 1 };
+const FLY = { neck: [-34, 10, 10, 6], head: 6, jaw: 4, tail: [2, 2, 0, -2, -2, 0, 0], cdy: -0.03, hdy: 0.03, open: 1 };
+const LAND = { neck: [-58, 18, 18, 10], head: -6, jaw: 10, tail: [-6, -4, 2, 4, 4, 0, -4], cdy: -0.06, hdy: 0.05, open: 1 };
 const DEAD = { neck: [-8, 20, 24, 20], head: 24, jaw: 18, tail: [-2, 0, 2, 0, -2, 0, 2], cdy: 0.3, hdy: 0.3, open: 0 };
 // 날개: 접은 자세 / 편 자세(날개 위) / 편 자세(날개 아래). fan = [손가락 각도, 길이]
 const WING_FOLD = { a1: 235, a2: 165, fan: [[140, .55], [128, .52], [116, .48], [104, .42]] };
@@ -58,6 +61,8 @@ export class Dragon extends Unit {
     this.cooldown = rnd(0.2, 0.8);
     this.fireCD = rnd(0.5, 2);
     this.tailCD = 0;
+    this.alt = 0;                     // 날 때 지면에서 뜬 높이(px)
+    this.flyCD = rnd(0, 2);
     this.fireAcc = 0; this.tickT = 0;
     this.deathK = 0; this.ghosted = false; this.landed = false;
     this.P = {};
@@ -78,8 +83,9 @@ export class Dragon extends Unit {
       this.retarget -= dt;
       if (this.retarget <= 0 || (this.target && !this.target.alive)) { this.retarget = 0.5; this.target = findTarget(this, this.world.units); }
     }
-    this.cooldown -= dt; this.fireCD -= dt; this.tailCD -= dt;
+    this.cooldown -= dt; this.fireCD -= dt; this.tailCD -= dt; this.flyCD -= dt;
     const t = this.target && this.target.alive ? this.target : null;
+    if (this.flightStep(dt, t)) { this.computePose(dt); return; }
     let dvx = 0, dvy = 0, acc = d.accel;
     const st = this.state;
 
@@ -104,6 +110,8 @@ export class Dragon extends Unit {
       if (Math.abs(dx) > 0.25 * H) this.facing = Math.sign(dx) || this.facing;
       const f = this.facing, fx = dx * f, ady = Math.abs(dy) * 1.6;
       const biteR = d.biteRange * H + t.radius;
+      // 멀리 있는 적에게는 날아서 다가감
+      if (this.flyCD <= 0 && fx > d.flyDist * H && Math.hypot(dx, dy) > d.flyDist * H) { this.setState('takeoff'); this.flyCD = 0; this.computePose(dt); return; }
       const pick = this.cooldown <= 0 ? this.pickAttack(t, fx, ady, biteR) : null;
       if (pick) { this.atk = pick; this.setState('windup'); this.hitSet = null; if (pick === 'fire') SFX.rhinoCharge(this.x + f * H); }
       else {
@@ -158,6 +166,46 @@ export class Dragon extends Unit {
       else { this.flutter += dt; if (this.flutter > 1.3) this.flutter = -rnd(4, 10); }
     } else if (this.flutter > 0) this.flutter = -rnd(4, 10);
     this.computePose(dt);
+  }
+
+  // 비행: 이륙 → 순항(목표 쪽으로 빠르게) → 착지. 하늘에서는 공격하지 않음
+  flightStep(dt, t) {
+    const st = this.state;
+    if (st !== 'takeoff' && st !== 'fly' && st !== 'land') return false;
+    const d = this.def, H = this.H, vs = this.variance.speed, ts = this.stateTime;
+    this.cooldown -= dt; this.fireCD -= dt; this.tailCD -= dt;
+    let dvx = 0, dvy = 0;
+    if (t) { const dx = t.x - this.x; if (Math.abs(dx) > 0.25 * H) this.facing = Math.sign(dx); }
+    if (st === 'takeoff') {
+      if (t) { dvx = Math.sign(t.x - this.x) * d.flySpeed * 0.35 * vs; }
+      if (ts >= d.takeoffTime) this.setState('fly');
+    } else if (st === 'fly') {
+      if (!t || ts > d.flyMax) this.setState('land');
+      else {
+        const dx = t.x - this.x, dy = t.y - this.y, dist = Math.hypot(dx, dy * 1.4), l = Math.hypot(dx, dy) || 1;
+        if (dist < d.landDist * H) this.setState('land');
+        else { dvx = (dx / l) * d.flySpeed * vs; dvy = (dy / l) * d.flySpeed * vs; }
+      }
+    } else {
+      if (t) { dvx = (t.x - this.x) * 0.9; dvy = (t.y - this.y) * 0.6; const m = Math.hypot(dvx, dvy); if (m > 60) { dvx *= 60 / m; dvy *= 60 / m; } }
+    }
+    const ex = dvx - this.vx, ey = dvy - this.vy, el = Math.hypot(ex, ey), step = d.flyAccel * dt;
+    if (el <= step) { this.vx = dvx; this.vy = dvy; } else { this.vx += (ex / el) * step; this.vy += (ey / el) * step; }
+    this.integrate(dt);
+    const goal = st === 'land' ? 0 : d.flyAlt * H, rate = st === 'takeoff' ? 2.4 : st === 'land' ? 4 : 4;
+    this.alt += (goal - this.alt) * (1 - Math.exp(-rate * dt));
+    if (st === 'land') {
+      this.alt = Math.max(0, this.alt - 45 * dt);
+      if (this.alt < 1.5) {   // 착지: 쿵 + 먼지
+        this.alt = 0; this.setState('idle'); this.cooldown = 0.3; this.flyCD = d.flyCooldown;
+        this.sBob.impulse(1.2); this.sHead.impulse(10); this.world.camera.shake(3.5);
+        FX.dust(this.world.particles, this.x, this.y, 10, 1.2);
+        SFX.bodyFall(this.x, true);
+        SFX.rhinoStep(this.x);
+      }
+    }
+    if (st === 'takeoff' && ts < 0.05) FX.dust(this.world.particles, this.x, this.y, 8, 1.0);
+    return true;
   }
 
   // 공격 고르기: 뒤나 둘레에 적이 있으면 꼬리, 가까우면 물기, 멀면 불
@@ -291,6 +339,7 @@ export class Dragon extends Unit {
     const t = this.stateTime, H = this.H;
     this.vx *= Math.exp(-4 * dt); this.vy *= Math.exp(-4 * dt);
     this.integrate(dt);
+    if (this.alt > 0) { this.fallV = (this.fallV || 0) + 900 * dt; this.alt = Math.max(0, this.alt - this.fallV * dt); if (this.alt === 0) { this.world.camera.shake(5); FX.dust(this.world.particles, this.x, this.y, 12, 1.3); } }
     this.deathK = clamp((t - 0.05) / 0.8, 0, 1) ** 2;
     if (this.deathK >= 1 && !this.landed) {
       this.landed = true; SFX.bodyFall(this.x, true); this.world.camera.shake(5);
@@ -326,6 +375,9 @@ export class Dragon extends Unit {
     if (st === 'windup') { tgt = a === 'fire' ? FIRE_W : a === 'tail' ? TAIL_W : BITE_W; rate = a === 'bite' ? 12 : 8; }
     else if (st === 'strike') { tgt = a === 'fire' ? FIRE_S : a === 'tail' ? TAIL_S : BITE_S; rate = a === 'fire' ? 9 : 32; }
     else if (st === 'recover') { tgt = IDLE; rate = 6; }
+    else if (st === 'takeoff') { tgt = TAKEOFF; rate = 6; }
+    else if (st === 'fly') { tgt = FLY; rate = 4; }
+    else if (st === 'land') { tgt = LAND; rate = 6; }
     else if (st === 'dying') { tgt = DEAD; rate = 5; }
     const cur = this.cur, k = 1 - Math.exp(-rate * dt);
     for (let i = 0; i < 4; i++) cur.neck[i] = lerp(cur.neck[i], tgt.neck[i], k);
@@ -338,6 +390,9 @@ export class Dragon extends Unit {
     if (st === 'windup' && a === 'fire') flapRate = 13;
     else if (st === 'strike' && a === 'fire') flapRate = 17;
     else if (st === 'windup' || st === 'strike') flapRate = 10;
+    else if (st === 'takeoff') flapRate = 12;
+    else if (st === 'fly') flapRate = 8;
+    else if (st === 'land') flapRate = 9;
     if (this.flutter > 0 && !this.attacking) { open = Math.sin(Math.PI * clamp(this.flutter / 1.3, 0, 1)) * 0.55; flapRate = 12; }
     this.flapPh += flapRate * dt;
     const flapS = flapRate ? 0.5 + 0.5 * Math.sin(this.flapPh) : 0.35;
@@ -349,7 +404,9 @@ export class Dragon extends Unit {
     const bob = this.sBob.update(dt, 0);
     const walkBob = Math.sin(this.phase * Math.PI * 4) * 0.012 * clamp(speed / 22, 0, 1);
     const breath = Math.sin(this.time * 1.9) * 0.008 * (1 - dk);
-    P.dy = clamp(bob, -0.06, 0.06) + walkBob + breath + dk * 0.0;
+    const air = st === 'takeoff' || st === 'fly' || st === 'land';
+    P.dy = clamp(bob, -0.06, 0.06) + walkBob + breath + (air ? Math.sin(this.flapPh - 1.2) * 0.035 : 0);
+    P.alt = this.alt;
     const cdy = cur.cdy + (st === 'strike' && a === 'fire' ? Math.sin(this.time * 17) * 0.012 : 0);
     const hip = { x: -.7, y: -.88 + P.dy + cur.hdy, r: .4 }, mid = { x: -.28, y: -.92 + P.dy + (cur.hdy + cdy) / 2, r: .44 }, chest = { x: .2, y: -.92 + P.dy + cdy, r: .46 };
     P.hip = hip; P.mid = mid; P.chest = chest;
@@ -395,6 +452,8 @@ export class Dragon extends Unit {
       const off = P.dy + (L.front ? cdy * 0.8 : cur.hdy * 0.8);
       const rx = L.root[0], ry = L.root[1] + off;
       let [fx, fy] = this.foot(id);
+      const tk = clamp(this.alt / (0.6 * H), 0, 1);
+      if (tk) { fx = lerp(fx, rx + (L.front ? 0.28 : -0.12), tk); fy = lerp(fy, ry + 0.52, tk); }   // 날 때는 다리를 접어 몸 아래로
       if (dk) { fx = lerp(fx, rx + (L.front ? 0.35 : -0.3), dk); fy = lerp(fy, -L.r * 0.45, dk); }
       const o = solve2(rx, ry, fx, fy, L.l1, L.l2, L.front ? 1 : -1, {});
       const j = [{ x: rx, y: ry, r: L.r }, { x: o.jx, y: o.jy, r: L.r * .7 }, { x: o.ex, y: o.ey, r: L.r * .5 }];
@@ -418,10 +477,11 @@ export class Dragon extends Unit {
   drawShadow(ctx, a) {
     const { ox, oy } = this.interp(a);
     const H = this.H;
-    ctx.globalAlpha = 0.16 * this.alpha;
+    const hk = 1 / (1 + this.alt / (1.6 * H));   // 높이 뜰수록 그림자는 작고 옅게
+    ctx.globalAlpha = 0.16 * this.alpha * (0.4 + 0.6 * hk);
     ctx.fillStyle = '#000';
     ctx.beginPath();
-    ctx.ellipse(this.x + ox - this.facing * 0.5 * H, this.y + oy, 1.9 * H, 0.14 * H, 0, 0, Math.PI * 2);
+    ctx.ellipse(this.x + ox - this.facing * 0.5 * H, this.y + oy, 1.9 * H * (0.5 + 0.5 * hk), 0.14 * H * (0.5 + 0.5 * hk), 0, 0, Math.PI * 2);
     ctx.fill();
     ctx.globalAlpha = 1;
   }
@@ -431,7 +491,7 @@ export class Dragon extends Unit {
     const H = this.H;
     ctx.save();
     ctx.globalAlpha = this.alpha;
-    ctx.translate(this.x + ox, this.y + oy);
+    ctx.translate(this.x + ox, this.y + oy - this.alt);
     ctx.scale(this.facing * H, H);
     ctx.lineCap = 'round'; ctx.lineJoin = 'round';
     drawDragon(ctx, this.P, this.def.colors, this.flash > 0);

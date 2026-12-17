@@ -215,7 +215,7 @@ export class World {
     const { ox, oy } = u.interp(a);
     const H = u.def.height * u.variance.scale;
     const w = Math.max(30, H * (u.def.bigUnit.w ?? 0.7)), h = 4;
-    const x = u.x + ox - w / 2, y = u.y + oy - H * u.def.bigUnit.y;
+    const x = u.x + ox - w / 2, y = u.y + oy - H * u.def.bigUnit.y - (u.alt || 0);
     ctx.save();
     ctx.globalAlpha = (t < HP_SHOW ? 1 : 1 - (t - HP_SHOW) / HP_FADE) * u.alpha;
     ctx.fillStyle = 'rgba(30,30,36,0.55)'; ctx.fillRect(x - 1, y - 1, w + 2, h + 2);
