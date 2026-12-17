@@ -66,6 +66,7 @@ let tool = 'soldier', prevTool = 'soldier', eraseBtn = null, palEl = null;
 createPalette(document.getElementById('palette'), [
   { label: '사람', items: [{ id: 'soldier', label: '솔져', icon: unitIcon('soldier', 40) }, { id: 'tanker', label: '방패병', icon: unitIcon('tanker', 40) }, { id: 'viking', label: '바이킹', icon: unitIcon('viking', 40) }] },
   { label: '동물', items: [{ id: 'ape', label: '고릴라', icon: unitIcon('ape', 40) }, { id: 'rhino', label: '코뿔소', icon: unitIcon('rhino', 40) }, { id: 'dog', label: '들개', icon: unitIcon('dog', 40) }, { id: 'chicken', label: '닭', icon: unitIcon('chicken', 40) }] },
+  { label: '신화', items: [{ id: 'dragon', label: '드래곤', icon: unitIcon('dragon', 40) }] },
   ...(DEV ? [{ label: '도구', items: [{ id: 'dummy', label: '허수아비' }, { id: 'hit', label: '때리기' }] }] : []),
 ], (id) => { tool = id; prevTool = id; setErase(false); });
 
@@ -107,7 +108,7 @@ dbg.innerHTML = `
   <label>스프링 f <span id="v-f"></span><input type="range" id="o-f" min="0.5" max="6" step="0.1"></label>
   <label>스프링 z <span id="v-z"></span><input type="range" id="o-z" min="0.1" max="1.5" step="0.05"></label>
   <label>팔꿈치 한계 <span id="v-e"></span><input type="range" id="o-e" min="5" max="120" step="5"></label>
-  <div class="row"><button id="b-1">1:3 테스트</button><button id="b-s">고릴라 vs 솔져</button><button id="b-20">20 vs 20</button><button id="b-100">100마리</button><button id="b-t">탱커 vs 솔져</button><button id="b-ta">탱커 vs 고릴라</button><button id="b-v">바이킹 vs 솔져</button><button id="b-vt">바이킹 vs 탱커</button><button id="b-va">바이킹 vs 고릴라</button><button id="b-r">코뿔소 vs 솔져</button><button id="b-rt">코뿔소 vs 탱커</button><button id="b-ra">코뿔소 vs 고릴라</button><button id="b-clr">지우기</button></div>`;
+  <div class="row"><button id="b-1">1:3 테스트</button><button id="b-s">고릴라 vs 솔져</button><button id="b-20">20 vs 20</button><button id="b-100">100마리</button><button id="b-t">탱커 vs 솔져</button><button id="b-ta">탱커 vs 고릴라</button><button id="b-v">바이킹 vs 솔져</button><button id="b-vt">바이킹 vs 탱커</button><button id="b-va">바이킹 vs 고릴라</button><button id="b-r">코뿔소 vs 솔져</button><button id="b-rt">코뿔소 vs 탱커</button><button id="b-ra">코뿔소 vs 고릴라</button><button id="b-d">드래곤 vs 솔져</button><button id="b-da">드래곤 vs 고릴라</button><button id="b-clr">지우기</button></div>`;
 const $ = (id) => document.getElementById(id);
 const sp = DEFS.ape.spring;
 $('o-f').value = sp.f; $('o-z').value = sp.z;
@@ -131,6 +132,8 @@ $('b-va').onclick = () => sceneVs('viking', 6, 'ape', 1);
 $('b-r').onclick = () => sceneVs('rhino', 2, 'soldier', 12);
 $('b-rt').onclick = () => sceneVs('rhino', 2, 'tanker', 4);
 $('b-ra').onclick = () => sceneVs('rhino', 1, 'ape', 2);
+$('b-d').onclick = () => sceneVs('dragon', 1, 'soldier', 14);
+$('b-da').onclick = () => sceneVs('dragon', 1, 'ape', 2);
 $('b-clr').onclick = () => world.clear();
 
 // 일시정지 / 속도 (스페이스바 = 일시정지 토글)
@@ -216,7 +219,9 @@ function act(x, y, first) {
   if (tool === 'erase') {
     for (const u of world.units) {
       if (u.remove) continue;
-      if ((u.x - x) ** 2 + (u.y - u.H * 0.5 - y) ** 2 < 46 * 46) u.remove = true;
+      // 큰 유닛(드래곤 등)은 판정을 몸 크기에 맞게 키움: 가로로 긴 타원
+      const sx = u.def.stretchX || 1, R = Math.max(46, u.radius * 1.4);
+      if (((u.x - x) / sx) ** 2 + (u.y - (u.H || 0) * 0.5 - (u.alt || 0) - y) ** 2 < R * R) u.remove = true;
     }
     return;
   }

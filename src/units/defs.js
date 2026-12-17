@@ -1,6 +1,8 @@
 // 유닛별 스탯과 공격 타이밍 (초)
 export const DEFS = {
   ape: {
+    fireResist: 0.35,
+    fireKnock: 0.1,      // 불에 밀리지 않음 (불 맞으며 돌진 가능)     // 불 피해 배율 (두꺼운 털·덩치: 드래곤 불에 덜 녹음)
     name: '고릴라',
     bigUnit: { y: 1.08, w: 0.62 },   // 빅유닛: 피격 시 머리 위 체력바 (y 높이·w 폭, ×H)
     height: 84,          // 기준 몸높이 H (px)
@@ -183,6 +185,7 @@ export const DEFS = {
     cooldown: 0.9,       // 다음 돌진까지
     chargeDamage: 70,    // 사람 외(고릴라 등)에게 뿔 정면 피해 (최고 속도 기준)
     chargeKnock: 520,
+    chargeKillKnock: 1400, // 뿔에 받쳐 즉사할 때 날아가는 힘 (일반 520의 약 2.7배)
     chargeStun: 1.2,
     hornW: 0.2,          // ×H, 뿔 정면 판정 반폭 (여기 걸린 사람: 솔져·바이킹 즉사, 탱커 규칙)
     sideW: 0.28,         // ×H, 몸통 옆 판정 반폭 (스치면 옆으로 튕김)
@@ -271,6 +274,41 @@ export const DEFS = {
       { body: '#b9723f', far: '#8f5329', wing: '#9a5a2e', comb: '#d8433a', beak: '#eaa83a', leg: '#e0a030', legFar: '#b98424' },   // 갈색 닭
       { body: '#5e554d', far: '#3f3832', wing: '#463f38', comb: '#d8433a', beak: '#eaa83a', leg: '#e0a030', legFar: '#b98424' },   // 검은 닭
     ],
+  },
+  dragon: {
+    name: '드래곤',
+    bigUnit: { y: 1.95, w: 1.2 },   // 빅유닛: 피격 시 머리 위 체력바
+    height: 62,          // 기준 길이 R (사용자: 78에서 20% 축소). 등 높이 약 0.9R, 몸길이(꼬리 끝~머리) 약 4.5R
+    hp: 1400,
+    stretchX: 2.2,       // 충돌 타원의 가로 배율 (몸이 길어서 다른 유닛이 몸 밑에 겹치지 않게)
+    mass: 25,            // 아주 무거움: 다른 유닛에 밀리지 않고, 맞아도 거의 안 밀림
+    speed: 66,           // px/s 걷기 (날지 않음)
+    lightArmor: 0.25,   // 총알 등 가벼운 공격 피해 배수 (비늘)
+    armor: 0.65,         // 그 밖의 공격 피해 배수 (방어력)
+    accel: 130,
+    decel: 230,
+    radius: 0.62,        // ×H
+    cooldown: 0.6,       // 공격 사이 쉬는 시간
+    biteRange: 1.75,     // ×H, 몸 중심에서 입까지 닿는 거리
+    fireMin: 2.1,        // ×H, 이보다 가까우면 불 대신 물기
+    fireMax: 6.5,        // ×H, 이 안이면 불을 뿜음
+    fireCooldown: 3.0,
+    tailR: 2.3,          // ×H, 꼬리 감지 반경 (엉덩이 기준)
+    fire: { windup: 0.5, strike: 3.0, recover: 0.4, len: 5.0, tick: 0.1, damage: 11, knock: 40, fear: 9, rate: 300 },   // 불: 초당 파티클 수 rate, len ×H
+    tail: { windup: 0.5, strike: 0.18, recover: 0.55, reach: 2.3, damage: 45, knock: 1300, stun: 0.8, cooldown: 1.3 },
+    bite: { windup: 0.4, strike: 0.12, recover: 0.5, damage: 75, knock: 220, stun: 0.5 },
+    flyDist: 5.5,          // ×H, 목표가 이보다 멀면 날아서 다가감
+    landDist: 3.6,       // ×H, 이 거리까지 다가가면 내려앉음
+    flySpeed: 300,       // px/s 비행 속도 (걷기 66의 약 5.7배, 이전 150의 2.5배)
+    flyAccel: 520,
+    land: { r: 2.3, damage: 40, knock: 700, stun: 0.7 },   // 착지 충격: 반경 ×H, 바깥으로 밀어냄
+    flyAlt: 1.5,         // ×H, 순항 높이
+    takeoffTime: 0.8,
+    flyMax: 4,          // 초, 한 번에 나는 최대 시간
+    flyCooldown: 4,      // 착지 후 다시 날기까지
+    iconScale: 0.4,
+    spring: { f: 1.6, z: 0.5 },
+    colors: { body: '#42424c', far: '#2b2b33', wing: '#b0293d', wingFar: '#6e1826', spike: '#15151a', horn: '#ece0bf', eye: '#c9c2ea' },
   },
   dummy: {
     name: '허수아비',

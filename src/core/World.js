@@ -8,6 +8,7 @@ import { Soldier } from '../units/Soldier.js';
 import { Tanker } from '../units/Tanker.js';
 import { Viking } from '../units/Viking.js';
 import { Rhino } from '../units/Rhino.js';
+import { Dragon } from '../units/Dragon.js';
 import { Dog } from '../units/Dog.js';
 import { Chicken } from '../units/Chicken.js';
 import { Unit } from '../units/Unit.js';
@@ -22,7 +23,7 @@ export const TEAMS = [
 
 const NONE = [];
 const byId = (a, b) => a.id - b.id;
-const TYPES = { ape: Ape, dummy: Dummy, soldier: Soldier, tanker: Tanker, viking: Viking, rhino: Rhino, dog: Dog, chicken: Chicken };
+const TYPES = { ape: Ape, dummy: Dummy, soldier: Soldier, tanker: Tanker, viking: Viking, rhino: Rhino, dog: Dog, chicken: Chicken, dragon: Dragon };
 
 const HP_SHOW = 1.6, HP_FADE = 0.4;   // 체력바 보이는 시간 / 사라지는 시간 (초)
 
@@ -145,8 +146,9 @@ export class World {
       for (const u of us) if (u.alive) this.grid.insert(u);
       for (const u of us) {
         if (!u.alive) continue;
-        this.grid.query(u.x, u.y, Math.max((u.radius + maxR) * 0.85, (u.def.personal || 0) * u.def.height), (o) => {   // 겹칠 수 있는 최대 거리만 검사
+        this.grid.query(u.x, u.y, Math.max((u.radius + maxR) * 0.85 * 2.4, (u.def.personal || 0) * u.def.height), (o) => {   // 겹칠 수 있는 최대 거리만 검사
           if (o === u || !o.alive || o.id < u.id) return;
+          if ((u.alt || 0) > 14 || (o.alt || 0) > 14) return;   // 공중에 뜬 유닛은 지상 유닛과 부딪히지 않음
           const base = (u.radius + o.radius) * 0.85;
           let rr = base, soft = false, fy = 1.6;
           if (u.type === o.type && u.def.personal) {
@@ -154,7 +156,8 @@ export class World {
             const pr = u.def.personal * u.def.height * (u.target || o.target ? 0.7 : 1);
             if (pr > rr) { rr = pr; soft = true; fy = 1.2; }
           }
-          const dx = o.x - u.x, dy = (o.y - u.y) * fy;
+          const sx = u.type !== o.type ? Math.max(u.def.stretchX || 1, o.def.stretchX || 1) : 1;   // 몸이 긴 유닛(드래곤)은 가로로 길쭉한 타원으로 충돌
+          const dx = (o.x - u.x) / sx, dy = (o.y - u.y) * fy;
           const d = Math.hypot(dx, dy);
           if (d >= rr) return;
           const nx = d > 0.001 ? dx / d : 1, ny = d > 0.001 ? dy / d : 0;
@@ -163,8 +166,8 @@ export class World {
           const mu = u.def.mass ?? 1, mo = o.def.mass ?? 1;
           let wu = mo / (mu + mo), wo = mu / (mu + mo);
           if (mu >= mo * 3) { wu = 0; wo = 1; } else if (mo >= mu * 3) { wu = 1; wo = 0; }   // 훨씬 무거운 쪽은 안 밀림 (닭 떼가 고릴라를 밀어내는 현상 방지)
-          u.x -= nx * push * wu; u.y -= (ny * push * wu) / fy;
-          o.x += nx * push * wo; o.y += (ny * push * wo) / fy;
+          u.x -= nx * push * wu * sx; u.y -= (ny * push * wu) / fy;
+          o.x += nx * push * wo * sx; o.y += (ny * push * wo) / fy;
         });
       }
     }
@@ -214,7 +217,7 @@ export class World {
     const { ox, oy } = u.interp(a);
     const H = u.def.height * u.variance.scale;
     const w = Math.max(30, H * (u.def.bigUnit.w ?? 0.7)), h = 4;
-    const x = u.x + ox - w / 2, y = u.y + oy - H * u.def.bigUnit.y;
+    const x = u.x + ox - w / 2, y = u.y + oy - H * u.def.bigUnit.y - (u.alt || 0);
     ctx.save();
     ctx.globalAlpha = (t < HP_SHOW ? 1 : 1 - (t - HP_SHOW) / HP_FADE) * u.alpha;
     ctx.fillStyle = 'rgba(30,30,36,0.55)'; ctx.fillRect(x - 1, y - 1, w + 2, h + 2);

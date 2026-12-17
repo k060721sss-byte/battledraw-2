@@ -12,7 +12,8 @@ export function unitIcon(type, size = 30) {
     const S = 240, big = document.createElement('canvas');
     big.width = big.height = S;
     const g = big.getContext('2d');
-    g.translate(S / 2, S * 0.7); g.scale(1.6, 1.6);
+    const sc = 1.6 * (u.def.iconScale ?? 1);
+    g.translate(S / 2, S * 0.7); g.scale(sc, sc);
     u.draw(g, 0);
     const d = g.getImageData(0, 0, S, S).data;
     let x0 = S, y0 = S, x1 = 0, y1 = 0;
