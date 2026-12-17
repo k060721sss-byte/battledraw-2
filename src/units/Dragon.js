@@ -103,8 +103,16 @@ export class Dragon extends Unit {
         this.fireBase = lerp(this.fireBase || 0, want, Math.min(1, dt * (close ? 3 : st === 'windup' ? 8 : 10)));
         // 여러 대상: 고개를 좌우로(깊이 방향 ±약 30°) 돌려 훑으며 갈김. 대상이 하나면 거의 고정
         if (st === 'strike') {
-          if (this.fireAmp === undefined) { let n = 0; const fmx = this.def.fireMax * H; this.world.grid.query(this.x + this.facing * fmx * 0.5, this.y, fmx * 0.6, (o) => { if (o !== this && o.alive && isFoe(this, o) && (o.x - this.x) * this.facing > 0) n++; }); this.fireAmp = n >= 2 ? 0.58 : 0.12; }
-          this.fireSlope = this.fireBase + Math.sin(clamp(this.stateTime / this.def.fire.strike, 0, 1) * Math.PI * 2 - Math.PI / 2 + Math.PI / 2) * this.fireAmp;
+          if (this.fireAmp === undefined) {   // 앞쪽 적들의 방향 범위를 구해 그 사이만 훑음
+            let lo = 9, hi = -9, n = 0; const fmx = this.def.fireMax * H;
+            this.world.grid.query(this.x + this.facing * fmx * 0.5, this.y, fmx * 0.6, (o) => {
+              if (o === this || !o.alive || !isFoe(this, o)) return;
+              const ax = (o.x - this.x) * this.facing; if (ax < -0.5 * H) return;
+              const sl = clamp((o.y - this.y) / Math.max(1.8 * H, ax + 1.1 * H), -0.8, 0.8); lo = Math.min(lo, sl); hi = Math.max(hi, sl); n++;
+            });
+            this.fireMid = n ? (lo + hi) / 2 : 0; this.fireAmp = n >= 2 ? clamp((hi - lo) / 2 + 0.1, 0.12, 0.6) : 0.1;
+          }
+          this.fireSlope = (this.fireMid || 0) + Math.sin(clamp(this.stateTime / this.def.fire.strike, 0, 1) * Math.PI * 2 - Math.PI / 2 + Math.PI / 2) * this.fireAmp;
         } else { this.fireSlope = this.fireBase; this.fireAmp = undefined; }
       }
       if (st === 'strike' && this.atk === 'fire') {
@@ -228,9 +236,9 @@ export class Dragon extends Unit {
   pickAttack(t, fx, ady, biteR) {
     const d = this.def, H = this.H, f = this.facing;
     if (this.fireCD <= 0 && fx >= 0) {   // 근접에 3명 이상이면 무조건 불
-      let near = 0, side = 0;
-      this.world.grid.query(this.x, this.y, 3.2 * H, (o) => { if (o !== this && o.alive && isFoe(this, o) && Math.hypot(o.x - this.x, (o.y - this.y) * 1.6) < 3 * H) { near++; side += Math.sign(o.x - this.x); } });
-      if (near >= 3) { this.crowdSide = side; return 'fire'; }
+      let L = 0, R = 0;   // 몸 앞쪽(좌/우)으로 확실히 벗어난 적만 셈. 몸 밑·바로 옆에 겹친 적은 꼬리·물기 담당
+      this.world.grid.query(this.x, this.y, 3.2 * H, (o) => { if (o !== this && o.alive && isFoe(this, o) && Math.hypot(o.x - this.x, (o.y - this.y) * 1.6) < 3 * H) { const dx = o.x - this.x; if (dx > 0.6 * H) R++; else if (dx < -0.6 * H) L++; } });
+      if (R >= 3 || L >= 3) { this.crowdSide = R >= L ? 1 : -1; return 'fire'; }
     }
     if (this.tailCD <= 0) {
       let n = 0, behind = false;
@@ -291,8 +299,8 @@ export class Dragon extends Unit {
     w.grid.query(this.x + f * (1.1 + d.fire.len / 2) * H, this.y, len / 2 + 2 * H, (o) => {
       if (o === this || !o.alive || !isFoe(this, o)) return;
       const ax = (o.x - x0) * f;
-      if (ax < -o.radius || ax > len + o.radius) return;
-      const half = (0.36 + 0.5 * clamp(ax / len, 0, 1)) * H + o.radius;
+      if (ax < -1.7 * H - o.radius || ax > len + o.radius) return;   // 입 뒤(몸 밑·몸통 옆에 붙은 적)도 포함
+      const half = (ax < 0 ? 0.85 : 0.36 + 0.5 * clamp(ax / len, 0, 1)) * H + o.radius;
       if (Math.abs(o.y - this.y - (ax + 1.1 * H) * slope) * 1.5 > half) return;   // 비스듬히 뿜은 불줄기 기준
       o.takeHit(d.fire.damage * rnd(0.9, 1.1), f, (o.y - this.y) * 0.01, d.fire.knock, true);
       if (o.fear !== undefined && o.alive) addFear(o, d.fire.fear);
