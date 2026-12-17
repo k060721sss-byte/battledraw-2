@@ -95,6 +95,7 @@ export class Dragon extends Unit {
       if (st === 'windup' && this.atk === 'bite' && t) this.facing = Math.sign(t.x - this.x) || this.facing;
       // 공격 중에도 목표 쪽(위아래 깊이)으로 조금씩 몸을 틀어 따라감 → 정면에 서 있지 않아도 맞음
       if (t && st !== 'recover') dvy = clamp((t.y - this.y) * 2.5, -40, 40);
+      if (this.air) this.flyT = (this.flyT || 0) + dt;   // 공중에서 공격하는 시간도 비행 시간에 포함 (안 그러면 적이 많을 때 영영 착지 안 함)
       if (this.air && st !== 'recover') dvx = (this.escMode ? Math.sign(this.escX - this.x) : this.facing) * d.speed * 0.6;
       if (this.atk === 'fire' && t && st !== 'recover') {   // 불은 목표 쪽으로 비스듬히
         const lead = st === 'windup' ? 0.45 + (this.def.fire.windup - this.stateTime) : 0.45;   // 불이 닿을 때쯤 목표가 있을 곳을 겨냥
@@ -250,7 +251,8 @@ export class Dragon extends Unit {
         if (t && this.fireCD <= 0 && fx2 > d.fireMin * H && fx2 < d.fireMax * H && Math.abs(dy) * 1.6 < 1.6 * H + t.radius) {   // 날면서 사정거리에 들어오면 불
           this.atk = 'fire'; this.air = true; this.setState('windup'); SFX.rhinoCharge(this.x + this.facing * H); return true;
         }
-        if (!this.escMode && dist < d.landDist * H) this.setState('land');
+        let under = 0; if (!this.escMode) this.world.grid.query(this.x, this.y, 2.6 * H, (o) => { if (o !== this && o.alive && isFoe(this, o) && Math.hypot(o.x - this.x, (o.y - this.y) * 1.6) < 2.2 * H) under++; });
+        if (!this.escMode && (dist < d.landDist * H || under >= 3)) this.setState('land');   // 목표 근처이거나 발밑에 무리가 있으면 착지 (착지 충격으로 쓸어버림)
         else { const sp = this.escMode ? 0.55 : 1; dvx = (mx / l) * d.flySpeed * vs * sp; dvy = (my / l) * d.flySpeed * vs * sp; }
       }
     } else {
