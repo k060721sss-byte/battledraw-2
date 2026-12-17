@@ -1,0 +1,15 @@
+name: Deploy test branch
+# test 브랜치에 푸시하면 main 기준의 배포 워크플로를 다시 실행 (github-pages 환경이 main에서만 배포를 허용하기 때문)
+on:
+  push:
+    branches: [test]
+permissions:
+  actions: write
+  contents: read
+jobs:
+  trigger:
+    runs-on: ubuntu-latest
+    steps:
+      - run: gh workflow run deploy.yml --repo "$GITHUB_REPOSITORY" --ref main
+        env:
+          GH_TOKEN: ${{ github.token }}
