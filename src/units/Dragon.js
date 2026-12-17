@@ -270,7 +270,7 @@ export class Dragon extends Unit {
       this.fireAcc -= 1;
       const sp = rnd(560, 880) * sc, side = rnd(-35, 35) * sc, ca = Math.cos(ha), sa = Math.sin(ha);
       w.particles.spawn({ kind: 'custom', drawFn: drawFlame, k: 0, x: mx + rnd(-3, 3) * sc, y: this.y + 0.001 + rnd(-1, 1), z: mz + rnd(-3, 3) * sc,
-        vx: f * ca * sp, vy: side + ca * sp * (this.fireSlope || 0), vz: -sa * sp, drag: 1.4, gravity: -rnd(70, 110) * sc, bounce: 0, maxLife: rnd(0.5, 0.95), size: rnd(7, 11) * sc, layer: 'top' });
+        vx: f * ca * sp, vy: side + ca * sp * (this.fireSlope || 0), vz: -sa * sp, drag: 1.4, gravity: -rnd(25, 45) * sc, bounce: 0, maxLife: rnd(0.5, 0.95), size: rnd(7, 11) * sc, layer: 'top' });
     }
     if (Math.random() < dt * 24) {
       const sp = rnd(500, 780) * sc, ca = Math.cos(ha), sa = Math.sin(ha);
@@ -485,8 +485,8 @@ export class Dragon extends Unit {
     // 불 겨냥 각도: 목표까지 거리로 정함 (멀수록 수평에 가깝게)
     const t = this.target;
     if (st === 'windup' && a === 'fire' && t) {
-      const dist = Math.max(1.7 * H, Math.abs(t.x - this.x) - 1.3 * H);
-      this.fireAim = clamp(Math.atan2(0.95 * H + this.alt, dist) / D - 4, 2, 32);
+      const dist = Math.max(1.1 * H, Math.abs(t.x - this.x) - 1.3 * H);
+      this.fireAim = clamp(Math.atan2(0.95 * H + this.alt, dist) / D - 4, 2, 42);
     } else if (this.fireAim === undefined) this.fireAim = 14;
   }
 
