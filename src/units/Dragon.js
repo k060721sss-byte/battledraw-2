@@ -98,8 +98,9 @@ export class Dragon extends Unit {
       if (this.atk === 'fire' && t && st !== 'recover') {   // 불은 목표 쪽으로 비스듬히
         const lead = st === 'windup' ? 0.45 + (this.def.fire.windup - this.stateTime) : 0.45;   // 불이 닿을 때쯤 목표가 있을 곳을 겨냥
         const py = t.y + (t.vy + t.ky) * lead, px = t.x + (t.vx + t.kx) * lead;
-        const want = clamp((py - this.y) / Math.max(1.8 * H, (px - this.x) * this.facing), -0.8, 0.8);
-        this.fireSlope = lerp(this.fireSlope || 0, want, Math.min(1, dt * (st === 'windup' ? 8 : 10)));
+        const close = Math.abs(px - this.x) < 2.6 * H;   // 바짝 붙은 적: 불이 좌우로 휘청이지 않게 각도를 좁히고 천천히 따라감
+        const want = clamp((py - this.y) / Math.max(1.8 * H, (px - this.x) * this.facing), close ? -0.3 : -0.8, close ? 0.3 : 0.8);
+        this.fireSlope = lerp(this.fireSlope || 0, want, Math.min(1, dt * (close ? 3 : st === 'windup' ? 8 : 10)));
       }
       if (st === 'strike' && this.atk === 'fire') {
         this.fireTick(dt);
@@ -116,7 +117,7 @@ export class Dragon extends Unit {
       // 멀리 있는 적에게는 날아서 다가감
       if (this.flyCD <= 0 && fx > d.flyDist * H && Math.hypot(dx, dy) > d.flyDist * H) { this.setState('takeoff'); this.flyCD = 0; this.computePose(dt); return; }
       const pick = this.cooldown <= 0 ? this.pickAttack(t, fx, ady, biteR) : null;
-      if (pick) { this.atk = pick; this.setState('windup'); this.hitSet = null; if (pick === 'fire') SFX.rhinoCharge(this.x + f * H); }
+      if (pick) { if (pick === 'fire' && this.crowdSide) { this.facing = this.crowdSide > 0 ? 1 : -1; } this.crowdSide = 0; this.atk = pick; this.setState('windup'); this.hitSet = null; if (pick === 'fire') SFX.rhinoCharge(this.x + f * H); }
       else {
         // 접근: 불이 준비됐으면 사정거리 안쪽까지만, 아니면 물 수 있는 거리까지. 줄(y)도 맞춤
         const stopX = this.fireCD <= 0 ? d.fireMax * H * 0.8 : biteR * 0.9;
@@ -222,9 +223,9 @@ export class Dragon extends Unit {
   pickAttack(t, fx, ady, biteR) {
     const d = this.def, H = this.H, f = this.facing;
     if (this.fireCD <= 0 && fx >= 0) {   // 근접에 3명 이상이면 무조건 불
-      let near = 0;
-      this.world.grid.query(this.x, this.y, 3.2 * H, (o) => { if (o !== this && o.alive && isFoe(this, o) && Math.hypot(o.x - this.x, (o.y - this.y) * 1.6) < 3 * H) near++; });
-      if (near >= 3) return 'fire';
+      let near = 0, side = 0;
+      this.world.grid.query(this.x, this.y, 3.2 * H, (o) => { if (o !== this && o.alive && isFoe(this, o) && Math.hypot(o.x - this.x, (o.y - this.y) * 1.6) < 3 * H) { near++; side += Math.sign(o.x - this.x); } });
+      if (near >= 3) { this.crowdSide = side; return 'fire'; }
     }
     if (this.tailCD <= 0) {
       let n = 0, behind = false;
@@ -434,7 +435,7 @@ export class Dragon extends Unit {
     let head = cur.head, jaw = cur.jaw;
     if (st === 'strike' && a === 'fire') {
       // 불: 목표 쪽 지면으로 살짝 내려 겨누고, 좌우 위아래로 훑음
-      const sweep = Math.sin(clamp(ts / d.fire.strike, 0, 1) * Math.PI * 2) * 7;
+      const sweep = Math.sin(clamp(ts / d.fire.strike, 0, 1) * Math.PI * 2) * 3.5;
       head = this.fireAim - sumA(nk) + sweep;
     }
     if (st === 'strike' && a === 'bite') jaw = lerp(cur.jaw, 0, ease(ts / d.bite.strike));
