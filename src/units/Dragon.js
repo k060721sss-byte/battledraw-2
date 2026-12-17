@@ -196,7 +196,7 @@ export class Dragon extends Unit {
     if (s2 === 'windup' && ts >= (this.air ? T.windup * 0.35 : T.windup)) {   // 공중에선 준비 동작을 짧게 (날면서 바로 뿜음)
       this.setState('strike'); this.onStrikeStart(); }
     else if (s2 === 'strike' && ts >= (a === 'fire' ? this.fireDur() : T.strike)) { this.onStrikeEnd(); this.setState('recover'); }
-    else if (s2 === 'recover' && ts >= T.recover) { this.cooldown = d.cooldown * this.variance.cooldown; this.atk = null; if (this.escape) { this.escape = false; this.beginEscape(); } else if (this.air) { this.air = false; this.hdg = undefined; this.setState((this.flyT || 0) > d.flyMax && !this.escMode ? 'land' : 'fly'); /* 최대 비행시간을 넘기면 불 끝나고 착륙 */ } else this.setState('idle'); }
+    else if (s2 === 'recover' && ts >= T.recover) { this.cooldown = d.cooldown * this.variance.cooldown; this.atk = null; if (this.escape) { this.escape = false; this.beginEscape(); } else if (this.air) { this.air = false; this.hdg = undefined; this.setState(((this.flyT || 0) > d.flyMax && !this.escMode) || !(this.target && this.target.alive) && !this.escMode ? 'land' : 'fly'); /* 최대 비행시간을 넘기면 불 끝나고 착륙 */ } else this.setState('idle'); }
     else if (s2 === 'hit' && ts >= Math.max(0.3, this.stunDur || 0)) { this.stunDur = 0; this.setState('idle'); }
 
     // 걸음: 위상 기반 사족 보행. 디딤 구간에서 발이 몸 속도로 뒤로 → 땅에 붙어 보임
@@ -211,6 +211,11 @@ export class Dragon extends Unit {
         SFX.rhinoStep(this.x); this.world.camera.shake(0.9);
         FX.dust(this.world.particles, this.x + this.facing * 0.4 * H, this.y + 0.02 * H, 2, 0.7);
       }
+    }
+    // 적이 없어 쉴 때 가끔 꼬리를 한 번씩 휘적
+    if (!this.attacking && !t && this.alt < 1) {
+      this.wagT = (this.wagT === undefined ? rnd(1, 3) : this.wagT) - dt;
+      if (this.wagT <= 0) { this.sTail.impulse(rnd(0.5, 1) * (Math.random() < 0.5 ? -9 : 9)); this.sBob.impulse(0.15); this.wagT = rnd(3, 6); }
     }
     // 가끔 날개 파닥 (쉴 때만)
     if (!this.attacking && st !== 'move') {
@@ -412,7 +417,7 @@ export class Dragon extends Unit {
       if (ax < -1.7 * H - o.radius || ax > len + o.radius) return;   // 입 뒤(몸 밑·몸통 옆에 붙은 적)도 포함
       const half = (ax < 0 ? 0.85 : 0.36 + 0.5 * clamp(ax / len, 0, 1)) * H + o.radius;
       if (Math.abs(o.y - this.y - (ax + 1.1 * H) * slope) * 1.5 > half) return;   // 비스듬히 뿜은 불줄기 기준
-      o.takeHit(d.fire.damage * rnd(0.9, 1.1), f, (o.y - this.y) * 0.01, d.fire.knock, true);
+      o.takeHit(d.fire.damage * (o.def.fireResist ?? 1) * rnd(0.9, 1.1), f, (o.y - this.y) * 0.01, d.fire.knock * (o.def.fireKnock ?? 1), true);
       if (o.fear !== undefined && o.alive) addFear(o, d.fire.fear);
       o.freeze = Math.max(o.freeze, 1); hit++;
     });
