@@ -60,7 +60,7 @@ export class Dragon extends Unit {
     this.flutter = -rnd(3, 8);          // 음수면 대기 중, 0 이상이면 날개를 파닥이는 중
     this.cooldown = rnd(0.05, 0.25);
     this.fireCD = 0;   // 처음 사정거리에 들어오면 바로 불
-    this.escCD = 0; this.escMode = false; this.escape = false;
+    this.escCD = 0; this.recentHit = 0; this.escMode = false; this.escape = false;
     this.tailCD = 0;
     this.alt = 0;                     // 날 때 지면에서 뜬 높이(px)
     this.flyCD = rnd(0, 2);
@@ -82,9 +82,9 @@ export class Dragon extends Unit {
 
     if (!this.attacking) {
       this.retarget -= dt;
-      if (this.retarget <= 0 || (this.target && !this.target.alive)) { this.retarget = 0.5; this.target = findTarget(this, this.world.units); }
+      if (this.retarget <= 0 || (this.target && !this.target.alive)) { this.retarget = 0.5; this.target = this.pickTarget() || findTarget(this, this.world.units); }
     }
-    this.cooldown -= dt; this.fireCD -= dt; this.tailCD -= dt; this.flyCD -= dt; this.escCD -= dt;
+    this.cooldown -= dt; this.fireCD -= dt; this.tailCD -= dt; this.flyCD -= dt; this.escCD -= dt; this.recentHit -= dt;
     const t = this.target && this.target.alive ? this.target : null;
     if (this.flightStep(dt, t)) { this.computePose(dt); return; }
     let dvx = 0, dvy = 0, acc = d.accel;
@@ -158,7 +158,8 @@ export class Dragon extends Unit {
       const f = this.facing, fx = dx * f, ady = Math.abs(dy) * 1.6;
       const biteR = d.biteRange * H + t.radius;
       // 멀리 있는 적에게는 날아서 다가감
-      if (this.flyCD <= 0 && Math.hypot(dx, dy * 1.2) > d.flyDist * H) { this.setState('takeoff');   // 방향 무관: 세로로 먼 적에게도 날아감 (세로 화면)
+      if (this.flyCD <= 0 && Math.hypot(dx, dy * 1.2) > (this.recentHit > 0 ? 2.6 : d.flyDist) * H) {   // 방향 무관, 맞고 있을 땐 더 가까워도 날아서 반격
+        this.setState('takeoff');
         this.flyCD = 0; this.computePose(dt); return; }
       const pick = this.cooldown <= 0 ? this.pickAttack(t, fx, ady, biteR) : null;
       if (pick) { if (pick === 'fire' && this.crowdSide) { this.facing = this.crowdSide > 0 ? 1 : -1; } this.crowdSide = 0; this.atk = pick; this.setState('windup'); this.hitSet = null; if (pick === 'fire') SFX.rhinoCharge(this.x + f * H); }
@@ -217,6 +218,24 @@ export class Dragon extends Unit {
       else { this.flutter += dt; if (this.flutter > 1.3) this.flutter = -rnd(4, 10); }
     } else if (this.flutter > 0) this.flutter = -rnd(4, 10);
     this.computePose(dt);
+  }
+
+  // 목표 고르기: 가까운 한두 명이 아니라 적이 몰려 있는 무리를 우선 (나를 때리는 큰 무리를 놔두고 외톨이를 쫓지 않음)
+  pickTarget() {
+    const H = this.H, cs = 3 * H, cells = new Map(), foes = [];
+    for (const o of this.world.units) {
+      if (o === this || !o.alive || !isFoe(this, o)) continue;
+      foes.push(o); const k = Math.floor(o.x / cs) * 4096 + Math.floor(o.y / cs); cells.set(k, (cells.get(k) || 0) + 1);
+    }
+    let best = null, bs = -1e9;
+    for (const o of foes) {
+      const cx = Math.floor(o.x / cs), cy = Math.floor(o.y / cs); let n = 0;
+      for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) n += cells.get((cx + a) * 4096 + cy + b) || 0;
+      const dist = Math.hypot(o.x - this.x, (o.y - this.y) * 1.4) / H;
+      const sc = n * 1.0 - dist * 0.35 + (o === this.target ? 1.5 : 0);
+      if (sc > bs) { bs = sc; best = o; }
+    }
+    return best;
   }
 
   fireDur() { return this.def.fire.strike * (this.air ? 0.5 : 1); }   // 공중 사격은 짧게 (지나치며 멀리 벗어나지 않게)
@@ -438,7 +457,8 @@ export class Dragon extends Unit {
 
   // 비늘: 총알 같은 가벼운 공격은 많이 튕겨냄 (느리게 걸어 다가가는 동안 버티게)
   takeHit(dmg, dirx, diry, force, light = false) {
-    if (this.alt > 14) return;   // 공중에 떠 있으면 지상 유닛의 공격은 닿지 않음
+    this.recentHit = 2;
+    if (this.alt > 14 && !(light && Math.random() < 0.25)) return;   // 공중에선 근접은 닿지 않고, 총알만 낮은 확률(25%)로 맞음
     dmg *= light ? this.def.lightArmor : this.def.armor;
     super.takeHit(dmg, dirx, diry, force, light);
   }
