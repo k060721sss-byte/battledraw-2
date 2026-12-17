@@ -185,6 +185,7 @@ export const DEFS = {
     cooldown: 0.9,       // 다음 돌진까지
     chargeDamage: 70,    // 사람 외(고릴라 등)에게 뿔 정면 피해 (최고 속도 기준)
     chargeKnock: 520,
+    chargeKillKnock: 1400, // 뿔에 받쳐 즉사할 때 날아가는 힘 (일반 520의 약 2.7배)
     chargeStun: 1.2,
     hornW: 0.2,          // ×H, 뿔 정면 판정 반폭 (여기 걸린 사람: 솔져·바이킹 즉사, 탱커 규칙)
     sideW: 0.28,         // ×H, 몸통 옆 판정 반폭 (스치면 옆으로 튕김)

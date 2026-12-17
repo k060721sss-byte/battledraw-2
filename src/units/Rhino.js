@@ -219,10 +219,10 @@ export class Rhino extends Unit {
         const kx = c - s * sd * 0.35, ky = s + c * sd * 0.35;
         if (o.type === 'tanker') {
           if (o.shieldOn) this.flingShield(o, sd);
-          if (Math.random() < d.tankerKill) o.takeHit(o.hp + 999, kx, ky * 2, d.chargeKnock * pow);
+          if (Math.random() < d.tankerKill) o.takeHit(o.hp + 999, kx, ky * 2, d.chargeKillKnock * pow);   // 즉사: 크게 날아감
           else { o.takeHit(d.sideDamage, kx, ky * 2, d.chargeKnock * pow * 0.6); if (o.alive) o.stun?.(d.tankerStun); }
         } else if (human) {
-          o.takeHit(o.hp + 999, kx, ky * 2, d.chargeKnock * pow);
+          o.takeHit(o.hp + 999, kx, ky * 2, d.chargeKillKnock * pow);   // 즉사: 크게 날아감
         } else {
           o.takeHit(d.chargeDamage * matchup('rhino', o.type) * pow * rnd(0.9, 1.1), kx, ky * 2, d.chargeKnock * pow);
           if (o.alive && o.type !== 'ape') o.stun?.(d.chargeStun);
