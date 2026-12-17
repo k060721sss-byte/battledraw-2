@@ -219,7 +219,9 @@ function act(x, y, first) {
   if (tool === 'erase') {
     for (const u of world.units) {
       if (u.remove) continue;
-      if ((u.x - x) ** 2 + (u.y - u.H * 0.5 - y) ** 2 < 46 * 46) u.remove = true;
+      // 큰 유닛(드래곤 등)은 판정을 몸 크기에 맞게 키움: 가로로 긴 타원
+      const sx = u.def.stretchX || 1, R = Math.max(46, u.radius * 1.4);
+      if (((u.x - x) / sx) ** 2 + (u.y - (u.H || 0) * 0.5 - (u.alt || 0) - y) ** 2 < R * R) u.remove = true;
     }
     return;
   }

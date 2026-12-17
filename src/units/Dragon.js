@@ -91,12 +91,16 @@ export class Dragon extends Unit {
     const st = this.state;
 
     if (this.attacking) {
-      acc = d.decel;
+      acc = this.air ? d.flyAccel : d.decel;
       if (st === 'windup' && this.atk === 'bite' && t) this.facing = Math.sign(t.x - this.x) || this.facing;
       // 공격 중에도 목표 쪽(위아래 깊이)으로 조금씩 몸을 틀어 따라감 → 정면에 서 있지 않아도 맞음
       if (t && st !== 'recover') dvy = clamp((t.y - this.y) * 2.5, -40, 40);
       if (this.air) this.flyT = (this.flyT || 0) + dt;   // 공중에서 공격하는 시간도 비행 시간에 포함 (안 그러면 적이 많을 때 영영 착지 안 함)
-      if (this.air && st !== 'recover') dvx = (this.escMode ? Math.sign(this.escX - this.x) : this.facing) * d.speed * 0.6;
+      if (this.air && st !== 'recover') {   // 날면서 쏠 때도 속도를 거의 안 줄이고 계속 날아감
+        const spd = d.flySpeed * this.variance.speed * (this.escMode ? 0.55 : 0.75);
+        if (this.escMode) { dvx = Math.sign(this.escX - this.x) * spd; dvy = clamp((this.escY - this.y) * 2, -spd, spd); }
+        else if (t) { const mx = t.x - this.x, my = t.y - this.y, l = Math.hypot(mx, my) || 1, sl = clamp(l / (d.landDist * H), 0.25, 1); dvx = (mx / l) * spd * sl; dvy = (my / l) * spd * sl; }
+      }
       if (this.atk === 'fire' && t && st !== 'recover') {   // 불은 목표 쪽으로 비스듬히
         const lead = st === 'windup' ? 0.45 + (this.def.fire.windup - this.stateTime) : 0.45;   // 불이 닿을 때쯤 목표가 있을 곳을 겨냥
         const py = t.y + (t.vy + t.ky) * lead, px = t.x + (t.vx + t.kx) * lead;
@@ -180,7 +184,8 @@ export class Dragon extends Unit {
     // 공격 단계 전환
     const a = this.atk, ts = this.stateTime, s2 = this.state;
     const T = d[a] || d.fire;
-    if (s2 === 'windup' && ts >= T.windup) { this.setState('strike'); this.onStrikeStart(); }
+    if (s2 === 'windup' && ts >= (this.air ? T.windup * 0.35 : T.windup)) {   // 공중에선 준비 동작을 짧게 (날면서 바로 뿜음)
+      this.setState('strike'); this.onStrikeStart(); }
     else if (s2 === 'strike' && ts >= T.strike) { this.onStrikeEnd(); this.setState('recover'); }
     else if (s2 === 'recover' && ts >= T.recover) { this.cooldown = d.cooldown * this.variance.cooldown; this.atk = null; if (this.escape) { this.escape = false; this.beginEscape(); } else if (this.air) { this.air = false; this.setState('fly'); } else this.setState('idle'); }
     else if (s2 === 'hit' && ts >= Math.max(0.3, this.stunDur || 0)) { this.stunDur = 0; this.setState('idle'); }
