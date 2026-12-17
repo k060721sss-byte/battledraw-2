@@ -282,7 +282,12 @@ function adaptQuality(real) {
   const nd = Math.max(1, DPR_MAX * q);
   if (Math.abs(nd - dpr) > 0.01) { resize(); buildPaper(); }
 }
+let errN = 0;
 function frame(now) {
+  requestAnimationFrame(frame);   // 먼저 예약: 한 프레임에서 예외가 나도 게임이 멈추지 않게
+  try { step(now); } catch (e) { if (errN++ < 5) console.error(e); }
+}
+function step(now) {
   const real = Math.min(0.25, (now - last) / 1000);
   last = now;
   fpsAcc += real; fpsN++;
@@ -304,7 +309,6 @@ function frame(now) {
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   if (hudT++ % 10 === 0) hud(fps);
   updateTimer();
-  requestAnimationFrame(frame);
 }
 if (DEV) scene1();
 window.__world = world; window.__scenes = { scene1, sceneSoldier, sceneN, sceneTanker }; window.__zoom = ZOOM;
