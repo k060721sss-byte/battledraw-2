@@ -484,8 +484,8 @@ export class Dragon extends Unit {
     // 불 겨냥 각도: 목표까지 거리로 정함 (멀수록 수평에 가깝게)
     const t = this.target;
     if (st === 'windup' && a === 'fire' && t) {
-      const dist = Math.max(1.2 * H, Math.abs(t.x - this.x) - 1.3 * H);
-      this.fireAim = clamp(Math.atan2(0.95 * H + this.alt, dist) / D - 4, 2, 40);
+      const dist = Math.max(1.7 * H, Math.abs(t.x - this.x) - 1.3 * H);
+      this.fireAim = clamp(Math.atan2(0.95 * H + this.alt, dist) / D - 4, 2, 32);
     } else if (this.fireAim === undefined) this.fireAim = 14;
   }
 
