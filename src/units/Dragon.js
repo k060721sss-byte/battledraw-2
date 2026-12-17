@@ -103,7 +103,8 @@ export class Dragon extends Unit {
           if (this.hdg === undefined) this.hdg = Math.atan2(this.vy, this.vx || this.facing);
           const want = Math.atan2(t.y - this.y, t.x - this.x);
           let df = want - this.hdg; df = Math.atan2(Math.sin(df), Math.cos(df));
-          this.hdg += clamp(df, -2.4 * dt, 2.4 * dt);
+          const tr = Math.abs(df) > 1.57 ? 4.2 : 2.6;   // 지나쳐서 목표가 뒤쪽이면 더 급하게 돌아 멀리 안 벗어남
+          this.hdg += clamp(df, -tr * dt, tr * dt);
           dvx = Math.cos(this.hdg) * spd; dvy = Math.sin(this.hdg) * spd * 0.8;
           if (Math.abs(t.x - this.x) > 0.5 * H) this.facing = Math.sign(t.x - this.x);
         }
@@ -125,7 +126,7 @@ export class Dragon extends Unit {
             });
             this.fireMid = n ? (lo + hi) / 2 : 0; this.fireAmp = n >= 2 ? clamp((hi - lo) / 2 + 0.1, 0.12, 0.6) : 0.1;
           }
-          this.fireSlope = (this.fireMid || 0) + Math.sin(clamp(this.stateTime / this.def.fire.strike, 0, 1) * Math.PI * 2 - Math.PI / 2 + Math.PI / 2) * this.fireAmp;
+          this.fireSlope = (this.fireMid || 0) + Math.sin(clamp(this.stateTime / this.fireDur(), 0, 1) * Math.PI * 2 - Math.PI / 2 + Math.PI / 2) * this.fireAmp;
         } else { this.fireSlope = this.fireBase; this.fireAmp = undefined; }
       }
       if (st === 'strike' && this.atk === 'fire') {
@@ -193,7 +194,7 @@ export class Dragon extends Unit {
     const T = d[a] || d.fire;
     if (s2 === 'windup' && ts >= (this.air ? T.windup * 0.35 : T.windup)) {   // 공중에선 준비 동작을 짧게 (날면서 바로 뿜음)
       this.setState('strike'); this.onStrikeStart(); }
-    else if (s2 === 'strike' && ts >= T.strike) { this.onStrikeEnd(); this.setState('recover'); }
+    else if (s2 === 'strike' && ts >= (a === 'fire' ? this.fireDur() : T.strike)) { this.onStrikeEnd(); this.setState('recover'); }
     else if (s2 === 'recover' && ts >= T.recover) { this.cooldown = d.cooldown * this.variance.cooldown; this.atk = null; if (this.escape) { this.escape = false; this.beginEscape(); } else if (this.air) { this.air = false; this.hdg = undefined; this.setState((this.flyT || 0) > d.flyMax && !this.escMode ? 'land' : 'fly'); /* 최대 비행시간을 넘기면 불 끝나고 착륙 */ } else this.setState('idle'); }
     else if (s2 === 'hit' && ts >= Math.max(0.3, this.stunDur || 0)) { this.stunDur = 0; this.setState('idle'); }
 
@@ -218,6 +219,8 @@ export class Dragon extends Unit {
     this.computePose(dt);
   }
 
+  fireDur() { return this.def.fire.strike * (this.air ? 0.5 : 1); }   // 공중 사격은 짧게 (지나치며 멀리 벗어나지 않게)
+
   // 탈출: 적 무리 반대쪽 멀리 날아가 착지 (날면서도 사정거리 안의 적에게 불)
   beginEscape() {
     const H = this.H, b = this.world.bounds; let cx = 0, n = 0;
@@ -225,7 +228,7 @@ export class Dragon extends Unit {
     cx = n ? cx / n : this.x;
     let dir = Math.sign(this.x - cx) || (this.x < (b.x0 + b.x1) / 2 ? 1 : -1);
     if ((dir > 0 && this.x > b.x1 - 9 * H) || (dir < 0 && this.x < b.x0 + 9 * H)) dir = -dir;   // 벽에 가까우면 반대로
-    this.escX = clamp(this.x + dir * 8 * H, b.x0 + 40, b.x1 - 40); this.escY = clamp(this.y + rnd(-0.6, 0.6) * H, b.y0 + 30, b.y1 - 30);
+    this.escX = clamp(this.x + dir * 4.5 * H, b.x0 + 40, b.x1 - 40); this.escY = clamp(this.y + rnd(-0.6, 0.6) * H, b.y0 + 30, b.y1 - 30);
     this.escMode = true; this.fireCD = 0; this.setState('takeoff'); this.flyCD = 0; this.computePose(0.016);
   }
 
@@ -277,7 +280,7 @@ export class Dragon extends Unit {
         });
         if (best) { this.target = best; this.facing = Math.sign(best.x - this.x) || this.facing; this.atk = 'fire'; this.air = true; this.hdg = undefined; this.setState('windup'); SFX.rhinoCharge(this.x + this.facing * H); return true; }
       }
-      if (t && !this.escMode) { dvx = (t.x - this.x) * 0.9; dvy = (t.y - this.y) * 0.6; const m = Math.hypot(dvx, dvy); if (m > 60) { dvx *= 60 / m; dvy *= 60 / m; } }
+      if (t && !this.escMode) { dvx = (t.x - this.x) * 1.6; dvy = (t.y - this.y) * 1.0; const m = Math.hypot(dvx, dvy), cap = Math.min(220, 60 + Math.max(0, this.alt - 10) * 2.2); if (m > cap) { dvx *= cap / m; dvy *= cap / m; } }   // 높이 있을 때는 빠르게 목표 쪽으로 돌아오며 내려옴
     }
     const ex = dvx - this.vx, ey = dvy - this.vy, el = Math.hypot(ex, ey), step = d.flyAccel * dt;
     if (el <= step) { this.vx = dvx; this.vy = dvy; } else { this.vx += (ex / el) * step; this.vy += (ey / el) * step; }
@@ -360,7 +363,7 @@ export class Dragon extends Unit {
   fireTick(dt) {
     const d = this.def, H = this.H, f = this.facing, w = this.world, P = this.P;
     const m = P.mouth, ha = P.headAng * D;
-    const k = clamp(this.stateTime / d.fire.strike, 0, 1);
+    const k = clamp(this.stateTime / this.fireDur(), 0, 1);
     const fade = k > 0.85 ? Math.max(0, (1 - k) / 0.15) : 1;   // 끝에서 잦아듦
     this.fireAcc += (this.def.fire.rate * fade) * dt;
     const mx = this.x + f * m[0] * H, mz = -m[1] * H;
@@ -535,7 +538,7 @@ export class Dragon extends Unit {
     let head = cur.head, jaw = cur.jaw;
     if (st === 'strike' && a === 'fire') {
       // 불: 목표 쪽 지면으로 살짝 내려 겨누고, 좌우 위아래로 훑음
-      const sweep = Math.sin(clamp(ts / d.fire.strike, 0, 1) * Math.PI * 3) * (this.air ? 9 : 5);   // 고개를 위아래로 흔들며 훑음
+      const sweep = Math.sin(clamp(ts / this.fireDur(), 0, 1) * Math.PI * 3) * (this.air ? 9 : 5);   // 고개를 위아래로 흔들며 훑음
       head = this.fireAim - sumA(nk) + sweep;
     }
     if (st === 'strike' && a === 'bite') jaw = lerp(cur.jaw, 0, ease(ts / d.bite.strike));
