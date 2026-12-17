@@ -222,11 +222,13 @@ export class Dragon extends Unit {
 
   // 목표 고르기: 가까운 한두 명이 아니라 적이 몰려 있는 무리를 우선 (나를 때리는 큰 무리를 놔두고 외톨이를 쫓지 않음)
   pickTarget() {
-    const H = this.H, cs = 3 * H, cells = new Map(), foes = [];
+    const H = this.H, cs = 3 * H, cells = new Map(); let foes = [];
     for (const o of this.world.units) {
       if (o === this || !o.alive || !isFoe(this, o)) continue;
       foes.push(o); const k = Math.floor(o.x / cs) * 4096 + Math.floor(o.y / cs); cells.set(k, (cells.get(k) || 0) + 1);
     }
+    const atk = foes.filter((o) => o.target === this);   // 나를 노리는 적이 있으면 그들 중에서만 고름 (맞고 있는데 딴 데 안 감)
+    if (atk.length) { foes = atk; cells.clear(); for (const o of foes) { const k = Math.floor(o.x / cs) * 4096 + Math.floor(o.y / cs); cells.set(k, (cells.get(k) || 0) + 1); } }
     let best = null, bs = -1e9;
     for (const o of foes) {
       const cx = Math.floor(o.x / cs), cy = Math.floor(o.y / cs); let n = 0;
