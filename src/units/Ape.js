@@ -196,7 +196,7 @@ export class Ape extends Unit {
       this.gait.plant('armF', this.slamHands.F.x, this.slamHands.F.y);
       this.cooldown = d.cooldown * this.variance.cooldown;
       this.setState('move');
-    } else if (st === 'hit' && t >= 0.25) this.setState('move');
+    } else if (st === 'hit' && t >= 0.12) this.setState('move');   // 맞은 뒤 굳는 시간 (0.25→0.12, 드래곤 꼬리에 맞고 오래 못 움직인다는 지적)
 
     // --- 걸음 ---
     const speed = Math.hypot(this.vx + this.kx, this.vy + this.ky);

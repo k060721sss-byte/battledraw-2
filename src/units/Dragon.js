@@ -331,7 +331,7 @@ export class Dragon extends Unit {
           if (dd > LD.r * H2 + o.radius) return;
           const fall = 1 - 0.5 * clamp(dd / (LD.r * H2), 0, 1);
           o.takeHit(LD.damage * fall * rnd(0.9, 1.1), Math.sign(ox) || this.facing, (o.y - this.y) / (dd || 1) * 0.6, LD.knock * fall);
-          if (o.alive && !o.blocked && o.type !== 'ape') o.stun?.(LD.stun);
+          if (o.alive && !o.blocked && o.type !== 'ape') o.stun?.(LD.stun * (o.type === 'rhino' ? 0.35 : 1));   // 코뿔소는 기절 짧게 (곧바로 반격)
           o.freeze = 3; lh++;
         });
         FX.dust(this.world.particles, this.x, this.y, 14, 1.8);
@@ -441,7 +441,7 @@ export class Dragon extends Unit {
       if (Math.abs(dx) > T.reach * H + o.radius || Math.abs(dy) > 1.3 * H + o.radius) return;
       const sd = Math.sign(dx) || -f;
       o.takeHit(T.damage * rnd(0.9, 1.05), sd, (o.y - this.y) * 0.02, T.knock);
-      if (o.alive && !o.blocked && o.type !== 'ape') o.stun?.(T.stun);
+      if (o.alive && !o.blocked && o.type !== 'ape') o.stun?.(T.stun * (o.type === 'rhino' ? 0.35 : 1));   // 코뿔소는 기절 짧게 (곧바로 반격)
       o.freeze = 3; hit++;
     });
     const bx = this.x - f * 1.9 * H;
@@ -461,7 +461,7 @@ export class Dragon extends Unit {
       const ax = (o.x - mx) * f;
       if (ax < -0.75 * H - o.radius || ax > 0.55 * H + o.radius || Math.abs(o.y - this.y) * 1.6 > 1.4 * H + o.radius) return;
       o.takeHit(B.damage * rnd(0.9, 1.05), f, (o.y - this.y) * 0.02, B.knock);
-      if (o.alive && !o.blocked && o.type !== 'ape') o.stun?.(B.stun);
+      if (o.alive && !o.blocked && o.type !== 'ape') o.stun?.(B.stun * (o.type === 'rhino' ? 0.35 : 1));   // 코뿔소는 기절 짧게 (곧바로 반격)
       o.freeze = 3; hit++;
     });
     SFX.bite(mx, hit > 0);
