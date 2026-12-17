@@ -122,9 +122,9 @@ export class Dragon extends Unit {
           let near = 0, far = 0; const f0 = this.facing;
           this.world.grid.query(this.x + f0 * 3 * H, this.y, this.def.fire.len * H, (o) => {
             if (o === this || !o.alive || !isFoe(this, o) || Math.abs(o.y - this.y) * 1.6 > 1.7 * H + o.radius) return;
-            const ax = (o.x - this.x) * f0; if (ax > 1.9 * H) far++; else if (ax > -0.3 * H) near++;
+            const ax = (o.x - this.x) * f0; if (ax > 1.5 * H) far++; else if (ax > -0.3 * H) near++;
           });
-          if ((near > 0 && far === 0) || (near + far === 0 && this.stateTime > 0.7)) { this.onStrikeEnd(); this.setState('recover'); }   // 가까워졌거나 맞출 적이 없으면 끝
+          if ((near > 0 && far === 0 && this.stateTime > 0.6) || (near + far === 0 && this.stateTime > 0.7)) { this.onStrikeEnd(); this.setState('recover'); }   // 가까워졌거나 맞출 적이 없으면 끝
         }
         if (t && (t.x - this.x) * this.facing > this.def.fireMax * H * 0.75) dvx = this.facing * d.speed * 0.5 * vs;   // 멀어지는 목표는 불을 뿜으며 따라감
       }
@@ -306,6 +306,7 @@ export class Dragon extends Unit {
       });
       if (behind) return 'tail';
     }
+    if (this.fireCD <= 0 && fx > 0.9 * H && fx < d.fireMax * H && ady < 1.6 * H + t.radius && Math.random() < 0.05) return 'fire';   // 한 명뿐이어도 가까이서 물기만 하지 않고 불도 자주 씀 (프레임당 5% → 곧 발동)
     if (fx > -0.2 * H && fx < biteR && ady < 1.4 * H + t.radius) return 'bite';
     if (this.fireCD <= 0 && fx > d.fireMin * H && fx < d.fireMax * H && (ady < 1.6 * H + t.radius || ady / 1.6 < 0.6 * (fx + 1.1 * H))) return 'fire';   // 비스듬한 각도(±약 30°)도 쏨: 줄 맞추려 걷지 않음
     return null;
