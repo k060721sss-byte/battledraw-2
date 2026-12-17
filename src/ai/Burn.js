@@ -9,6 +9,7 @@ const rnd = (a, b) => a + Math.random() * (b - a);
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 const BURN = { time: 4.5, pct: 0.07, charTime: 4, panic: 0.5, look: 'soot' };
 const HEAT_TICK = { shield: 0.07, sweat: 0.07 };   // 불 한 번(0.1초) 맞을 때 열 게이지 증가
+const IGNITE_TIME = 0.9;                            // 불에 이만큼(초) 닿아야 불붙음
 const HEAT_DECAY = 0.12;                            // 초당 식는 양
 const SPREAD = { every: 0.25, chance: 0.04 };       // 불붙은 유닛에 닿은 유닛: 0.25초마다 4% (너무 잘 옮겨붙지 않게)
 
@@ -26,7 +27,11 @@ export function fireHit(o, f, src) {
     if (o.heat >= 1) o.overheat();
     return;
   }
-  ignite(o);
+  // 불줄기에 0.9초 이상 이어서 닿아야 불이 붙음 (끊기면 0.3초 뒤 처음부터)
+  const now = o.world.clock;
+  o.fireExp = now - (o.fireLast ?? -9) > 0.3 ? 0.1 : o.fireExp + 0.1;
+  o.fireLast = now;
+  if (o.fireExp >= IGNITE_TIME - 0.001) ignite(o);
 }
 
 export function ignite(o) {

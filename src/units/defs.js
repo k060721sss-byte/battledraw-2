@@ -38,7 +38,7 @@ export const DEFS = {
     colors: { body: '#3f3e45', far: '#2e2d33', plate: '#a89c8c', silver: '#5d5b66' },
   },
   soldier: {
-    fireResist: 0.5,     // 드래곤 불 직접 피해 배수 (나머지는 불붙은 지속 피해로 탐)
+    fireResist: 0.4,     // 드래곤 불 직접 피해 배수 (나머지는 불붙은 지속 피해로 탐)
     name: '솔져',
     height: 60,          // 사람 = 1 기준. 고릴라(84)가 보이는 키로 약 1.5배
     hp: 60,
@@ -124,7 +124,7 @@ export const DEFS = {
     },
   },
   viking: {
-    fireResist: 0.5,
+    fireResist: 0.4,
     name: '바이킹',
     height: 70,          // 솔져(60)보다 조금 크고 고릴라(84)보다 작게 (사용자 지정)
     hp: 120,
@@ -212,7 +212,7 @@ export const DEFS = {
     colors: { body: '#8e8a86', far: '#6f6b68', horn: '#d8cfbe' },
   },
   dog: {
-    fireResist: 0.35,
+    fireResist: 0.25,
     burn: { time: 4.5, pct: 0.09, charTime: 1.5, panic: 1, look: 'soot' },   // 털은 안 벗기고 그을림+연기, 미친 듯이 뛰어다님
     name: '들개',
     swarm: true,         // 수가 많은 약한 유닛: 고릴라 처치 회복 약화
@@ -263,7 +263,7 @@ export const DEFS = {
     ],
   },
   chicken: {
-    fireResist: 0.06,     // 한 방에 죽지 않고 잠깐 타면서 깃털이 빠짐
+    fireResist: 0.03,     // 한 방에 죽지 않고 잠깐 타면서 깃털이 빠짐
     burn: { time: 4.5, pct: 0.12, charTime: 1.2, panic: 1, look: 'raw' },    // 깃털이 빠지며 생닭 모습
     name: '닭',
     swarm: true,
