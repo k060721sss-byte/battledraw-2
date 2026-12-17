@@ -194,7 +194,7 @@ export class Dragon extends Unit {
     if (s2 === 'windup' && ts >= (this.air ? T.windup * 0.35 : T.windup)) {   // 공중에선 준비 동작을 짧게 (날면서 바로 뿜음)
       this.setState('strike'); this.onStrikeStart(); }
     else if (s2 === 'strike' && ts >= T.strike) { this.onStrikeEnd(); this.setState('recover'); }
-    else if (s2 === 'recover' && ts >= T.recover) { this.cooldown = d.cooldown * this.variance.cooldown; this.atk = null; if (this.escape) { this.escape = false; this.beginEscape(); } else if (this.air) { this.air = false; this.hdg = undefined; this.setState('fly'); } else this.setState('idle'); }
+    else if (s2 === 'recover' && ts >= T.recover) { this.cooldown = d.cooldown * this.variance.cooldown; this.atk = null; if (this.escape) { this.escape = false; this.beginEscape(); } else if (this.air) { this.air = false; this.hdg = undefined; this.setState((this.flyT || 0) > d.flyMax && !this.escMode ? 'land' : 'fly'); /* 최대 비행시간을 넘기면 불 끝나고 착륙 */ } else this.setState('idle'); }
     else if (s2 === 'hit' && ts >= Math.max(0.3, this.stunDur || 0)) { this.stunDur = 0; this.setState('idle'); }
 
     // 걸음: 위상 기반 사족 보행. 디딤 구간에서 발이 몸 속도로 뒤로 → 땅에 붙어 보임

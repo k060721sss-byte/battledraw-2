@@ -301,7 +301,7 @@ export const DEFS = {
     land: { r: 2.3, damage: 40, knock: 700, stun: 0.7 },   // 착지 충격: 반경 ×H, 바깥으로 밀어냄
     flyAlt: 1.5,         // ×H, 순항 높이
     takeoffTime: 0.8,
-    flyMax: 6,          // 초, 한 번에 나는 최대 시간
+    flyMax: 4.5,          // 초, 한 번에 나는 최대 시간
     flyCooldown: 4,      // 착지 후 다시 날기까지
     iconScale: 0.4,
     spring: { f: 1.6, z: 0.5 },
