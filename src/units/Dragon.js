@@ -211,7 +211,7 @@ export class Dragon extends Unit {
     let dir = Math.sign(this.x - cx) || (this.x < (b.x0 + b.x1) / 2 ? 1 : -1);
     if ((dir > 0 && this.x > b.x1 - 9 * H) || (dir < 0 && this.x < b.x0 + 9 * H)) dir = -dir;   // 벽에 가까우면 반대로
     this.escX = clamp(this.x + dir * 8 * H, b.x0 + 40, b.x1 - 40); this.escY = clamp(this.y + rnd(-0.6, 0.6) * H, b.y0 + 30, b.y1 - 30);
-    this.escMode = true; this.setState('takeoff'); this.flyCD = 0; this.computePose(0.016);
+    this.escMode = true; this.fireCD = 0; this.setState('takeoff'); this.flyCD = 0; this.computePose(0.016);
   }
 
   // 비행: 이륙 → 순항(목표 쪽으로 빠르게) → 착지. 하늘에서는 공격하지 않음
@@ -236,11 +236,20 @@ export class Dragon extends Unit {
         const dx = t ? t.x - this.x : 0, dy = t ? t.y - this.y : 0, dist = Math.hypot(dx, dy * 1.4);
         const mx = gx - this.x, my = gy - this.y, l = Math.hypot(mx, my) || 1;
         const fx2 = dx * this.facing;
+        if (this.escMode && this.fireCD <= 0) {   // 도망 중: 뒤돌아보며 사정거리 안의 아무 적에게나 불
+          let best = null, bd = 1e9;
+          this.world.grid.query(this.x, this.y, d.fireMax * H + 40, (o) => {
+            if (o === this || !o.alive || !isFoe(this, o)) return;
+            const ax = Math.abs(o.x - this.x), ady2 = Math.abs(o.y - this.y) * 1.6;
+            if (ax > d.fireMin * H * 0.8 && ax < d.fireMax * H && ady2 < 1.6 * H + o.radius && ax < bd) { bd = ax; best = o; }
+          });
+          if (best) { this.target = best; this.facing = Math.sign(best.x - this.x) || this.facing; this.atk = 'fire'; this.air = true; this.setState('windup'); SFX.rhinoCharge(this.x + this.facing * H); return true; }
+        }
         if (t && this.fireCD <= 0 && fx2 > d.fireMin * H && fx2 < d.fireMax * H && Math.abs(dy) * 1.6 < 1.6 * H + t.radius) {   // 날면서 사정거리에 들어오면 불
           this.atk = 'fire'; this.air = true; this.setState('windup'); SFX.rhinoCharge(this.x + this.facing * H); return true;
         }
         if (!this.escMode && dist < d.landDist * H) this.setState('land');
-        else { dvx = (mx / l) * d.flySpeed * vs; dvy = (my / l) * d.flySpeed * vs; }
+        else { const sp = this.escMode ? 0.55 : 1; dvx = (mx / l) * d.flySpeed * vs * sp; dvy = (my / l) * d.flySpeed * vs * sp; }
       }
     } else {
       if (t && !this.escMode) { dvx = (t.x - this.x) * 0.9; dvy = (t.y - this.y) * 0.6; const m = Math.hypot(dvx, dvy); if (m > 60) { dvx *= 60 / m; dvy *= 60 / m; } }
