@@ -212,6 +212,7 @@ export class Tanker extends Unit {
     } else {
       this.blocked = false;
       if (!light) force *= this.def.meleeKnock;   // 방패 없이/뒤에서 맞은 근접
+      if (!this.shieldOn && !light) dmg *= this.def.nakedTaken;   // 방패 없으면 맨몸 솔져처럼 약함
     }
     if (!this.shieldOn && light) dmg = Math.max(dmg, this.hp);   // 방패 없으면 총 한 발에 사망
     super.takeHit(dmg, dirx, diry, force, light);
