@@ -1,4 +1,5 @@
 import { Unit } from './Unit.js';
+import { charColors } from '../ai/Burn.js';
 import { Spring } from '../anim/Spring.js';
 import { solve2 } from '../anim/IK.js';
 import { Gait } from '../anim/Gait.js';
@@ -578,7 +579,7 @@ export class Ape extends Unit {
   draw(ctx, a) {
     const { ox, oy } = this.interp(a);
     const P = this.pose, H = this.H, f = this.facing;
-    const c = this.def.colors;
+    const c = charColors(this, this.def.colors);
     const white = this.flash > 0;
     const body = white ? '#fff' : c.body, far = white ? '#fff' : c.far, face = white ? '#fff' : c.plate;
     ctx.save();

@@ -64,6 +64,8 @@ export class Rhino extends Unit {
   }
   get attacking() { return this.state === 'windup' || this.state === 'strike' || this.state === 'recover'; }
   get charging() { return this.state === 'aim' || this.state === 'charge' || this.state === 'brake' || this.state === 'rest'; }
+  // 열 게이지가 차면: 하던 돌진·공격을 멈추고 식히러 감 (ai/Burn.js fireHit에서 호출)
+  startCool() { this.coolT = this.def.coolTime; this.hitSet?.clear(); if (this.charging || this.attacking) this.setState('idle'); }
   setStateKeep(s) { if (this.state !== s) this.setState(s); }
 
   update(dt) {
@@ -83,7 +85,22 @@ export class Rhino extends Unit {
     let dvx = 0, dvy = 0, acc = d.accel;
     const st = this.state;
 
-    if (st === 'charge') {
+    if (this.coolT > 0 && st !== 'hit') {
+      // 열이 차서 불에서 멀어짐: 불 쪽 반대로 걸어가 식힌 뒤 복귀
+      this.coolT -= dt;
+      if (this.coolT <= 0 && this.heat > 0.35) this.coolT = 0.3;
+      const src = this.heatSrc && this.heatSrc.alive ? this.heatSrc : t;
+      let ax = src ? this.x - src.x : -this.facing, ay = src ? (this.y - src.y) * 1.2 : 0;
+      const b = this.world.bounds, m = 2 * H;
+      if ((this.x < b.x0 + m && ax < 0) || (this.x > b.x1 - m && ax > 0)) ax = -ax * 0.3;   // 벽에 몰리면 덜 가고 옆으로
+      if ((this.y < b.y0 + m && ay < 0) || (this.y > b.y1 - m && ay > 0)) ay = -ay;
+      if (Math.abs(ay) < 0.2 * Math.abs(ax)) ay = (this.y < (b.y0 + b.y1) / 2 ? 1 : -1) * 0.3 * Math.abs(ax);
+      const l = Math.hypot(ax, ay) || 1;
+      dvx = (ax / l) * d.coolSpeed * vs; dvy = (ay / l) * d.coolSpeed * vs * 0.75; acc = d.accel * 1.5;
+      this.facing = Math.sign(dvx) || this.facing;
+      if (this.charging || this.attacking) this.setState('idle');
+      if (this.coolT <= 0) { this.heatSrc = null; this.cooldown = Math.max(this.cooldown, 0.6); }
+    } else if (st === 'charge') {
       // 직선 돌진: 목표 쪽으로 아주 천천히만 꺾임
       if (t && !this.hitSet.has(t)) {
         const want = Math.atan2((t.y - this.y) * 1.2, t.x - this.x);

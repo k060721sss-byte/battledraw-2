@@ -1,4 +1,5 @@
 import { Unit } from './Unit.js';
+import { charColors } from '../ai/Burn.js';
 import { Spring } from '../anim/Spring.js';
 import { solve2 } from '../anim/IK.js';
 import { clamp, lerp } from '../anim/Ease.js';
@@ -547,7 +548,7 @@ export class Dog extends Unit {
     this.computePose(dt);
   }
 
-  get colors() { return this.def.colors[this.colorIdx % this.def.colors.length]; }
+  get colors() { return charColors(this, this.def.colors[this.colorIdx % this.def.colors.length]); }
   stepA() { return (0.16 + 0.22 * this.runK) * this.H; }
 
   foot(id) {

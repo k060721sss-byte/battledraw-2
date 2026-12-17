@@ -1,6 +1,7 @@
 // 유닛별 스탯과 공격 타이밍 (초)
 export const DEFS = {
   ape: {
+    burn: { time: 4.5, pct: 0.025, charTime: 5, panic: 0, look: 'bare' },   // 타도 계속 싸움, 털이 벗겨져 맨살이 드러남
     fireResist: 0.35,
     fireKnock: 0.1,      // 불에 밀리지 않음 (불 맞으며 돌진 가능)     // 불 피해 배율 (두꺼운 털·덩치: 드래곤 불에 덜 녹음)
     name: '고릴라',
@@ -37,6 +38,7 @@ export const DEFS = {
     colors: { body: '#3f3e45', far: '#2e2d33', plate: '#a89c8c', silver: '#5d5b66' },
   },
   soldier: {
+    fireResist: 0.5,     // 드래곤 불 직접 피해 배수 (나머지는 불붙은 지속 피해로 탐)
     name: '솔져',
     height: 60,          // 사람 = 1 기준. 고릴라(84)가 보이는 키로 약 1.5배
     hp: 60,
@@ -68,6 +70,7 @@ export const DEFS = {
     },
   },
   tanker: {
+    fireMode: 'shield',  // 불이 날아오는 쪽 방패가 막고 방패만 달궈짐 → 너무 뜨거우면 버리고 도망 (열 게이지는 안 보임)
     name: '방패병',
     height: 60,          // 솔져와 같은 키, 폭은 약 1.8배
     hp: 170,
@@ -121,6 +124,7 @@ export const DEFS = {
     },
   },
   viking: {
+    fireResist: 0.5,
     name: '바이킹',
     height: 70,          // 솔져(60)보다 조금 크고 고릴라(84)보다 작게 (사용자 지정)
     hp: 120,
@@ -153,6 +157,9 @@ export const DEFS = {
     },
   },
   rhino: {
+    fireMode: 'sweat',   // 가죽이 두꺼워 안 탐: 땀이 나다가 열 차면 도망가서 식히고 복귀
+    coolTime: 2.5,       // 초, 식히며 도망가는 최소 시간
+    coolSpeed: 150,      // px/s
     name: '코뿔소',
     bigUnit: { y: 1.3, w: 0.9 },   // 빅유닛: 피격 시 머리 위 체력바 (y 높이·w 폭, ×H)
     height: 57,          // 어깨 높이 (사람 키 60의 95%, 사용자 지정), 몸길이 약 2.3H
@@ -205,6 +212,8 @@ export const DEFS = {
     colors: { body: '#8e8a86', far: '#6f6b68', horn: '#d8cfbe' },
   },
   dog: {
+    fireResist: 0.35,
+    burn: { time: 4.5, pct: 0.09, charTime: 1.5, panic: 1, look: 'soot' },   // 털은 안 벗기고 그을림+연기, 미친 듯이 뛰어다님
     name: '들개',
     swarm: true,         // 수가 많은 약한 유닛: 고릴라 처치 회복 약화
     height: 31,          // 어깨 높이 (시안 34에서 9% 축소, 사용자 지정). 한 번 배치에 3마리
@@ -253,6 +262,8 @@ export const DEFS = {
     ],
   },
   chicken: {
+    fireResist: 0.06,     // 한 방에 죽지 않고 잠깐 타면서 깃털이 빠짐
+    burn: { time: 4.5, pct: 0.12, charTime: 1.2, panic: 1, look: 'raw' },    // 깃털이 빠지며 생닭 모습
     name: '닭',
     swarm: true,
     look: 2,             // 외형 시안 번호 (1 = 날렵, 2 = 통통)
@@ -280,6 +291,7 @@ export const DEFS = {
     ],
   },
   dragon: {
+    fireMode: 'immune',
     name: '드래곤',
     bigUnit: { y: 1.95, w: 1.2 },   // 빅유닛: 피격 시 머리 위 체력바
     height: 62,          // 기준 길이 R (사용자: 78에서 20% 축소). 등 높이 약 0.9R, 몸길이(꼬리 끝~머리) 약 4.5R

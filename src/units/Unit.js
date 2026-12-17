@@ -23,6 +23,7 @@ export class Unit {
     this.freeze = 0;                    // 히트스톱 남은 프레임
     this.flash = 0;                     // 흰색 깜빡임 남은 프레임
     this.alpha = 1;
+    this.burnT = 0; this.char = 0; this.heat = 0;   // 불: 타는 남은 시간 / 그을림 0~1 / 열 게이지 (ai/Burn.js)
     this.remove = false;
     this.variance = {
       scale: rnd(0.95, 1.05),

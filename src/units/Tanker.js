@@ -1,4 +1,5 @@
 import { Unit } from './Unit.js';
+import { charColors } from '../ai/Burn.js';
 import { Spring } from '../anim/Spring.js';
 import { solve2 } from '../anim/IK.js';
 import { Gait } from '../anim/Gait.js';
@@ -214,17 +215,17 @@ export class Tanker extends Unit {
       if (!light) force *= this.def.meleeKnock;   // 방패 없이/뒤에서 맞은 근접
       if (!this.shieldOn && !light) dmg *= this.def.nakedTaken;   // 방패 없으면 맨몸 솔져처럼 약함
     }
-    if (!this.shieldOn && light) dmg = Math.max(dmg, this.hp);   // 방패 없으면 총 한 발에 사망
+    if (!this.shieldOn && light && !this.fireDmg) dmg = Math.max(dmg, this.hp);   // 방패 없으면 총 한 발에 사망
     super.takeHit(dmg, dirx, diry, force, light);
     if (this.alive && this.shieldOn && this.shieldHits >= this.shieldLimit) this.loseShield();
   }
 
   // 방패 한계: 고집쟁이는 깨진 채 버팀, 나머지는 반반으로 깨지거나 버리고 도망
-  loseShield() {
+  loseShield(hot = false) {
     const d = this.def, H = this.H, f = this.facing, w = this.world, sh = this.P.shield;
     this.shieldOn = false; this.blocked = false;
     const cx = this.x + f * sh.x, cy = this.y;
-    if (this.stubborn || Math.random() < d.breakChance) {
+    if (!hot && (this.stubborn || Math.random() < d.breakChance)) {
       for (let i = 0; i < 5; i++) {
         w.particles.spawn({ kind: 'custom', drawFn: drawShard, x: cx + rnd(-0.1, 0.1) * H, y: cy + rnd(-2, 2), z: rnd(0.1, 0.8) * H,
           vx: f * rnd(-40, 120), vy: rnd(-25, 25), vz: rnd(80, 220), gravity: 900, bounce: 0.3, rot: rnd(0, 6), rotVel: rnd(-14, 14),
@@ -243,9 +244,13 @@ export class Tanker extends Unit {
       this.sLean.impulse(-1.5);
       SFX.shieldDrop(px);
     }
-    this.mode = this.stubborn ? 'hold' : 'flee';
-    this.panicT = this.stubborn ? 0 : d.panicTime;   // 처음 3초는 전력 질주
+    const hold = this.stubborn && !hot;
+    this.mode = hold ? 'hold' : 'flee';
+    this.panicT = hold ? 0 : d.panicTime;   // 처음 3초는 전력 질주
   }
+
+  // 방패가 불에 너무 달궈짐: 버리고 도망 (고집·깨짐 없이 항상 버림)
+  overheat() { if (this.shieldOn) { this.heat = 0; this.loseShield(true); } }
 
   // 방패 없는 상태의 이동 (원하는 속도 반환)
   nakedMove(dt) {
@@ -494,7 +499,7 @@ export class Tanker extends Unit {
 
   draw(ctx, a) {
     const { ox, oy } = this.interp(a);
-    const P = this.P, H = this.H, c = this.def.colors;
+    const P = this.P, H = this.H, c = charColors(this, this.def.colors);
     const W = this.flash > 0;
     const col = (k) => (W ? '#fff' : c[k]);
     ctx.save();
