@@ -440,7 +440,7 @@ export class Dog extends Unit {
     if (py < b.y0 || py > b.y1 || px < b.x0 || px > b.x1) { if (Math.abs(lat) < lane * 0.5) g.sd = -g.sd; }
     // 코뿔소 몸 판정은 가로로 긴 상자(몸길이 쪽 x, 폭 좁은 y)라, 옆으로 돌진할 땐 위아래로 빠지는 게 가장 빠름
     if (Math.abs(s) < 0.6) {
-      if (!g.jumped || flank) {
+      if (!g.jumped || flank || g.sy === undefined) {   // 옆 회피로 먼저 뛰었으면 sy가 없음 → 여기서 정함 (없으면 NaN으로 게임 멈춤)
         const tA = Math.max(0, ax) / Math.max(80, Math.hypot(r.vx, r.vy));
         const py0 = r.y + r.vy * Math.min(tA, 0.6);
         g.sy = Math.sign(this.y - py0) || g.sd;

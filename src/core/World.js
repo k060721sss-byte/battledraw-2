@@ -112,6 +112,12 @@ export class World {
     for (const u of this.units) {
       if (u.type === 'chicken' && !u.remove) cn++;
       if (!u.alive) continue;
+      // 안전장치: 계산 오류로 위치가 NaN이 되면 직전 위치로 되돌림 (그대로 두면 예외로 게임 루프가 멈춤)
+      if (!Number.isFinite(u.x) || !Number.isFinite(u.y) || !Number.isFinite(u.vx) || !Number.isFinite(u.vy)) {
+        const b = this.bounds;
+        u.x = Number.isFinite(u.prevX) ? u.prevX : (b.x0 + b.x1) / 2; u.y = Number.isFinite(u.prevY) ? u.prevY : (b.y0 + b.y1) / 2;
+        u.vx = 0; u.vy = 0; u.kx = 0; u.ky = 0;
+      }
       this.grid.insert(u);
       (bt[u.type] ||= []).push(u);
     }
