@@ -287,10 +287,10 @@ export const DEFS = {
     cooldown: 0.6,       // 공격 사이 쉬는 시간
     biteRange: 1.75,     // ×H, 몸 중심에서 입까지 닿는 거리
     fireMin: 2.1,        // ×H, 이보다 가까우면 불 대신 물기
-    fireMax: 5.0,        // ×H, 이 안이면 불을 뿜음
+    fireMax: 6.5,        // ×H, 이 안이면 불을 뿜음
     fireCooldown: 3.0,
     tailR: 2.3,          // ×H, 꼬리 감지 반경 (엉덩이 기준)
-    fire: { windup: 0.75, strike: 1.1, recover: 0.6, len: 4.0, tick: 0.1, damage: 12, knock: 40, fear: 9, rate: 300 },   // 불: 초당 파티클 수 rate, len ×H
+    fire: { windup: 0.75, strike: 1.1, recover: 0.6, len: 5.0, tick: 0.1, damage: 12, knock: 40, fear: 9, rate: 300 },   // 불: 초당 파티클 수 rate, len ×H
     tail: { windup: 0.5, strike: 0.18, recover: 0.55, reach: 2.2, damage: 45, knock: 340, stun: 0.6, cooldown: 1.3 },
     bite: { windup: 0.4, strike: 0.12, recover: 0.5, damage: 75, knock: 220, stun: 0.5 },
     iconScale: 0.4,

@@ -204,12 +204,12 @@ export class Dragon extends Unit {
     const sc = H / 100;
     while (this.fireAcc >= 1) {
       this.fireAcc -= 1;
-      const sp = rnd(430, 650) * sc, side = rnd(-35, 35) * sc, ca = Math.cos(ha), sa = Math.sin(ha);
+      const sp = rnd(560, 880) * sc, side = rnd(-35, 35) * sc, ca = Math.cos(ha), sa = Math.sin(ha);
       w.particles.spawn({ kind: 'custom', drawFn: drawFlame, k: 0, x: mx + rnd(-3, 3) * sc, y: this.y + 0.001 + rnd(-1, 1), z: mz + rnd(-3, 3) * sc,
-        vx: f * ca * sp, vy: side + ca * sp * (this.fireSlope || 0), vz: -sa * sp, drag: 1.7, gravity: -rnd(70, 110) * sc, bounce: 0, maxLife: rnd(0.45, 0.85), size: rnd(7, 11) * sc, layer: 'top' });
+        vx: f * ca * sp, vy: side + ca * sp * (this.fireSlope || 0), vz: -sa * sp, drag: 1.4, gravity: -rnd(70, 110) * sc, bounce: 0, maxLife: rnd(0.5, 0.95), size: rnd(7, 11) * sc, layer: 'top' });
     }
     if (Math.random() < dt * 24) {
-      const sp = rnd(380, 580) * sc, ca = Math.cos(ha), sa = Math.sin(ha);
+      const sp = rnd(500, 780) * sc, ca = Math.cos(ha), sa = Math.sin(ha);
       w.particles.spawn({ kind: 'custom', drawFn: drawFlame, k: 1, x: mx, y: this.y + 0.001, z: mz, vx: f * ca * sp + rnd(-70, 70) * sc, vy: rnd(-40, 40) * sc + ca * sp * (this.fireSlope || 0), vz: -sa * sp + rnd(-30, 90) * sc,
         drag: 1.2, gravity: -rnd(150, 250) * sc, bounce: 0, maxLife: rnd(0.5, 1.0), size: 2.2 * Math.max(0.7, sc * 1.3), layer: 'top' });
     }
