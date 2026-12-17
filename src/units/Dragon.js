@@ -290,10 +290,17 @@ export class Dragon extends Unit {
   // 공격 고르기: 뒤나 둘레에 적이 있으면 꼬리, 가까우면 물기, 멀면 불
   pickAttack(t, fx, ady, biteR) {
     const d = this.def, H = this.H, f = this.facing;
-    if (this.fireCD <= 0 && fx >= 0) {   // 근접에 3명 이상이면 무조건 불
-      let L = 0, R = 0;   // 몸 앞쪽(좌/우)으로 확실히 벗어난 적만 셈. 몸 밑·바로 옆에 겹친 적은 꼬리·물기 담당
-      this.world.grid.query(this.x, this.y, 3.2 * H, (o) => { if (o !== this && o.alive && isFoe(this, o) && Math.hypot(o.x - this.x, (o.y - this.y) * 1.6) < 3 * H) { const dx = o.x - this.x; if (dx > 1.3 * H) R++; else if (dx < -1.3 * H) L++; } });
-      if (R >= 3 || L >= 3) { this.crowdSide = R >= L ? 1 : -1; return 'fire'; }
+    if (this.fireCD <= 0) {   // 불: 앞뒤 어느 쪽이든 적이 더 많은 쪽을 보고 쏨 (한 명만 보고 쏘지 않음)
+      let L = 0, R = 0; const fm = d.fireMax * H;
+      this.world.grid.query(this.x, this.y, fm + 40, (o) => {
+        if (o === this || !o.alive || !isFoe(this, o)) return;
+        const dx = o.x - this.x, ax = Math.abs(dx); if (ax < 1.3 * H || ax > fm) return;
+        if (Math.abs(o.y - this.y) > 0.6 * ax + 0.8 * H) return;   // 부채꼴(±약 30°) 안
+        if (dx > 0) R++; else L++;
+      });
+      const big = Math.max(L, R), small = Math.min(L, R), cur = f > 0 ? R : L;
+      if (big >= 2 && big > cur) { this.crowdSide = R > L ? 1 : -1; return 'fire'; }   // 지금 보는 쪽보다 반대쪽 무리가 더 많으면 돌아서 쏨
+      if (big >= 3 && big > small) { this.crowdSide = R > L ? 1 : -1; return 'fire'; }
     }
     if (this.tailCD <= 0) {
       let n = 0, behind = false;
