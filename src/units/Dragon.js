@@ -86,10 +86,13 @@ export class Dragon extends Unit {
     if (this.attacking) {
       acc = d.decel;
       if (st === 'windup' && this.atk === 'bite' && t) this.facing = Math.sign(t.x - this.x) || this.facing;
-      if (st === 'strike' && this.atk === 'fire') {
-        this.fireTick(dt);
-        if (t) dvy = clamp((t.y - this.y) * 2, -28, 28);   // 불을 뿜는 동안 목표 줄을 천천히 따라감
+      // 공격 중에도 목표 쪽(위아래 깊이)으로 조금씩 몸을 틀어 따라감 → 정면에 서 있지 않아도 맞음
+      if (t && st !== 'recover') dvy = clamp((t.y - this.y) * 2.5, -40, 40);
+      if (this.atk === 'fire' && t && st !== 'recover') {   // 불은 목표 쪽으로 비스듬히
+        const want = clamp((t.y - this.y) / Math.max(1.8 * H, (t.x - this.x) * this.facing), -0.75, 0.75);
+        this.fireSlope = lerp(this.fireSlope || 0, want, Math.min(1, dt * 6));
       }
+      if (st === 'strike' && this.atk === 'fire') this.fireTick(dt);
     } else if (st !== 'hit' && t) {
       const dx = t.x - this.x, dy = t.y - this.y;
       const ax = dx * (Math.sign(dx) || this.facing);   // 목표 쪽으로 본 거리
@@ -102,11 +105,11 @@ export class Dragon extends Unit {
         // 접근: 불이 준비됐으면 사정거리 안쪽까지만, 아니면 물 수 있는 거리까지. 줄(y)도 맞춤
         const stopX = this.fireCD <= 0 ? d.fireMax * H * 0.8 : biteR * 0.9;
         const l = Math.hypot(dx, dy) || 1;
-        if (fx > stopX || fx < -0.3 * H || ady > 0.5 * H + t.radius) {
+        if (fx > stopX || fx < -0.3 * H || ady > 1.2 * H + t.radius) {
           const want = fx > stopX || fx < -0.3 * H;
           dvx = want ? (dx / l) * d.speed * vs : 0;
           dvy = (want ? dy / l : Math.sign(dy) * 0.8) * d.speed * vs;
-          if (!want && ady < 0.3 * H) dvy = 0;
+          if (!want && ady < 0.9 * H) dvy = 0;
         }
       }
     }
@@ -160,14 +163,14 @@ export class Dragon extends Unit {
       const cx = this.x - f * 0.6 * H;
       this.world.grid.query(cx, this.y, d.tailR * H + 30, (o) => {
         if (o === this || !o.alive || !isFoe(this, o)) return;
-        if (Math.abs(o.x - cx) < d.tailR * H * 0.8 + o.radius && Math.abs(o.y - this.y) * 1.6 < 0.9 * H + o.radius) {
+        if (Math.abs(o.x - cx) < d.tailR * H * 0.8 + o.radius && Math.abs(o.y - this.y) * 1.6 < 1.3 * H + o.radius) {
           n++; if ((o.x - this.x) * f < -0.35 * H) behind = true;
         }
       });
       if (behind || n >= 3) return 'tail';
     }
-    if (fx > -0.2 * H && fx < biteR && ady < 0.6 * H + t.radius) return 'bite';
-    if (this.fireCD <= 0 && fx > d.fireMin * H && fx < d.fireMax * H && ady < 0.6 * H + t.radius) return 'fire';
+    if (fx > -0.2 * H && fx < biteR && ady < 1.4 * H + t.radius) return 'bite';
+    if (this.fireCD <= 0 && fx > d.fireMin * H && fx < d.fireMax * H && ady < 1.6 * H + t.radius) return 'fire';
     return null;
   }
 
@@ -198,25 +201,25 @@ export class Dragon extends Unit {
       this.fireAcc -= 1;
       const sp = rnd(430, 650) * sc, side = rnd(-35, 35) * sc, ca = Math.cos(ha), sa = Math.sin(ha);
       w.particles.spawn({ kind: 'custom', drawFn: drawFlame, k: 0, x: mx + rnd(-3, 3) * sc, y: this.y + 0.001 + rnd(-1, 1), z: mz + rnd(-3, 3) * sc,
-        vx: f * ca * sp, vy: side, vz: -sa * sp, drag: 1.7, gravity: -rnd(70, 110) * sc, bounce: 0, maxLife: rnd(0.45, 0.85), size: rnd(7, 11) * sc, layer: 'top' });
+        vx: f * ca * sp, vy: side + ca * sp * (this.fireSlope || 0), vz: -sa * sp, drag: 1.7, gravity: -rnd(70, 110) * sc, bounce: 0, maxLife: rnd(0.45, 0.85), size: rnd(7, 11) * sc, layer: 'top' });
     }
     if (Math.random() < dt * 24) {
       const sp = rnd(380, 580) * sc, ca = Math.cos(ha), sa = Math.sin(ha);
-      w.particles.spawn({ kind: 'custom', drawFn: drawFlame, k: 1, x: mx, y: this.y + 0.001, z: mz, vx: f * ca * sp + rnd(-70, 70) * sc, vy: rnd(-40, 40) * sc, vz: -sa * sp + rnd(-30, 90) * sc,
+      w.particles.spawn({ kind: 'custom', drawFn: drawFlame, k: 1, x: mx, y: this.y + 0.001, z: mz, vx: f * ca * sp + rnd(-70, 70) * sc, vy: rnd(-40, 40) * sc + ca * sp * (this.fireSlope || 0), vz: -sa * sp + rnd(-30, 90) * sc,
         drag: 1.2, gravity: -rnd(150, 250) * sc, bounce: 0, maxLife: rnd(0.5, 1.0), size: 2.2 * Math.max(0.7, sc * 1.3), layer: 'top' });
     }
     // 피해 판정 (0.1초 간격): 입 앞에서 멀어질수록 넓어지는 부채꼴 (바닥 기준)
     this.tickT -= dt;
     if (this.tickT > 0) return;
     this.tickT = d.fire.tick;
-    const x0 = this.x + f * 1.1 * H, len = d.fire.len * H;
+    const x0 = this.x + f * 1.1 * H, len = d.fire.len * H, slope = this.fireSlope || 0;
     let hit = 0;
     w.grid.query(this.x + f * (1.1 + d.fire.len / 2) * H, this.y, len / 2 + 2 * H, (o) => {
       if (o === this || !o.alive || !isFoe(this, o)) return;
       const ax = (o.x - x0) * f;
       if (ax < -o.radius || ax > len + o.radius) return;
       const half = (0.36 + 0.5 * clamp(ax / len, 0, 1)) * H + o.radius;
-      if (Math.abs(o.y - this.y) * 1.5 > half) return;
+      if (Math.abs(o.y - this.y - (ax + 1.1 * H) * slope) * 1.5 > half) return;   // 비스듬히 뿜은 불줄기 기준
       o.takeHit(d.fire.damage * rnd(0.9, 1.1), f, (o.y - this.y) * 0.01, d.fire.knock, true);
       if (o.fear !== undefined && o.alive) addFear(o, d.fire.fear);
       o.freeze = Math.max(o.freeze, 1); hit++;
@@ -232,7 +235,7 @@ export class Dragon extends Unit {
     w.grid.query(cx, this.y, T.reach * H + 40, (o) => {
       if (o === this || !o.alive || !isFoe(this, o)) return;
       const dx = o.x - cx, dy = (o.y - this.y) * 1.6;
-      if (Math.abs(dx) > T.reach * H + o.radius || Math.abs(dy) > 0.9 * H + o.radius) return;
+      if (Math.abs(dx) > T.reach * H + o.radius || Math.abs(dy) > 1.3 * H + o.radius) return;
       const sd = Math.sign(dx) || -f;
       o.takeHit(T.damage * rnd(0.9, 1.05), sd, (o.y - this.y) * 0.02, T.knock);
       if (o.alive && !o.blocked && o.type !== 'ape') o.stun?.(T.stun);
@@ -253,7 +256,7 @@ export class Dragon extends Unit {
     w.grid.query(mx, this.y, 1.5 * H, (o) => {
       if (o === this || !o.alive || !isFoe(this, o)) return;
       const ax = (o.x - mx) * f;
-      if (ax < -0.75 * H - o.radius || ax > 0.55 * H + o.radius || Math.abs(o.y - this.y) * 1.6 > 0.6 * H + o.radius) return;
+      if (ax < -0.75 * H - o.radius || ax > 0.55 * H + o.radius || Math.abs(o.y - this.y) * 1.6 > 1.4 * H + o.radius) return;
       o.takeHit(B.damage * rnd(0.9, 1.05), f, (o.y - this.y) * 0.02, B.knock);
       if (o.alive && !o.blocked && o.type !== 'ape') o.stun?.(B.stun);
       o.freeze = 3; hit++;
