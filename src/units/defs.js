@@ -277,7 +277,7 @@ export const DEFS = {
     bigUnit: { y: 1.95, w: 1.2 },   // 빅유닛: 피격 시 머리 위 체력바
     height: 62,          // 기준 길이 R (사용자: 78에서 20% 축소). 등 높이 약 0.9R, 몸길이(꼬리 끝~머리) 약 4.5R
     hp: 1400,
-    mass: 8,
+    mass: 25,            // 아주 무거움: 다른 유닛에 밀리지 않고, 맞아도 거의 안 밀림
     speed: 66,           // px/s 걷기 (날지 않음)
     lightArmor: 0.25,   // 총알 등 가벼운 공격 피해 배수 (비늘)
     armor: 0.65,         // 그 밖의 공격 피해 배수 (방어력)
@@ -291,7 +291,7 @@ export const DEFS = {
     fireCooldown: 3.0,
     tailR: 2.3,          // ×H, 꼬리 감지 반경 (엉덩이 기준)
     fire: { windup: 0.75, strike: 1.1, recover: 0.6, len: 5.0, tick: 0.1, damage: 12, knock: 40, fear: 9, rate: 300 },   // 불: 초당 파티클 수 rate, len ×H
-    tail: { windup: 0.5, strike: 0.18, recover: 0.55, reach: 2.2, damage: 45, knock: 340, stun: 0.6, cooldown: 1.3 },
+    tail: { windup: 0.5, strike: 0.18, recover: 0.55, reach: 2.3, damage: 45, knock: 1300, stun: 0.8, cooldown: 1.3 },
     bite: { windup: 0.4, strike: 0.12, recover: 0.5, damage: 75, knock: 220, stun: 0.5 },
     flyDist: 9,          // ×H, 목표가 이보다 멀면 날아서 다가감
     landDist: 3.6,       // ×H, 이 거리까지 다가가면 내려앉음
@@ -299,7 +299,7 @@ export const DEFS = {
     flyAccel: 260,
     flyAlt: 1.5,         // ×H, 순항 높이
     takeoffTime: 0.8,
-    flyMax: 9,           // 초, 한 번에 나는 최대 시간
+    flyMax: 12,          // 초, 한 번에 나는 최대 시간
     flyCooldown: 4,      // 착지 후 다시 날기까지
     iconScale: 0.4,
     spring: { f: 1.6, z: 0.5 },

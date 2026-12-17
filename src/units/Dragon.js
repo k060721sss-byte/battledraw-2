@@ -94,6 +94,7 @@ export class Dragon extends Unit {
       if (st === 'windup' && this.atk === 'bite' && t) this.facing = Math.sign(t.x - this.x) || this.facing;
       // 공격 중에도 목표 쪽(위아래 깊이)으로 조금씩 몸을 틀어 따라감 → 정면에 서 있지 않아도 맞음
       if (t && st !== 'recover') dvy = clamp((t.y - this.y) * 2.5, -40, 40);
+      if (this.air && st !== 'recover') dvx = this.facing * d.speed * 0.6;
       if (this.atk === 'fire' && t && st !== 'recover') {   // 불은 목표 쪽으로 비스듬히
         const lead = st === 'windup' ? 0.45 + (this.def.fire.windup - this.stateTime) : 0.45;   // 불이 닿을 때쯤 목표가 있을 곳을 겨냥
         const py = t.y + (t.vy + t.ky) * lead, px = t.x + (t.vx + t.kx) * lead;
@@ -107,7 +108,9 @@ export class Dragon extends Unit {
     } else if (st !== 'hit' && t) {
       const dx = t.x - this.x, dy = t.y - this.y;
       const ax = dx * (Math.sign(dx) || this.facing);   // 목표 쪽으로 본 거리
-      if (Math.abs(dx) > 0.25 * H) this.facing = Math.sign(dx) || this.facing;
+      const tailNow = this.tailCD <= 0 && this.pickAttack(t, 0, 99, 0) === 'tail';   // 방향을 돌리기 전에: 옆·뒤 적이면 꼬리부터
+      if (tailNow && this.cooldown <= 0) { this.atk = 'tail'; this.setState('windup'); this.hitSet = null; return; }
+      if (!tailNow && Math.abs(dx) > 0.25 * H) this.facing = Math.sign(dx) || this.facing;
       const f = this.facing, fx = dx * f, ady = Math.abs(dy) * 1.6;
       const biteR = d.biteRange * H + t.radius;
       // 멀리 있는 적에게는 날아서 다가감
@@ -138,13 +141,14 @@ export class Dragon extends Unit {
     const ex = dvx - this.vx, ey = dvy - this.vy, el = Math.hypot(ex, ey), step = acc * dt;
     if (el <= step) { this.vx = dvx; this.vy = dvy; } else { this.vx += (ex / el) * step; this.vy += (ey / el) * step; }
     this.integrate(dt);
+    if (this.air) this.alt += (d.flyAlt * H - this.alt) * (1 - Math.exp(-4 * dt));   // 날면서 공격할 땐 높이 유지
 
     // 공격 단계 전환
     const a = this.atk, ts = this.stateTime, s2 = this.state;
     const T = d[a] || d.fire;
     if (s2 === 'windup' && ts >= T.windup) { this.setState('strike'); this.onStrikeStart(); }
     else if (s2 === 'strike' && ts >= T.strike) { this.onStrikeEnd(); this.setState('recover'); }
-    else if (s2 === 'recover' && ts >= T.recover) { this.cooldown = d.cooldown * this.variance.cooldown; this.setState('idle'); this.atk = null; }
+    else if (s2 === 'recover' && ts >= T.recover) { this.cooldown = d.cooldown * this.variance.cooldown; this.atk = null; if (this.air) { this.air = false; this.setState('fly'); } else this.setState('idle'); }
     else if (s2 === 'hit' && ts >= Math.max(0.3, this.stunDur || 0)) { this.stunDur = 0; this.setState('idle'); }
 
     // 걸음: 위상 기반 사족 보행. 디딤 구간에서 발이 몸 속도로 뒤로 → 땅에 붙어 보임
@@ -177,12 +181,18 @@ export class Dragon extends Unit {
     let dvx = 0, dvy = 0;
     if (t) { const dx = t.x - this.x; if (Math.abs(dx) > 0.25 * H) this.facing = Math.sign(dx); }
     if (st === 'takeoff') {
+      if (ts < 0.02) this.flyT = 0;
       if (t) { dvx = Math.sign(t.x - this.x) * d.flySpeed * 0.35 * vs; }
       if (ts >= d.takeoffTime) this.setState('fly');
     } else if (st === 'fly') {
-      if (!t || ts > d.flyMax) this.setState('land');
+      this.flyT = (this.flyT || 0) + dt;
+      if (!t || this.flyT > d.flyMax) this.setState('land');
       else {
         const dx = t.x - this.x, dy = t.y - this.y, dist = Math.hypot(dx, dy * 1.4), l = Math.hypot(dx, dy) || 1;
+        const fx2 = dx * this.facing;
+        if (this.fireCD <= 0 && fx2 > d.fireMin * H && fx2 < d.fireMax * H && Math.abs(dy) * 1.6 < 1.6 * H + t.radius) {   // 날면서 사정거리에 들어오면 불
+          this.atk = 'fire'; this.air = true; this.setState('windup'); SFX.rhinoCharge(this.x + this.facing * H); return true;
+        }
         if (dist < d.landDist * H) this.setState('land');
         else { dvx = (dx / l) * d.flySpeed * vs; dvy = (dy / l) * d.flySpeed * vs; }
       }
@@ -330,6 +340,7 @@ export class Dragon extends Unit {
   onLightHit() { this.sHead.impulse(-1); }
   stun(sec) { if (!this.attacking) super.stun(Math.min(sec, 0.6)); }
   onDie(dx) {
+    this.air = false;
     this.flash = 3;
     this.target = null;
     this.hitSet = null;
@@ -440,7 +451,8 @@ export class Dragon extends Unit {
     const tl = [];
     for (let i = 0; i < 7; i++) {
       const w = Math.sin(this.time * 1.7 - i * 0.8) * (1.2 + i * 0.5) * (1 - mv * 0.3) + Math.sin(this.phase * Math.PI * 2 - i * 0.7) * (1.5 + i * 0.4) * mv;
-      tl.push(cur.tail[i] + w * atkT + (i < 3 ? ts2 * 0.5 : 0));
+      const fw = air ? Math.sin(this.flapPh - 0.9 - i * 0.75) * (3 + i * 2.6) : 0;   // 날 때: 날갯짓에 맞춰 꼬리가 뒤로 갈수록 크게 물결
+      tl.push(cur.tail[i] + w * atkT * (air ? 0.4 : 1) + fw + (i < 3 ? ts2 * 0.5 : 0));
     }
     const rs = [.33, .29, .25, .2, .16, .12, .08];
     P.tail = chain(hip.x - .1, hip.y + .02, .36, tl.map((v, i) => [v, .34, rs[i]]), 180);
@@ -453,7 +465,11 @@ export class Dragon extends Unit {
       const rx = L.root[0], ry = L.root[1] + off;
       let [fx, fy] = this.foot(id);
       const tk = clamp(this.alt / (0.6 * H), 0, 1);
-      if (tk) { fx = lerp(fx, rx + (L.front ? 0.28 : -0.12), tk); fy = lerp(fy, ry + 0.52, tk); }   // 날 때는 다리를 접어 몸 아래로
+      if (tk) {   // 날 때: 앞다리는 가슴 아래로 접고, 뒷다리는 뒤로 쭉 뻗어 늘어뜨림
+        const wing = Math.sin(this.flapPh - 0.6) * 0.04;
+        const tx = L.front ? rx + (L.near ? 0.3 : 0.38) : rx - (L.near ? 0.62 : 0.52), ty = L.front ? ry + 0.4 + wing : ry + 0.3 + wing;
+        fx = lerp(fx, tx, tk); fy = lerp(fy, ty, tk);
+      }
       if (dk) { fx = lerp(fx, rx + (L.front ? 0.35 : -0.3), dk); fy = lerp(fy, -L.r * 0.45, dk); }
       const o = solve2(rx, ry, fx, fy, L.l1, L.l2, L.front ? 1 : -1, {});
       const j = [{ x: rx, y: ry, r: L.r }, { x: o.jx, y: o.jy, r: L.r * .7 }, { x: o.ex, y: o.ey, r: L.r * .5 }];
@@ -464,7 +480,7 @@ export class Dragon extends Unit {
     const t = this.target;
     if (st === 'windup' && a === 'fire' && t) {
       const dist = Math.max(1.2 * H, Math.abs(t.x - this.x) - 1.3 * H);
-      this.fireAim = clamp(Math.atan2(0.95 * H, dist) / D - 4, 2, 28);
+      this.fireAim = clamp(Math.atan2(0.95 * H + this.alt, dist) / D - 4, 2, 40);
     } else if (this.fireAim === undefined) this.fireAim = 14;
   }
 
