@@ -12,6 +12,7 @@ const rnd = (a, b) => a + Math.random() * (b - a);
 const sep = { x: 0, y: 0 };
 const fdir = { x: 0, y: 0 };
 const dgo = { x: 0, y: 0 };
+const kv = { x: 0, y: 0 };
 const ease = (k) => 0.5 - 0.5 * Math.cos(Math.PI * clamp(k, 0, 1));
 
 // 몸 도형 (시안 v2). 단위: H(어깨 높이), 앞 = +x, 위 = -y, 원점 = 발밑. 세 번째 값 1 = 뾰족한 점(두 번 넣어 모서리 유지)
@@ -54,6 +55,7 @@ export class Dog extends Unit {
     this.sTail = new Spring(s.f, 0.3);
     this.cooldown = rnd(0.2, 0.6);
     this.orbit = Math.random() < 0.5 ? -1 : 1;
+    this.kiteK = rnd(0.7, 1.15);
     this.flankSide = Math.random() < 0.5 ? -1 : 1;
     this.deathK = 0; this.ghosted = false; this.landed = false;
     this.jump = 0;
@@ -122,7 +124,14 @@ export class Dog extends Unit {
         if (Math.hypot(dx, dy) < this.radius + t.radius + 0.35 * H) this.bite(t);
       }
     } else if (st === 'recover') {
-      acc = d.decel;
+      // 물고 난 뒤 바로 뒤로 빠짐 (붙어 있지 않기)
+      acc = d.decel * 1.4;
+      if (t) {
+        const ax = this.x - t.x, ay = this.y - t.y, al = Math.hypot(ax, ay) || 1;
+        const k = 1 - this.stateTime / d.recover;
+        dvx = (ax / al) * d.retreatSpeed * k * vs; dvy = (ay / al) * d.retreatSpeed * k * vs * 0.8;
+        this.faceTo(t.x - this.x);
+      }
     } else if (st !== 'hit' && t) {
       const tdx = t.x - this.x, tdy = t.y - this.y, td = Math.hypot(tdx, tdy * 1.4);
       const reach = d.range * H + this.radius + t.radius;
@@ -136,11 +145,17 @@ export class Dog extends Unit {
       } else if (shielded) {
         this.flankMove(t, vs, fdir);
         dvx = fdir.x; dvy = fdir.y;
+        if (this.kiteMove(t, td, reach, vs, kv)) { dvx += kv.x; dvy += kv.y; }
       } else if (this.surround(t, vs, fdir, dt)) {
         dvx = fdir.x; dvy = fdir.y;
+        if (this.kiteMove(t, td, reach, vs, kv)) { dvx += kv.x; dvy += kv.y; }
       } else {
         const l = Math.hypot(tdx, tdy) || 1;
-        if (td > reach) {
+        if (this.cooldown > 0.04 && td < reach * 1.05 + d.kiteGap * H && this.kiteMove(t, td, reach, vs, kv)) {
+          // 치고 빠지기: 쿨다운 동안 거리를 벌렸다가 옆으로 서성이며 다시 다가옴
+          dvx = kv.x; dvy = kv.y;
+          this.faceTo(tdx, 0.05);
+        } else if (td > reach) {
           const sp = l > 2.5 * H ? d.runSpeed : d.speed * 1.4;
           dvx = (tdx / l) * sp * vs; dvy = (tdy / l) * sp * vs;
           if (this.sniping) this.avoidShield(sp * vs, tdx / l, tdy / l, fdir) && (dvx = fdir.x, dvy = fdir.y);
@@ -186,6 +201,24 @@ export class Dog extends Unit {
     const x0 = prev, x1 = this.phase;
     if (speed > 10 && x1 < x0) { this.sBob.impulse((0.15 + 0.5 * this.runK) * H); this.sHead.impulse(0.6 + this.runK); }
     this.computePose(dt);
+  }
+
+  // 치고 빠지기 이동: 쿨다운이 줄수록 목표 거리(gap)가 줄어 정확히 공격 시각에 사거리에 닿음 (공격 주기 유지)
+  kiteMove(t, td, reach, vs, out) {
+    const d = this.def, H = this.H;
+    if (this.cooldown <= 0.04 || this.rThreat) return false;
+    const gap = Math.min(d.kiteGap * H * this.kiteK, this.cooldown * d.kiteApproach);
+    const want = reach + gap;
+    const ux = (this.x - t.x), uy = (this.y - t.y), l = Math.hypot(ux, uy) || 1;
+    const rx = ux / l, ry = uy / l;
+    const err = want - td;                                     // +면 더 벌어져야 함
+    if (this.kiteFlip === undefined || this.kiteCd < this.cooldown) this.orbit = Math.random() < 0.5 ? -1 : 1;
+    this.kiteCd = this.cooldown;
+    const radial = clamp(err / (0.5 * H), -1, 1) * d.retreatSpeed;
+    const tang = d.speed * 0.55 * this.orbit * (gap > 0.15 * H ? 1 : 0.3);
+    out.x = (rx * radial - ry * tang) * vs; out.y = (ry * radial + rx * tang) * vs * 0.8;
+    this.kiteFlip = 1;
+    return true;
   }
 
   startWindup(t) {

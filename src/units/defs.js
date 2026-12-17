@@ -223,6 +223,9 @@ export const DEFS = {
     recover: 0.3,
     cooldown: 0.55,
     leapSpeed: 260,
+    retreatSpeed: 110,   // px/s, 물고 나서 뒤로 빠지는 속도
+    kiteGap: 0.9,        // ×H, 쿨다운 동안 벌리는 최대 거리 (공격 시각엔 사거리로 복귀)
+    kiteApproach: 70,   // px/s, 다시 다가오는 속도
     dodge: 0.2,          // 총알 회피 확률 (사용자 요청으로 0.35→0.2)
     dodgeKick: 140,
     packR: 4,            // ×H, 무리로 보는 반경
