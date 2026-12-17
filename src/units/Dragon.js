@@ -124,7 +124,7 @@ export class Dragon extends Unit {
             if (o === this || !o.alive || !isFoe(this, o) || Math.abs(o.y - this.y) * 1.6 > 1.7 * H + o.radius) return;
             const ax = (o.x - this.x) * f0; if (ax > 1.9 * H) far++; else if (ax > -0.3 * H) near++;
           });
-          if (near > 0 && far === 0) { this.onStrikeEnd(); this.setState('recover'); }
+          if ((near > 0 && far === 0) || (near + far === 0 && this.stateTime > 0.7)) { this.onStrikeEnd(); this.setState('recover'); }   // 가까워졌거나 맞출 적이 없으면 끝
         }
         if (t && (t.x - this.x) * this.facing > this.def.fireMax * H * 0.75) dvx = this.facing * d.speed * 0.5 * vs;   // 멀어지는 목표는 불을 뿜으며 따라감
       }
