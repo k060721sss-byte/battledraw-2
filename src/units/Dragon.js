@@ -258,6 +258,18 @@ export class Dragon extends Unit {
         FX.dust(this.world.particles, this.x, this.y, 10, 1.2);
         SFX.bodyFall(this.x, true);
         SFX.rhinoStep(this.x);
+        const LD = d.land, H2 = this.H; let lh = 0;   // 착지 충격: 주변 적 피해 + 바깥으로 날림
+        this.world.grid.query(this.x, this.y, LD.r * H2 + 40, (o) => {
+          if (o === this || !o.alive || !isFoe(this, o)) return;
+          const ox = o.x - this.x, oy = (o.y - this.y) * 1.6, dd = Math.hypot(ox, oy);
+          if (dd > LD.r * H2 + o.radius) return;
+          const fall = 1 - 0.5 * clamp(dd / (LD.r * H2), 0, 1);
+          o.takeHit(LD.damage * fall * rnd(0.9, 1.1), Math.sign(ox) || this.facing, (o.y - this.y) / (dd || 1) * 0.6, LD.knock * fall);
+          if (o.alive && !o.blocked && o.type !== 'ape') o.stun?.(LD.stun);
+          o.freeze = 3; lh++;
+        });
+        FX.dust(this.world.particles, this.x, this.y, 14, 1.8);
+        if (lh) { FX.impact(this.world.particles, this.x, this.y + 0.002, 0.6 * H2, H2 / 30); this.world.camera.shake(5); }
       }
     }
     if (st === 'takeoff' && ts < 0.05) FX.dust(this.world.particles, this.x, this.y, 8, 1.0);

@@ -295,8 +295,9 @@ export const DEFS = {
     bite: { windup: 0.4, strike: 0.12, recover: 0.5, damage: 75, knock: 220, stun: 0.5 },
     flyDist: 9,          // ×H, 목표가 이보다 멀면 날아서 다가감
     landDist: 3.6,       // ×H, 이 거리까지 다가가면 내려앉음
-    flySpeed: 150,       // px/s 비행 속도 (걷기 66의 2배 이상)
-    flyAccel: 260,
+    flySpeed: 375,       // px/s 비행 속도 (걷기 66의 약 5.7배, 이전 150의 2.5배)
+    flyAccel: 650,
+    land: { r: 2.3, damage: 40, knock: 700, stun: 0.7 },   // 착지 충격: 반경 ×H, 바깥으로 밀어냄
     flyAlt: 1.5,         // ×H, 순항 높이
     takeoffTime: 0.8,
     flyMax: 12,          // 초, 한 번에 나는 최대 시간
