@@ -146,7 +146,7 @@ export class World {
       for (const u of us) if (u.alive) this.grid.insert(u);
       for (const u of us) {
         if (!u.alive) continue;
-        this.grid.query(u.x, u.y, Math.max((u.radius + maxR) * 0.85, (u.def.personal || 0) * u.def.height), (o) => {   // 겹칠 수 있는 최대 거리만 검사
+        this.grid.query(u.x, u.y, Math.max((u.radius + maxR) * 0.85 * 2.4, (u.def.personal || 0) * u.def.height), (o) => {   // 겹칠 수 있는 최대 거리만 검사
           if (o === u || !o.alive || o.id < u.id) return;
           const base = (u.radius + o.radius) * 0.85;
           let rr = base, soft = false, fy = 1.6;
@@ -155,7 +155,8 @@ export class World {
             const pr = u.def.personal * u.def.height * (u.target || o.target ? 0.7 : 1);
             if (pr > rr) { rr = pr; soft = true; fy = 1.2; }
           }
-          const dx = o.x - u.x, dy = (o.y - u.y) * fy;
+          const sx = u.type !== o.type ? Math.max(u.def.stretchX || 1, o.def.stretchX || 1) : 1;   // 몸이 긴 유닛(드래곤)은 가로로 길쭉한 타원으로 충돌
+          const dx = (o.x - u.x) / sx, dy = (o.y - u.y) * fy;
           const d = Math.hypot(dx, dy);
           if (d >= rr) return;
           const nx = d > 0.001 ? dx / d : 1, ny = d > 0.001 ? dy / d : 0;
@@ -164,8 +165,8 @@ export class World {
           const mu = u.def.mass ?? 1, mo = o.def.mass ?? 1;
           let wu = mo / (mu + mo), wo = mu / (mu + mo);
           if (mu >= mo * 3) { wu = 0; wo = 1; } else if (mo >= mu * 3) { wu = 1; wo = 0; }   // 훨씬 무거운 쪽은 안 밀림 (닭 떼가 고릴라를 밀어내는 현상 방지)
-          u.x -= nx * push * wu; u.y -= (ny * push * wu) / fy;
-          o.x += nx * push * wo; o.y += (ny * push * wo) / fy;
+          u.x -= nx * push * wu * sx; u.y -= (ny * push * wu) / fy;
+          o.x += nx * push * wo * sx; o.y += (ny * push * wo) / fy;
         });
       }
     }
