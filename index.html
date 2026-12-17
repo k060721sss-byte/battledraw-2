@@ -22,6 +22,37 @@
 <meta property="og:image:height" content="650">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="twitter:image" content="https://k060721sss-byte.github.io/battledraw-2/og-banner.jpg">
+<!-- 테스트 버전 입구: 주소 뒤에 ?admin 을 붙이면 비밀번호 창이 뜨고, 맞으면 ./test/ (test 브랜치 빌드)로 이동. 비밀번호는 해시로만 들어 있음 -->
+<script>
+(function () {
+  if (!/[?&]admin(=|&|$)/.test(location.search)) return;
+  var HASH = 'f87b536b716ac3bd1b7247c783f3b6d26a6c246fec5807882e71da05184e0dc5', SALT = 'wiw-admin:';
+  var base = location.pathname.replace(/[^/]*$/, '');
+  function sha(s) {
+    return crypto.subtle.digest('SHA-256', new TextEncoder().encode(SALT + s)).then(function (b) {
+      return Array.prototype.map.call(new Uint8Array(b), function (x) { return ('0' + x.toString(16)).slice(-2); }).join('');
+    });
+  }
+  function close() { history.replaceState(null, '', base); var o = document.getElementById('adm'); if (o) o.remove(); }
+  addEventListener('DOMContentLoaded', function () {
+    var o = document.createElement('div'); o.id = 'adm';
+    o.style.cssText = 'position:fixed;inset:0;z-index:99999;background:rgba(244,240,230,.92);display:flex;align-items:center;justify-content:center;font-family:system-ui,sans-serif';
+    o.innerHTML = '<form style="background:#fff;border:1px solid #ddd;border-radius:12px;padding:18px 20px;display:flex;flex-direction:column;gap:10px;min-width:240px"><b style="font-size:14px">테스트 버전</b><input type="password" autocomplete="off" placeholder="비밀번호" style="font-size:16px;padding:8px 10px;border:1px solid #ccc;border-radius:8px"><span style="font-size:12px;color:#c0392b;min-height:14px"></span><div style="display:flex;gap:8px"><button type="button" style="flex:1;padding:8px;border:1px solid #ccc;background:#fff;border-radius:8px">닫기</button><button style="flex:1;padding:8px;border:0;background:#1c1c1f;color:#fff;border-radius:8px">들어가기</button></div></form>';
+    document.body.appendChild(o);
+    var f = o.firstChild, inp = f.querySelector('input'), msg = f.querySelector('span');
+    inp.focus();
+    f.querySelector('button[type=button]').onclick = close;
+    f.onsubmit = function (e) {
+      e.preventDefault();
+      if (!(window.crypto && crypto.subtle)) { msg.textContent = '이 주소(https)에서만 쓸 수 있어요'; return; }
+      sha(inp.value).then(function (h) {
+        if (h === HASH) location.replace(base + 'test/');
+        else { msg.textContent = '비밀번호가 달라요'; inp.select(); }
+      });
+    };
+  });
+})();
+</script>
 <style>
   * { box-sizing: border-box; }
   html, body { touch-action: none; -webkit-text-size-adjust: 100%; margin: 0; height: 100%; overflow: hidden; background: #f4f0e6; font-family: system-ui, sans-serif; }

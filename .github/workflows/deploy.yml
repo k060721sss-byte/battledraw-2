@@ -1,7 +1,7 @@
 name: Deploy to GitHub Pages
 on:
   push:
-    branches: [main]
+    branches: [main, test]
   workflow_dispatch:
 permissions:
   contents: read
@@ -18,12 +18,23 @@ jobs:
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: main
       - uses: actions/setup-node@v4
         with:
           node-version: 20
           cache: npm
       - run: npm ci
       - run: npm run build
+      # test 브랜치가 있으면 ./test/ 아래에 같이 올림 (주소 뒤 ?admin + 비밀번호로 들어가는 테스트 버전)
+      - name: Build test branch into dist/test
+        run: |
+          if git ls-remote --exit-code --heads origin test > /dev/null; then
+            git fetch --depth=1 origin test
+            git worktree add "$RUNNER_TEMP/testsrc" FETCH_HEAD
+            (cd "$RUNNER_TEMP/testsrc" && npm ci && npm run build)
+            cp -r "$RUNNER_TEMP/testsrc/dist" "$GITHUB_WORKSPACE/dist/test"
+          fi
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with:
