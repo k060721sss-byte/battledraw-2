@@ -146,7 +146,7 @@ export class Dragon extends Unit {
       if (this.escCD <= 0) {   // 둘러싸이면: 꼬리로 한 번 밀고 → 날아서 다른 곳에 착지
         let ring = 0; this.world.grid.query(this.x, this.y, 2.2 * H, (o) => { if (o !== this && o.alive && isFoe(this, o) && Math.hypot(o.x - this.x, (o.y - this.y) * 1.6) < 1.9 * H) ring++; });
         if (ring >= 3) {
-          this.escCD = 6; this.escape = true;
+          this.escCD = 2; this.escape = true;
           if (this.tailCD <= 0) { this.atk = 'tail'; this.setState('windup'); this.hitSet = null; return; }
           this.beginEscape(); return;
         }
@@ -268,6 +268,15 @@ export class Dragon extends Unit {
         else { const sp = this.escMode ? 0.55 : 1; dvx = (mx / l) * d.flySpeed * vs * sp; dvy = (my / l) * d.flySpeed * vs * sp; }
       }
     } else {
+      if (this.fireCD <= 0 && this.alt > 25 && !this.escMode) {   // 착륙하면서도 사정거리 안의 적에게 불
+        let best = null, bd = 1e9;
+        this.world.grid.query(this.x, this.y, d.fireMax * H + 40, (o) => {
+          if (o === this || !o.alive || !isFoe(this, o)) return;
+          const ax = Math.abs(o.x - this.x), ady2 = Math.abs(o.y - this.y) * 1.6;
+          if (ax > d.fireMin * H * 0.6 && ax < d.fireMax * H && ady2 < 1.6 * H + o.radius && ax < bd) { bd = ax; best = o; }
+        });
+        if (best) { this.target = best; this.facing = Math.sign(best.x - this.x) || this.facing; this.atk = 'fire'; this.air = true; this.hdg = undefined; this.setState('windup'); SFX.rhinoCharge(this.x + this.facing * H); return true; }
+      }
       if (t && !this.escMode) { dvx = (t.x - this.x) * 0.9; dvy = (t.y - this.y) * 0.6; const m = Math.hypot(dvx, dvy); if (m > 60) { dvx *= 60 / m; dvy *= 60 / m; } }
     }
     const ex = dvx - this.vx, ey = dvy - this.vy, el = Math.hypot(ex, ey), step = d.flyAccel * dt;
