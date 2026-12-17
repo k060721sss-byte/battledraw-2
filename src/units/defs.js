@@ -290,10 +290,10 @@ export const DEFS = {
     fireMax: 6.5,        // ×H, 이 안이면 불을 뿜음
     fireCooldown: 3.0,
     tailR: 2.3,          // ×H, 꼬리 감지 반경 (엉덩이 기준)
-    fire: { windup: 0.75, strike: 1.1, recover: 0.6, len: 5.0, tick: 0.1, damage: 12, knock: 40, fear: 9, rate: 300 },   // 불: 초당 파티클 수 rate, len ×H
+    fire: { windup: 0.5, strike: 1.1, recover: 0.4, len: 5.0, tick: 0.1, damage: 12, knock: 40, fear: 9, rate: 300 },   // 불: 초당 파티클 수 rate, len ×H
     tail: { windup: 0.5, strike: 0.18, recover: 0.55, reach: 2.3, damage: 45, knock: 1300, stun: 0.8, cooldown: 1.3 },
     bite: { windup: 0.4, strike: 0.12, recover: 0.5, damage: 75, knock: 220, stun: 0.5 },
-    flyDist: 9,          // ×H, 목표가 이보다 멀면 날아서 다가감
+    flyDist: 5.5,          // ×H, 목표가 이보다 멀면 날아서 다가감
     landDist: 3.6,       // ×H, 이 거리까지 다가가면 내려앉음
     flySpeed: 375,       // px/s 비행 속도 (걷기 66의 약 5.7배, 이전 150의 2.5배)
     flyAccel: 650,

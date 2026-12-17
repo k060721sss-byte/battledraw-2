@@ -145,14 +145,16 @@ export class Dragon extends Unit {
       const f = this.facing, fx = dx * f, ady = Math.abs(dy) * 1.6;
       const biteR = d.biteRange * H + t.radius;
       // 멀리 있는 적에게는 날아서 다가감
-      if (this.flyCD <= 0 && fx > d.flyDist * H && Math.hypot(dx, dy) > d.flyDist * H) { this.setState('takeoff'); this.flyCD = 0; this.computePose(dt); return; }
+      if (this.flyCD <= 0 && Math.hypot(dx, dy * 1.2) > d.flyDist * H) { this.setState('takeoff');   // 방향 무관: 세로로 먼 적에게도 날아감 (세로 화면)
+        this.flyCD = 0; this.computePose(dt); return; }
       const pick = this.cooldown <= 0 ? this.pickAttack(t, fx, ady, biteR) : null;
       if (pick) { if (pick === 'fire' && this.crowdSide) { this.facing = this.crowdSide > 0 ? 1 : -1; } this.crowdSide = 0; this.atk = pick; this.setState('windup'); this.hitSet = null; if (pick === 'fire') SFX.rhinoCharge(this.x + f * H); }
       else {
         // 접근: 불이 준비됐으면 사정거리 안쪽까지만, 아니면 물 수 있는 거리까지. 줄(y)도 맞춤
         const stopX = this.fireCD <= 0 ? d.fireMax * H * 0.8 : biteR * 0.9;
         const l = Math.hypot(dx, dy) || 1;
-        if (fx > stopX || fx < -0.3 * H || ady > 1.2 * H + t.radius) {
+        const fireOK = this.fireCD <= 0 && fx > d.fireMin * H && fx < d.fireMax * H && ady / 1.6 < 0.6 * (fx + 1.1 * H);
+        if (fx > stopX || fx < -0.3 * H || (ady > 1.2 * H + t.radius && !fireOK)) {
           const want = fx > stopX || fx < -0.3 * H;
           dvx = want ? (dx / l) * d.speed * vs : 0;
           dvy = (want ? dy / l : Math.sign(dy) * 0.8) * d.speed * vs;
@@ -305,7 +307,7 @@ export class Dragon extends Unit {
       if (behind) return 'tail';
     }
     if (fx > -0.2 * H && fx < biteR && ady < 1.4 * H + t.radius) return 'bite';
-    if (this.fireCD <= 0 && fx > d.fireMin * H && fx < d.fireMax * H && ady < 1.6 * H + t.radius) return 'fire';
+    if (this.fireCD <= 0 && fx > d.fireMin * H && fx < d.fireMax * H && (ady < 1.6 * H + t.radius || ady / 1.6 < 0.6 * (fx + 1.1 * H))) return 'fire';   // 비스듬한 각도(±약 30°)도 쏨: 줄 맞추려 걷지 않음
     return null;
   }
 
@@ -410,7 +412,7 @@ export class Dragon extends Unit {
     this.sHead.impulse(-dx * this.facing * k * 0.03);
   }
   onLightHit() { this.sHead.impulse(-1); }
-  stun(sec) { if (!this.attacking && this.alt < 2 && this.state !== 'takeoff' && this.state !== 'fly' && this.state !== 'land') super.stun(Math.min(sec, 0.6)); }
+  stun(sec) { if (!this.attacking && this.alt < 2 && this.state !== 'takeoff' && this.state !== 'fly' && this.state !== 'land') super.stun(Math.min(sec, 0.25)); }
   onDie(dx) {
     this.air = false; this.escMode = false; this.escape = false;
     this.flash = 3;
