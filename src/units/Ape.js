@@ -144,7 +144,7 @@ export class Ape extends Unit {
         const px = t.x + (t.vx || 0) * lead, py = t.y + (t.vy || 0) * lead;
         const inRange = Math.abs(px - this.x) < d.range * H * 1.15 + slide && Math.abs(py - this.y) * 1.8 < (d.aoe * H + t.radius) * 0.85;   // 착지 판정과 같은 높이 허용
         if (this.chargeLock > 0) this.chargeLock -= dt;
-        if (inRange && this.cooldown <= 0 && !(this.chargeLock > 0)) this.startWindup();
+        if (inRange && this.cooldown <= 0 && !(this.chargeLock > 0) && !(t.alt > 14)) this.startWindup();   // 공중에 뜬 목표(드래곤)는 못 맞히니 내려치지 않음
         else if (dist < 0.5 * H) this.facing = -side;
       }
       separation(this, this.world.grid, sep);
