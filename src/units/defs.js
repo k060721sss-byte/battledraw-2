@@ -279,7 +279,7 @@ export const DEFS = {
     hp: 1400,
     stretchX: 2.2,       // 충돌 타원의 가로 배율 (몸이 길어서 다른 유닛이 몸 밑에 겹치지 않게)
     mass: 25,            // 아주 무거움: 다른 유닛에 밀리지 않고, 맞아도 거의 안 밀림
-    speed: 66,           // px/s 걷기 (날지 않음)
+    speed: 54,           // px/s 걷기 (날지 않음)
     lightArmor: 0.25,   // 총알 등 가벼운 공격 피해 배수 (비늘)
     armor: 0.65,         // 그 밖의 공격 피해 배수 (방어력)
     accel: 130,
@@ -296,8 +296,8 @@ export const DEFS = {
     bite: { windup: 0.4, strike: 0.12, recover: 0.5, damage: 75, knock: 220, stun: 0.5 },
     flyDist: 5.5,          // ×H, 목표가 이보다 멀면 날아서 다가감
     landDist: 3.6,       // ×H, 이 거리까지 다가가면 내려앉음
-    flySpeed: 375,       // px/s 비행 속도 (걷기 66의 약 5.7배, 이전 150의 2.5배)
-    flyAccel: 650,
+    flySpeed: 300,       // px/s 비행 속도 (걷기 66의 약 5.7배, 이전 150의 2.5배)
+    flyAccel: 520,
     land: { r: 2.3, damage: 40, knock: 700, stun: 0.7 },   // 착지 충격: 반경 ×H, 바깥으로 밀어냄
     flyAlt: 1.5,         // ×H, 순항 높이
     takeoffTime: 0.8,
