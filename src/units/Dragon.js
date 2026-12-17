@@ -100,7 +100,12 @@ export class Dragon extends Unit {
         const py = t.y + (t.vy + t.ky) * lead, px = t.x + (t.vx + t.kx) * lead;
         const close = Math.abs(px - this.x) < 2.6 * H;   // 바짝 붙은 적: 불이 좌우로 휘청이지 않게 각도를 좁히고 천천히 따라감
         const want = clamp((py - this.y) / Math.max(1.8 * H, (px - this.x) * this.facing), close ? -0.3 : -0.8, close ? 0.3 : 0.8);
-        this.fireSlope = lerp(this.fireSlope || 0, want, Math.min(1, dt * (close ? 3 : st === 'windup' ? 8 : 10)));
+        this.fireBase = lerp(this.fireBase || 0, want, Math.min(1, dt * (close ? 3 : st === 'windup' ? 8 : 10)));
+        // 여러 대상: 고개를 좌우로(깊이 방향 ±약 30°) 돌려 훑으며 갈김. 대상이 하나면 거의 고정
+        if (st === 'strike') {
+          if (this.fireAmp === undefined) { let n = 0; const fmx = this.def.fireMax * H; this.world.grid.query(this.x + this.facing * fmx * 0.5, this.y, fmx * 0.6, (o) => { if (o !== this && o.alive && isFoe(this, o) && (o.x - this.x) * this.facing > 0) n++; }); this.fireAmp = n >= 2 ? 0.58 : 0.12; }
+          this.fireSlope = this.fireBase + Math.sin(clamp(this.stateTime / this.def.fire.strike, 0, 1) * Math.PI * 2 - Math.PI / 2 + Math.PI / 2) * this.fireAmp;
+        } else { this.fireSlope = this.fireBase; this.fireAmp = undefined; }
       }
       if (st === 'strike' && this.atk === 'fire') {
         this.fireTick(dt);
