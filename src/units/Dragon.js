@@ -221,6 +221,11 @@ export class Dragon extends Unit {
   // 공격 고르기: 뒤나 둘레에 적이 있으면 꼬리, 가까우면 물기, 멀면 불
   pickAttack(t, fx, ady, biteR) {
     const d = this.def, H = this.H, f = this.facing;
+    if (this.fireCD <= 0 && fx >= 0) {   // 근접에 3명 이상이면 무조건 불
+      let near = 0;
+      this.world.grid.query(this.x, this.y, 3.2 * H, (o) => { if (o !== this && o.alive && isFoe(this, o) && Math.hypot(o.x - this.x, (o.y - this.y) * 1.6) < 3 * H) near++; });
+      if (near >= 3) return 'fire';
+    }
     if (this.tailCD <= 0) {
       let n = 0, behind = false;
       const cx = this.x - f * 0.6 * H;
@@ -230,7 +235,7 @@ export class Dragon extends Unit {
           n++; if ((o.x - this.x) * f < 0.5 * H) behind = true;   // 뒤·옆(몸통 앞쪽 끝보다 안쪽)에 붙은 적
         }
       });
-      if (behind || n >= 3) return 'tail';
+      if (behind) return 'tail';
     }
     if (fx > -0.2 * H && fx < biteR && ady < 1.4 * H + t.radius) return 'bite';
     if (this.fireCD <= 0 && fx > d.fireMin * H && fx < d.fireMax * H && ady < 1.6 * H + t.radius) return 'fire';
@@ -450,8 +455,8 @@ export class Dragon extends Unit {
     const ts2 = this.sTail.update(dt, 0), mv = clamp(speed / 22, 0, 1);
     const tl = [];
     for (let i = 0; i < 7; i++) {
-      const w = Math.sin(this.time * 1.7 - i * 0.8) * (1.2 + i * 0.5) * (1 - mv * 0.3) + Math.sin(this.phase * Math.PI * 2 - i * 0.7) * (1.5 + i * 0.4) * mv;
-      const fw = air ? Math.sin(this.flapPh - 0.9 - i * 0.75) * (3 + i * 2.6) : 0;   // 날 때: 날갯짓에 맞춰 꼬리가 뒤로 갈수록 크게 물결
+      const w = Math.sin(this.time * 1.2 - i * 0.25) * (0.8 + i * 0.25) * (1 - mv * 0.3) + Math.sin(this.phase * Math.PI * 2 - i * 0.3) * (1 + i * 0.2) * mv;
+      const fw = air ? Math.sin(this.flapPh - 0.9 - i * 0.18) * (2 + i * 0.9) : 0;   // 날 때: 날갯짓에 맞춰 꼬리가 뒤로 갈수록 크게 물결
       tl.push(cur.tail[i] + w * atkT * (air ? 0.4 : 1) + fw + (i < 3 ? ts2 * 0.5 : 0));
     }
     const rs = [.33, .29, .25, .2, .16, .12, .08];
