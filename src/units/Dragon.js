@@ -89,10 +89,15 @@ export class Dragon extends Unit {
       // 공격 중에도 목표 쪽(위아래 깊이)으로 조금씩 몸을 틀어 따라감 → 정면에 서 있지 않아도 맞음
       if (t && st !== 'recover') dvy = clamp((t.y - this.y) * 2.5, -40, 40);
       if (this.atk === 'fire' && t && st !== 'recover') {   // 불은 목표 쪽으로 비스듬히
-        const want = clamp((t.y - this.y) / Math.max(1.8 * H, (t.x - this.x) * this.facing), -0.75, 0.75);
-        this.fireSlope = lerp(this.fireSlope || 0, want, Math.min(1, dt * 6));
+        const lead = st === 'windup' ? 0.45 + (this.def.fire.windup - this.stateTime) : 0.45;   // 불이 닿을 때쯤 목표가 있을 곳을 겨냥
+        const py = t.y + (t.vy + t.ky) * lead, px = t.x + (t.vx + t.kx) * lead;
+        const want = clamp((py - this.y) / Math.max(1.8 * H, (px - this.x) * this.facing), -0.8, 0.8);
+        this.fireSlope = lerp(this.fireSlope || 0, want, Math.min(1, dt * (st === 'windup' ? 8 : 10)));
       }
-      if (st === 'strike' && this.atk === 'fire') this.fireTick(dt);
+      if (st === 'strike' && this.atk === 'fire') {
+        this.fireTick(dt);
+        if (t && (t.x - this.x) * this.facing > this.def.fireMax * H * 0.75) dvx = this.facing * d.speed * 0.5 * vs;   // 멀어지는 목표는 불을 뿜으며 따라감
+      }
     } else if (st !== 'hit' && t) {
       const dx = t.x - this.x, dy = t.y - this.y;
       const ax = dx * (Math.sign(dx) || this.facing);   // 목표 쪽으로 본 거리
@@ -164,7 +169,7 @@ export class Dragon extends Unit {
       this.world.grid.query(cx, this.y, d.tailR * H + 30, (o) => {
         if (o === this || !o.alive || !isFoe(this, o)) return;
         if (Math.abs(o.x - cx) < d.tailR * H * 0.8 + o.radius && Math.abs(o.y - this.y) * 1.6 < 1.3 * H + o.radius) {
-          n++; if ((o.x - this.x) * f < -0.35 * H) behind = true;
+          n++; if ((o.x - this.x) * f < 0.5 * H) behind = true;   // 뒤·옆(몸통 앞쪽 끝보다 안쪽)에 붙은 적
         }
       });
       if (behind || n >= 3) return 'tail';
@@ -267,7 +272,7 @@ export class Dragon extends Unit {
 
   // 비늘: 총알 같은 가벼운 공격은 많이 튕겨냄 (느리게 걸어 다가가는 동안 버티게)
   takeHit(dmg, dirx, diry, force, light = false) {
-    if (light) dmg *= this.def.lightArmor;
+    dmg *= light ? this.def.lightArmor : this.def.armor;
     super.takeHit(dmg, dirx, diry, force, light);
   }
   onHit(dx, dy, k) {

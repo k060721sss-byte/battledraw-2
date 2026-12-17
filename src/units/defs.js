@@ -276,10 +276,11 @@ export const DEFS = {
     name: '드래곤',
     bigUnit: { y: 1.95, w: 1.2 },   // 빅유닛: 피격 시 머리 위 체력바
     height: 78,          // 기준 길이 R. 등 높이 약 0.9R, 몸길이(꼬리 끝~머리) 약 4.5R
-    hp: 800,
+    hp: 1400,
     mass: 8,
     speed: 66,           // px/s 걷기 (날지 않음)
-    lightArmor: 0.3,    // 총알 등 가벼운 공격 피해 배수 (비늘)
+    lightArmor: 0.25,   // 총알 등 가벼운 공격 피해 배수 (비늘)
+    armor: 0.65,         // 그 밖의 공격 피해 배수 (방어력)
     accel: 130,
     decel: 230,
     radius: 0.62,        // ×H
@@ -290,7 +291,7 @@ export const DEFS = {
     fireCooldown: 3.0,
     tailR: 2.3,          // ×H, 꼬리 감지 반경 (엉덩이 기준)
     fire: { windup: 0.75, strike: 1.1, recover: 0.6, len: 4.0, tick: 0.1, damage: 12, knock: 40, fear: 9, rate: 300 },   // 불: 초당 파티클 수 rate, len ×H
-    tail: { windup: 0.5, strike: 0.18, recover: 0.55, reach: 2.2, damage: 45, knock: 340, stun: 0.6, cooldown: 2.0 },
+    tail: { windup: 0.5, strike: 0.18, recover: 0.55, reach: 2.2, damage: 45, knock: 340, stun: 0.6, cooldown: 1.3 },
     bite: { windup: 0.4, strike: 0.12, recover: 0.5, damage: 75, knock: 220, stun: 0.5 },
     iconScale: 0.4,
     spring: { f: 1.6, z: 0.5 },
