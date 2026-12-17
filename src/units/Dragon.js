@@ -405,6 +405,7 @@ export class Dragon extends Unit {
 
   // 비늘: 총알 같은 가벼운 공격은 많이 튕겨냄 (느리게 걸어 다가가는 동안 버티게)
   takeHit(dmg, dirx, diry, force, light = false) {
+    if (this.alt > 14) return;   // 공중에 떠 있으면 지상 유닛의 공격은 닿지 않음
     dmg *= light ? this.def.lightArmor : this.def.armor;
     super.takeHit(dmg, dirx, diry, force, light);
   }

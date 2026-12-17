@@ -148,6 +148,7 @@ export class World {
         if (!u.alive) continue;
         this.grid.query(u.x, u.y, Math.max((u.radius + maxR) * 0.85 * 2.4, (u.def.personal || 0) * u.def.height), (o) => {   // 겹칠 수 있는 최대 거리만 검사
           if (o === u || !o.alive || o.id < u.id) return;
+          if ((u.alt || 0) > 14 || (o.alt || 0) > 14) return;   // 공중에 뜬 유닛은 지상 유닛과 부딪히지 않음
           const base = (u.radius + o.radius) * 0.85;
           let rr = base, soft = false, fy = 1.6;
           if (u.type === o.type && u.def.personal) {
