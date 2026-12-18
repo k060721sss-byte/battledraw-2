@@ -43,6 +43,7 @@ export class Tanker extends Unit {
     this.shieldOn = true; this.shieldHits = 0; this.shieldLimit = randInt(d.shieldBreakMin, d.shieldBreakMax);
     this.stubborn = Math.random() < d.stubborn;   // 방패 잃어도 안 도망가고 버티다 죽음
     this.dropped = null;                          // 버린 방패 (바닥 소품)
+    this.guard = null; this.guardT = 0; this.guardCd = 0;   // 지키기: { ally, threat }
     this.mode = '';                               // 방패 잃은 뒤: hold 버팀 / flee 도망 / fetch 주우러 감
     initMorale(this); this.neverFlee = false; this.fearImmune = true;
     this.deathA = 0; this.deathV = 0; this.shieldFall = 0; this.shieldFallV = 0;
@@ -74,8 +75,10 @@ export class Tanker extends Unit {
     if (this.retarget <= 0 || (this.target && !this.target.alive)) {
       this.retarget = 0.4;
       this.target = findTarget(this, this.world.units);
+      if (this.shieldOn && !this.alert && !this.guard && this.guardCd <= 0 && !this.attacking) this.pickGuard();
     }
-    this.cooldown -= dt;
+    this.cooldown -= dt; this.guardCd -= dt;
+    if (this.guard && !this.guardOk()) this.endGuard(false);
     const t = this.target;
     let dvx = 0, dvy = 0, inRange = false;
     // 방패 없을 때 들개가 가까이 있으면 도망치지 않고 맨손으로 맞서 싸움
@@ -88,7 +91,9 @@ export class Tanker extends Unit {
         if (dd < bd) { bd = dd; dog = o; }
       }
     }
-    if (dog) {
+    if (this.guard && this.state !== 'hit') {
+      const v = this.guardMove(dt); dvx = v.x; dvy = v.y;
+    } else if (dog) {
       this.target = dog; this.fleeing = false; this.hiding = false; this.alert = false; this.panicT = 0;
       if (this.state !== 'hit' && !this.attacking) {
         const dx = dog.x - this.x, dy = dog.y - this.y, l = Math.hypot(dx, dy) || 1;
@@ -126,7 +131,7 @@ export class Tanker extends Unit {
     else if (this.state === 'windup') { dvx *= 0.2; dvy *= 0.2; }
 
     // --- 물리 ---
-    const acc = this.panicT > 0 ? d.panicAccel : Math.hypot(dvx, dvy) > speed0 ? d.accel : d.decel;
+    const acc = this.panicT > 0 ? d.panicAccel : this.guard ? d.guardAccel : Math.hypot(dvx, dvy) > speed0 ? d.accel : d.decel;
     const ex = dvx - this.vx, ey = dvy - this.vy, el = Math.hypot(ex, ey);
     const step = (this.state === 'strike' ? 2000 : acc) * dt;
     if (el <= step) { this.vx = dvx; this.vy = dvy; } else { this.vx += (ex / el) * step; this.vy += (ey / el) * step; }
@@ -162,6 +167,49 @@ export class Tanker extends Unit {
       },
     });
     this.computePose(dt);
+  }
+
+  // 지키기: 적 근접 유닛이 아군 사수에게 붙으면, 가장 가까운 방패병 1~2명이 달려가 사이에 끼어듦
+  pickGuard() {
+    const d = this.def, H = this.H, w = this.world, tr = d.guardThreatR * H, sr2 = (d.guardSeekR * H) ** 2;
+    let best = null, bd = sr2;
+    for (const a of w.ofType('soldier')) {
+      if (!a.alive || isFoe(this, a)) continue;
+      w.grid.query(a.x, a.y, tr, (o) => {
+        if (!o.alive || o.type === 'soldier' || o.type === 'chicken' || o.type === 'dummy' || !isFoe(this, o)) return;
+        if (Math.hypot(o.x - a.x, (o.y - a.y) * 1.2) > tr) return;
+        const dd = (o.x - this.x) ** 2 + ((o.y - this.y) * 1.2) ** 2;
+        if (dd < bd && this.guardN(o) < d.guardMax) { bd = dd; best = { ally: a, threat: o }; }
+      });
+    }
+    if (best) { this.guard = best; this.guardT = 0; this.alert = false; }
+  }
+  guardN(o) { let n = 0; for (const t of this.world.ofType('tanker')) if (t.guard?.threat === o) n++; return n; }
+  guardOk() {
+    const g = this.guard, a = g.ally, o = g.threat;
+    return this.shieldOn && a.alive && o.alive && this.guardT < this.def.guardTime &&
+      Math.hypot(o.x - a.x, o.y - a.y) < this.def.guardThreatR * this.H * 1.6;
+  }
+  endGuard(arrived) {
+    const o = this.guard.threat;
+    this.guard = null; this.guardCd = this.def.guardCd;
+    if (arrived && o.alive) { this.target = o; this.retarget = 1.2; }
+  }
+  guardMove(dt) {
+    const d = this.def, H = this.H, g = this.guard, a = g.ally, o = g.threat, out = this._gv || (this._gv = { x: 0, y: 0 });
+    this.guardT += dt; this.alert = false;
+    // 목표 지점: 아군과 위협 사이, 아군에서 위협 쪽으로 조금 나간 곳
+    const ax = o.x - a.x, ay = o.y - a.y, al = Math.hypot(ax, ay) || 1, k = Math.min(0.9 * H, al * 0.6);
+    const px = a.x + (ax / al) * k, py = a.y + (ay / al) * k;
+    const dx = px - this.x, dy = py - this.y, l = Math.hypot(dx, dy) || 1;
+    if (l < 0.35 * H || Math.hypot(o.x - this.x, o.y - this.y) < 1.2 * H) {
+      this.facing = Math.sign(o.x - this.x) || this.facing;
+      this.endGuard(true); out.x = 0; out.y = 0; return out;
+    }
+    this.facing = Math.sign(dx) || this.facing;
+    const sp = d.guardRun * this.variance.speed;
+    out.x = (dx / l) * sp; out.y = (dy / l) * sp;
+    return out;
   }
 
   // 근처(packR) 방패 든 아군 방패병 수 (최대 packMax) — 뭉칠수록 단단·공격력 상승

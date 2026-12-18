@@ -106,6 +106,13 @@ export const DEFS = {
     allySeekR: 15,       // ×H, 이 안의 방패 든 아군 쪽으로 도망
     hideDist: 1.2,       // ×H, 아군 뒤(적 반대편)에 숨는 거리
     fetchSafe: 3,        // ×H, 방패 근처에 고릴라가 이 안이면 주우러 안 감
+    guardThreatR: 3,     // ×H, 적 근접 유닛이 아군 사수에게 이만큼 붙으면 지키러 감
+    guardSeekR: 14,      // ×H, 이 안에 있는 위협만 반응
+    guardMax: 2,         // 위협 하나에 달려가는 방패병 최대 수
+    guardRun: 95,        // px/s 방패 내리고 달려갈 때
+    guardAccel: 400,
+    guardTime: 6,        // 초, 이 안에 못 끼어들면 포기
+    guardCd: 2.5,        // 초, 끼어든 뒤 다음 반응까지 쿨타임
     windup: 0.38,
     strike: 0.14,
     recover: 0.5,
