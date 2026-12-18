@@ -70,12 +70,12 @@ export const DEFS = {
     height: 60,          // 솔져와 같은 키, 폭은 약 1.8배
     hp: 170,
     mass: 2.5,
-    speed: 30,           // px/s 평상시 느릿느릿
+    speed: 46,           // px/s 평상시 (솔져 52보다 살짝 느림)
     packR: 3,            // ×H, 이 안 방패 든 아군 수로 뭉침 판단
     packMax: 5,          // 최대 반영 인원
     packDef: 0.12,       // 1명당 받는 피해 -(1-1/(1+0.12n)) (5명이면 약 -37%)
     packAtk: 0.06,       // 1명당 밀치기 피해 +6% (5명이면 +30%)
-    guardSpeed: 14,      // px/s 경계 자세(웅크림)로 다가갈 때
+    guardSpeed: 20,      // px/s 경계 자세(웅크림)로 다가갈 때
     accel: 110,
     decel: 220,
     radius: 0.4,         // ×H
