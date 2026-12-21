@@ -77,6 +77,29 @@ export class Ape extends Unit {
     return { x: this.x + f * lx, y: this.y + dy };
   }
 
+  // 불붙었을 때 도망 방향: 가까운 적(불 뿜는 드래곤은 가중치 큼)에서 멀어지는 쪽, 벽은 따라 미끄러짐. 구석에 몰려 갈 곳이 없으면 null(맞서 싸움)
+  burnFlee() {
+    const H = this.H, b = this.world.bounds; let tx = 0, ty = 0, near = 1e9;
+    for (const o of this.world.units) {
+      if (o === this || !o.alive || !isFoe(this, o)) continue;
+      const dx = this.x - o.x, dy = this.y - o.y, dd = Math.hypot(dx, dy) || 1;
+      if (dd > 10 * H) continue;
+      if (dd < near) near = dd;
+      const w = (o.type === 'dragon' ? 4 : 1) / (dd * dd);
+      tx += dx * w; ty += dy * w;
+    }
+    if (near > 1e8) return null;
+    let l = Math.hypot(tx, ty) || 1, fx = tx / l, fy = ty / l;
+    const wr = 1.5 * H, wall = (v) => (v < wr ? (wr - v) / wr : 0);
+    const wx = wall(this.x - b.x0) - wall(b.x1 - this.x), wy = wall(this.y - b.y0) - wall(b.y1 - this.y);
+    if ((wx > 0 && fx < 0) || (wx < 0 && fx > 0)) fx *= 1 - Math.abs(wx);
+    if ((wy > 0 && fy < 0) || (wy < 0 && fy > 0)) fy *= 1 - Math.abs(wy);
+    fx += wx * 0.6; fy += wy * 0.6;
+    l = Math.hypot(fx, fy);
+    if (l < 0.35 && near < 2 * H) return null;
+    return { x: fx / (l || 1), y: fy / (l || 1) };
+  }
+
   get attacking() { return this.state === 'windup' || this.state === 'strike' || this.state === 'recover'; }
 
   update(dt) {
@@ -101,7 +124,11 @@ export class Ape extends Unit {
     let dvx = 0, dvy = 0;
     if (!this.attacking && this.state !== 'hit') {
       const t = this.target;
-      if (t) {
+      const bf = this.burnT > 0 ? this.burnFlee() : null;   // 불붙으면 불을 뿜는 쪽(주로 드래곤)에서 멀리 도망
+      if (bf) {
+        const sp = d.runSpeed * this.variance.speed;
+        dvx = bf.x * sp; dvy = bf.y * sp; this.running = true; this.chargeLock = 0;
+      } else if (t) {
         // 접근 방향: 기본은 내가 있는 쪽. 그쪽 자리에 다른 고릴라가 있으면 반대쪽으로 (몰려서 못 때리는 것 방지)
         let side = Math.sign(this.x - t.x) || this.facing;
         if (this.slotT !== t) { this.slotT = t; this.slotSide = 0; }

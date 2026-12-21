@@ -3,7 +3,7 @@ import { matchup } from '../core/Matchup.js';
 import { Spring } from '../anim/Spring.js';
 import { solve2 } from '../anim/IK.js';
 import { clamp, lerp } from '../anim/Ease.js';
-import { findTarget, separation, isFoe } from '../ai/Steering.js';
+import { findTarget, separation, isFoe, touchR } from '../ai/Steering.js';
 import * as FX from '../fx/effects.js';
 import * as SFX from '../audio/Sfx.js';
 import { drawShield } from './Tanker.js';
@@ -157,7 +157,7 @@ export class Rhino extends Unit {
     } else if (st !== 'hit' && t) {
       const dx = t.x - this.x, dy = t.y - this.y;
       const dist = Math.hypot(dx, dy * 1.4), l = Math.hypot(dx, dy) || 1;
-      const reach = d.range * H + this.radius + t.radius;   // 몸 반경 + 상대 반경 + 뿔 거리
+      const reach = d.range * H + touchR(this, t);   // 몸 반경 + 상대 반경 + 뿔 거리
       this.facing = Math.sign(dx) || this.facing;
       if (this.cooldown <= 0 && dist > d.chargeMin * H && dist < d.chargeRange * H) { this.chargeId = (this.chargeId || 0) + 1; this.setState('aim'); }
       else if (dist > reach * 0.9) { dvx = (dx / l) * d.speed * vs; dvy = (dy / l) * d.speed * vs; }
@@ -298,7 +298,7 @@ export class Rhino extends Unit {
     for (const o of w.units) {
       if (o === this || !o.alive || !isFoe(this, o)) continue;
       const ax = (o.x - this.x) * f, ay = Math.abs(o.y - this.y) * 1.6;
-      if (ax > -0.1 * H - o.radius && ax < (d.range + 1.1) * H + o.radius && ay < 0.7 * H + o.radius) {
+      if (ax > -0.1 * H - o.radius && ax < (d.range + 1.1) * H + touchR(this, o) - this.radius && ay < 0.7 * H + o.radius) {
         const zone = ax < 0 ? d.goreBack : ay > 0.35 * H ? d.goreSide : d.damage;   // 뒤 25 / 옆 30 / 정면 40
         o.takeHit(zone * matchup('rhino', o.type) * rnd(0.9, 1.0), f, (o.y - this.y) * 0.02, d.knock);
         if (o.alive && !o.blocked && o.type !== 'ape') o.stun?.(0.4);

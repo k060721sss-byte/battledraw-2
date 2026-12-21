@@ -9,7 +9,7 @@ const rnd = (a, b) => a + Math.random() * (b - a);
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 const BURN = { time: 4.5, pct: 0.07, charTime: 4, panic: 0.5, look: 'soot' };
 const HEAT_TICK = { shield: 0.07, sweat: 0.07 };   // 불 한 번(0.1초) 맞을 때 열 게이지 증가
-const IGNITE_TIME = 0.9;                            // 불에 이만큼(초) 닿아야 불붙음
+const IGNITE_TIME = 0.7;                            // 불에 이만큼(초) 닿아야 불붙음
 const HEAT_DECAY = 0.12;                            // 초당 식는 양
 const SPREAD = { every: 0.25, chance: 0.04 };       // 불붙은 유닛에 닿은 유닛: 0.25초마다 4% (너무 잘 옮겨붙지 않게)
 
@@ -27,7 +27,7 @@ export function fireHit(o, f, src) {
     if (o.heat >= 1) o.overheat();
     return;
   }
-  // 불줄기에 0.9초 이상 이어서 닿아야 불이 붙음 (끊기면 0.3초 뒤 처음부터)
+  // 불줄기에 0.7초 이상 이어서 닿아야 불이 붙음 (끊기면 0.3초 뒤 처음부터)
   const now = o.world.clock;
   o.fireExp = now - (o.fireLast ?? -9) > 0.3 ? 0.1 : o.fireExp + 0.1;
   o.fireLast = now;
@@ -48,7 +48,7 @@ export function burnTick(u, dt) {
   if (u.heat > 0) {
     const cool = d.fireMode === 'sweat' ? (u.coolT > 0 ? 0.4 : HEAT_DECAY) : 0.08;
     u.heat = Math.max(0, u.heat - cool * dt);
-    if (d.fireMode === 'sweat' && u.alive && u.heat > 0.08 && Math.random() < dt * (3 + 14 * Math.min(1, u.heat))) sweat(u, H);
+    if (d.fireMode === 'sweat' && u.alive && u.heat > 0.08 && Math.random() < dt * (4 + 20 * Math.min(1, u.heat))) sweat(u, H);
   }
   if (!(u.burnT > 0)) return;
   const alive = u.alive;
@@ -97,17 +97,49 @@ export function burnTick(u, dt) {
   }
 }
 
-// 땀방울 (코뿔소): 머리·목 근처에서 튀어 떨어짐
+// 땀 (코뿔소): 머리·목에서 크게 맺혀 튀어 떨어지는 물방울(광택·잔상) + 바닥에 튀는 물결 + 열이 높으면 등에서 김
 function sweat(u, H) {
-  const f = u.facing, P = u.world.particles;
-  P.spawn({ kind: 'custom', drawFn: drawSweat, x: u.x + f * rnd(0.3, 1.2) * H, y: u.y + 0.002, z: rnd(0.85, 1.2) * H,
-    vx: f * rnd(-10, 40), vy: rnd(-8, 8), vz: rnd(60, 130), gravity: 520, bounce: 0, drag: 0.5, size: 0.07 * H, maxLife: rnd(0.5, 0.8), layer: 'top' });
+  const f = u.facing, P = u.world.particles, hot = Math.min(1, u.heat);
+  const big = Math.random() < 0.3;   // 가끔 고개를 털듯 큰 물방울이 멀리 튐
+  P.spawn({ kind: 'custom', drawFn: drawSweat, x: u.x + f * rnd(0.45, 1.25) * H, y: u.y + 0.002, z: rnd(0.8, 1.25) * H,
+    vx: f * (big ? rnd(30, 80) : rnd(-15, 35)) + u.vx * 0.4, vy: rnd(-10, 10), vz: big ? rnd(90, 160) : rnd(40, 110),
+    gravity: 560, bounce: 0, drag: 0.4, land: undefined, size: (big ? 0.1 : 0.07) * H * (0.9 + 0.3 * hot), maxLife: 1.5, layer: 'top' });
+  if (hot > 0.45 && Math.random() < 0.5) {
+    P.spawn({ kind: 'custom', drawFn: drawSteam, x: u.x + rnd(-0.7, 0.5) * H, y: u.y + 0.002, z: rnd(0.75, 1.0) * H,
+      vx: rnd(-6, 6), vy: rnd(-3, 3), vz: rnd(22, 40), gravity: 0, drag: 0.3, size: rnd(0.12, 0.18) * H, maxLife: rnd(0.9, 1.4), layer: 'top' });
+  }
+}
+let STEAM = null;
+function drawSteam(ctx, p, x, y, t) {
+  if (!STEAM) {
+    STEAM = document.createElement('canvas'); STEAM.width = STEAM.height = 48;
+    const g = STEAM.getContext('2d'), gr = g.createRadialGradient(24, 24, 0, 24, 24, 24);
+    gr.addColorStop(0, 'rgba(255,255,255,.95)'); gr.addColorStop(0.5, 'rgba(236,244,250,.5)'); gr.addColorStop(1, 'rgba(236,244,250,0)');
+    g.fillStyle = gr; g.fillRect(0, 0, 48, 48);
+  }
+  const r = p.size * (0.7 + t * 1.8);
+  ctx.globalAlpha = Math.sin(Math.min(1, t * 1.15) * Math.PI) * 0.7;
+  ctx.drawImage(STEAM, x - r, y - r, r * 2, r * 2);
 }
 function drawSweat(ctx, p, x, y, t) {
-  ctx.globalAlpha = t > 0.6 ? (1 - t) / 0.4 : 1;
-  const s = p.size;
-  ctx.beginPath(); ctx.moveTo(x, y - s * 1.7); ctx.quadraticCurveTo(x + s * 1.1, y - s * 0.3, x, y + s * 0.6); ctx.quadraticCurveTo(x - s * 1.1, y - s * 0.3, x, y - s * 1.7);
-  ctx.fillStyle = '#a8defa'; ctx.fill(); ctx.lineWidth = 1; ctx.strokeStyle = '#3b7fa6'; ctx.stroke();
+  if (p.z <= 0.5) {   // 바닥에 닿으면 작은 물결이 퍼지며 사라짐
+    if (p.land === undefined) p.land = t;
+    const k = Math.max(0, (t - p.land) / 0.16);
+    if (k >= 1) return;
+    ctx.globalAlpha = (1 - k) * 0.8; ctx.lineWidth = 1.2; ctx.strokeStyle = '#6aaed0';
+    ctx.beginPath(); ctx.ellipse(x, y, p.size * (0.5 + 1.6 * k), p.size * (0.5 + 1.6 * k) * 0.38, 0, 0, Math.PI * 2); ctx.stroke();
+    return;
+  }
+  const s = p.size, sp = Math.hypot(p.vx, p.vz);
+  const ang = Math.atan2(-p.vz, p.vx) + Math.PI / 2;   // 물방울 뾰족한 쪽이 올라가는 방향을 향함
+  ctx.save(); ctx.translate(x, y); ctx.rotate(ang); ctx.scale(1, 1 + Math.min(0.45, sp / 700));
+  ctx.globalAlpha = t > 0.85 ? (1 - t) / 0.15 : 1;
+  ctx.beginPath(); ctx.moveTo(0, -s * 1.9); ctx.bezierCurveTo(s * 0.35, -s * 0.9, s * 1.05, -s * 0.2, s * 0.95, s * 0.45);
+  ctx.bezierCurveTo(s * 0.8, s * 1.25, -s * 0.8, s * 1.25, -s * 0.95, s * 0.45); ctx.bezierCurveTo(-s * 1.05, -s * 0.2, -s * 0.35, -s * 0.9, 0, -s * 1.9);
+  const g = ctx.createLinearGradient(0, -s * 1.5, 0, s * 1.2); g.addColorStop(0, '#d4f1ff'); g.addColorStop(1, '#5fb4e6');
+  ctx.fillStyle = g; ctx.fill(); ctx.lineWidth = Math.max(0.8, s * 0.16); ctx.strokeStyle = '#2f78a8'; ctx.stroke();
+  ctx.fillStyle = 'rgba(255,255,255,.9)'; ctx.beginPath(); ctx.ellipse(-s * 0.38, s * 0.1, s * 0.2, s * 0.38, 0.35, 0, Math.PI * 2); ctx.fill();   // 광택
+  ctx.restore();
 }
 
 // ---- 그을림 색 ----

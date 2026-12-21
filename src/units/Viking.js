@@ -6,7 +6,7 @@ import { Gait } from '../anim/Gait.js';
 import { clamp, lerp } from '../anim/Ease.js';
 import { dodge } from '../ai/Dodge.js';
 const dgo = { x: 0, y: 0, k: 1 };
-import { findTarget, separation, isFoe } from '../ai/Steering.js';
+import { findTarget, separation, isFoe, effR } from '../ai/Steering.js';
 import * as FX from '../fx/effects.js';
 import * as SFX from '../audio/Sfx.js';
 
@@ -71,7 +71,7 @@ export class Viking extends Unit {
       const dx = t.x - this.x, dy = t.y - this.y;
       const dist = Math.hypot(dx, dy * 1.4);
       const l = Math.hypot(dx, dy) || 1;
-      const reach = d.range * H + t.radius;
+      const reach = d.range * H + effR(this, t);
       if (dist > reach * 0.9 || this.cooldown <= 0) this.facing = Math.sign(dx) || this.facing;
       if (dist > d.runDist * H) {
         running = true; maxS = d.runSpeed * vs;
@@ -113,7 +113,7 @@ export class Viking extends Unit {
       // 도끼를 드는 동안에도 도망가는 상대를 쫓아감
       if (this.state === 'windup' && t && t.alive) {
         const dx = t.x - this.x, dy = t.y - this.y, l = Math.hypot(dx, dy) || 1;
-        if (Math.hypot(dx, dy * 1.4) > (d.range * H + t.radius) * 0.6) { dvx = (dx / l) * d.runSpeed * vs; dvy = (dy / l) * d.runSpeed * vs * 1.2; acc = d.accel; }
+        if (Math.hypot(dx, dy * 1.4) > (d.range * H + effR(this, t)) * 0.6) { dvx = (dx / l) * d.runSpeed * vs; dvy = (dy / l) * d.runSpeed * vs * 1.2; acc = d.accel; }
       }
     }
     if (this.state === 'hit') { dvx = 0; dvy = 0; }
@@ -126,7 +126,7 @@ export class Viking extends Unit {
     // --- 상태 ---
     const st = this.state, ts = this.stateTime;
     const tw = this.target;
-    const far = st === 'windup' && tw && tw.alive && Math.hypot(tw.x - this.x, (tw.y - this.y) * 1.4) > d.range * H + tw.radius + 1.6 * H;
+    const far = st === 'windup' && tw && tw.alive && Math.hypot(tw.x - this.x, (tw.y - this.y) * 1.4) > d.range * H + effR(this, tw) + 1.6 * H;
     if (far && ts >= d.windup * 0.8) {
       // 상대가 너무 멀어졌으면 헛스윙 대신 도끼 내리고 계속 쫓음
       this.setState('move');
@@ -181,7 +181,7 @@ export class Viking extends Unit {
       if (o === this || !o.alive || !isFoe(this, o)) continue;
       const ax = (o.x - this.x) * f, ay = Math.abs(o.y - this.y) * 1.6;
       const main = o === this.target ? 1.25 : 1;   // 노린 상대는 판정을 조금 넉넉하게
-      if (ax > -0.15 * H - o.radius && ax < R * main + o.radius && ay < d.width * H * main + o.radius) {
+      if (ax > -0.15 * H - o.radius && ax < R * main + effR(this, o) && ay < d.width * H * main + o.radius) {
         // 탱커 방패: 막히면 금 0.5회만 (고릴라보다 느리게 부숨). takeHit 안에서 +1 되므로 미리 빼 둠
         const sh = o.shieldOn && o.shieldHits != null;
         if (sh) o.shieldHits += d.shieldBonus;

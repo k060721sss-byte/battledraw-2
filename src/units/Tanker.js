@@ -4,7 +4,7 @@ import { Spring } from '../anim/Spring.js';
 import { solve2 } from '../anim/IK.js';
 import { Gait } from '../anim/Gait.js';
 import { clamp, lerp } from '../anim/Ease.js';
-import { findTarget, separation, isFoe } from '../ai/Steering.js';
+import { findTarget, separation, isFoe, effR } from '../ai/Steering.js';
 import * as FX from '../fx/effects.js';
 import { initMorale, updateMorale } from '../ai/Morale.js';
 import * as SFX from '../audio/Sfx.js';
@@ -103,7 +103,7 @@ export class Tanker extends Unit {
       const dx = t.x - this.x, dy = t.y - this.y;
       const dist = Math.hypot(dx, dy * 1.2);
       this.alert = dist < (this.alert ? d.alertR * 1.15 : d.alertR) * H;
-      const reach = (d.range * H + (t.radius || 0));
+      const reach = (d.range * H + (t.radius ? effR(this, t) : 0));
       inRange = dist < reach;
       const maxS = (this.alert ? d.guardSpeed : d.speed) * this.variance.speed;
       if (!this.attacking) {
@@ -178,7 +178,7 @@ export class Tanker extends Unit {
     for (const o of w.units) {
       if (o === this || !o.alive || !isFoe(this, o)) continue;
       const dx = (o.x - this.x) * f, dy = Math.abs(o.y - this.y);
-      if (dx > -0.1 * H && dx < d.range * H * 1.4 + (o.radius || 0) && dy < 0.45 * H) {
+      if (dx > -0.1 * H && dx < d.range * H * 1.4 + (o.radius ? effR(this, o) : 0) && dy < 0.45 * H) {
         o.takeHit(d.damage * (this.shieldOn ? 1 + d.packAtk * this.packN() : d.nakedDamage) * rnd(0.85, 1.15), f, (o.y - this.y) * 0.02, d.knock);
         if (o.alive && o.type !== 'ape') o.stun?.(d.bashStun);
         o.freeze = Math.max(o.freeze, 4);
