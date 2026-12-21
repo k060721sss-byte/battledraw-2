@@ -47,7 +47,7 @@ export function createCost(world, { toggleEl, barEl, paletteEl, teams, onToggle 
   };
   let sig = '';
   const last = [COST_MAX, COST_MAX];
-  // 잉크가 줄면: 병이 살짝 커지며 떨리고, 줄어든 만큼 붉게 잠깐 남았다가 따라 빠짐
+  // 잉크가 줄면: 병이 살짝 커지며 떨리고, 줄어든 만큼 회색으로 잠깐 남았다가 따라 빠짐
   function spend(g) {
     const el = g.el;
     el.classList.remove('spend'); void el.offsetWidth; el.classList.add('spend');

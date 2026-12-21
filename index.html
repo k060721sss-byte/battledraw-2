@@ -116,7 +116,7 @@ document.getElementById('vp').setAttribute('content','width=device-width, initia
   body.cost #cost { display: flex; }
   #cost .g { position: relative; width: 44px; height: 44px; border-radius: 50%; overflow: hidden; background: #f1f1f4; border: 2.5px solid #fff; box-shadow: 0 2px 12px rgba(0,0,0,.1), inset 0 0 0 1px rgba(0,0,0,.05); display: grid; place-items: center; isolation: isolate; }
   #cost .ink, #cost .lag { position: absolute; left: -10%; right: -10%; bottom: 0; top: 4px; background: #1c1c1f; transition: transform .3s cubic-bezier(.2,.8,.3,1); z-index: -1; }
-  #cost .lag { background: #ff8787; transition: transform .4s cubic-bezier(.4,0,.6,1) .3s; }
+  #cost .lag { background: #8e8e94; transition: transform .4s cubic-bezier(.4,0,.6,1) .3s; }
   #cost .ink::before, #cost .lag::before { content: ""; position: absolute; left: 0; right: 0; top: -5px; height: 6px; background: inherit; -webkit-mask: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 8'><path d='M0 4 Q10 0 20 4 T40 4 V8 H0Z' fill='black'/></svg>") 0 0 / 20px 6px repeat-x; mask: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 8'><path d='M0 4 Q10 0 20 4 T40 4 V8 H0Z' fill='black'/></svg>") 0 0 / 20px 6px repeat-x; animation: inkwave 1.6s linear infinite; }
   #cost .ink::after { content: ""; position: absolute; inset: 0; background: linear-gradient(90deg, rgba(255,255,255,.12), transparent 40%, rgba(0,0,0,.2)); }
   @keyframes inkwave { to { -webkit-mask-position: 20px 0; mask-position: 20px 0; } }
@@ -125,10 +125,8 @@ document.getElementById('vp').setAttribute('content','width=device-width, initia
   #cost .g.spend { animation: costspend .42s cubic-bezier(.3,.7,.4,1); }
   #cost .g.spend .n { animation: costnum .42s; }
   @keyframes costspend { 0% { transform: scale(1); } 15% { transform: scale(1.18) rotate(-6deg); } 30% { transform: scale(1.15) rotate(6deg); } 45% { transform: scale(1.1) rotate(-4deg); } 60% { transform: scale(1.06) rotate(2deg); } 80% { transform: scale(1.02) rotate(-1deg); } 100% { transform: scale(1); } }
-  @keyframes costnum { 0%,30% { color: #f03e3e; transform: scale(1.2); } 100% { color: #fff; transform: scale(1); } }
+  @keyframes costnum { 0%,30% { transform: scale(1.2); } 100% { transform: scale(1); } }
   #cost .g.no { animation: costno .4s; }
-  #cost .g.no .n { animation: costnored .4s; }
-  @keyframes costnored { 0%,60% { color: #f03e3e; } }
   @keyframes costno { 0%,100% { transform: translateX(0); } 20% { transform: translateX(-5px); } 40% { transform: translateX(5px); } 60% { transform: translateX(-3px); } 80% { transform: translateX(2px); } }
   /* 팔레트 아이콘 오른쪽 위 가격 */
   #palette.cost .units button::before { position: absolute; right: 2px; top: 0; z-index: 1; font: 700 10px/1 "Inter", system-ui, sans-serif; color: #fff; background: #1c1c1f; padding: 2px 5px; border-radius: 999px; pointer-events: none; }
