@@ -278,7 +278,7 @@ export class Rhino extends Unit {
     }
     if (horn) { this.freeze = 2; this.sPitch.impulse(-1.5); this.sHead.impulse(-5); }
     // 기세 소모
-    const k = d.hornSlow ** horn * d.sideSlow ** side;
+    const k = Math.pow(d.hornSlow, horn) * Math.pow(d.sideSlow, side);
     this.vx *= k; this.vy *= k;
     // 최소 minHorn명을 뿔로 받기 전엔 기세가 꺾이지 않음 (속도 하한 유지)
     if (this.hornCount < d.minHorn) {

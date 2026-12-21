@@ -203,6 +203,37 @@ document.getElementById('vp').setAttribute('content','width=device-width, initia
   #c-pause { width: 28px; height: 24px; display: inline-flex; align-items: center; justify-content: center; padding: 0 !important; }
   #c-pause svg { width: 11px; height: 11px; fill: currentColor; display: block; }
   #c-pause .pl { display: none; } #c-pause.on .pa { display: none; } #c-pause.on .pl { display: block; }
+  /* 온라인 대전 */
+  #mode .onl-open { padding: 6px 12px; gap: 6px; }
+  #mode .onl-open .live { width: 7px; height: 7px; border-radius: 50%; background: #2fb344; box-shadow: 0 0 0 3px rgba(47,179,68,.18); }
+  body.online #mode, body.online #palette .share-b { display: none !important; }
+  #onl-panel { position: fixed; inset: 0; z-index: 40; display: none; align-items: center; justify-content: center; background: rgba(244,240,230,.72); backdrop-filter: blur(4px); -webkit-backdrop-filter: blur(4px); font-family: "Inter", system-ui, sans-serif; }
+  #onl-panel.show { display: flex; }
+  #onl-panel .card { width: min(320px, calc(100vw - 32px)); background: #fff; border: 1px solid #e6e6e9; border-radius: 18px; padding: 20px 18px 14px; box-shadow: 0 10px 40px rgba(0,0,0,.12); display: flex; flex-direction: column; gap: 8px; align-items: stretch; text-align: center; animation: resup .25s both; }
+  #onl-panel .ttl { font: 900 28px/1 "Inter", system-ui, sans-serif; letter-spacing: -.04em; color: #1c1c1f; margin-bottom: 2px; }
+  #onl-panel .ttl em { font-style: normal; color: #cc4a05; font-size: 15px; letter-spacing: -.01em; margin-left: 4px; vertical-align: middle; }
+  #onl-panel .ttl.sm { font-size: 18px; letter-spacing: -.02em; }
+  #onl-panel .desc { margin: 0 0 6px; font-size: 12.5px; color: #6b6b74; }
+  #onl-panel button { border: 1px solid #e6e6e9; border-radius: 999px; padding: 11px 16px; font: 700 14px "Inter", system-ui, sans-serif; background: #fff; color: #1c1c1f; cursor: pointer; }
+  #onl-panel button:hover { background: #fafafa; }
+  #onl-panel button.pri { background: #1c1c1f; color: #fff; border-color: #1c1c1f; }
+  #onl-panel button.pri:hover { background: #38383d; }
+  #onl-panel button.ghost { border: 0; color: #8a8a92; font-weight: 600; padding: 8px; }
+  #onl-panel .join { display: flex; gap: 6px; }
+  #onl-panel .join input { flex: 1; min-width: 0; border: 1px solid #e6e6e9; border-radius: 999px; padding: 10px 14px; font: 700 16px "Inter", system-ui, sans-serif; text-align: center; letter-spacing: .2em; outline: none; }
+  #onl-panel .join input:focus { border-color: #1c1c1f; }
+  #onl-panel .err { margin: 0; min-height: 16px; font-size: 12px; color: #f03e3e; }
+  #onl-panel .code { font: 900 54px/1 "Inter", system-ui, sans-serif; letter-spacing: .12em; color: #1c1c1f; margin: 4px 0 8px; font-variant-numeric: tabular-nums; }
+  #onl-panel .spin { width: 26px; height: 26px; margin: 2px auto 6px; border-radius: 50%; border: 3px solid #ececef; border-top-color: #1c1c1f; animation: onlspin .8s linear infinite; }
+  @keyframes onlspin { to { transform: rotate(360deg); } }
+  #onl-bar { position: fixed; right: 14px; bottom: 14px; z-index: 7; display: none; align-items: center; gap: 8px; padding: 4px 4px 4px 12px; border-radius: 999px; background: #fff; border: 1px solid #e6e6e9; box-shadow: 0 2px 12px rgba(0,0,0,.06); font: 600 12px "Inter", system-ui, sans-serif; color: #1c1c1f; }
+  #onl-bar.show { display: flex; }
+  #onl-bar .dot { width: 8px; height: 8px; border-radius: 50%; }
+  #onl-bar .x { border: 0; border-radius: 999px; background: #f1f1f3; color: #55555e; font: 600 11.5px "Inter", system-ui, sans-serif; padding: 5px 10px; cursor: pointer; }
+  body.online #toast { bottom: calc(176px + env(safe-area-inset-bottom, 0px)); }
+  body.online #b-start { top: auto; bottom: calc(84px + env(safe-area-inset-bottom, 0px)); padding: 10px 30px; }
+  #onl-status { position: fixed; left: 50%; bottom: calc(132px + env(safe-area-inset-bottom, 0px)); transform: translateX(-50%); z-index: 6; font: 700 13px "Inter", system-ui, sans-serif; color: #1c1c1f; background: rgba(255,255,255,.9); border: 1px solid #e6e6e9; border-radius: 999px; padding: 6px 14px; opacity: 0; pointer-events: none; transition: opacity .2s; white-space: nowrap; }
+  #onl-status.show { opacity: 1; }
   @media (max-width: 700px), (max-height: 500px) {
     #palette { bottom: calc(8px + env(safe-area-inset-bottom, 0px)); max-width: calc(100vw - 12px); gap: 3px; padding: 2px 3px; }
     #palette button { font-size: 11px; padding: 4px 7px; }
@@ -210,6 +241,10 @@ document.getElementById('vp').setAttribute('content','width=device-width, initia
     #palette .tools2 button { padding: 5px; }
     #palette button img { width: 28px; height: 28px; }
     #palette .tools2 svg { width: 16px; height: 16px; }
+    body.online #b-start { bottom: calc(62px + env(safe-area-inset-bottom, 0px)); }
+    #onl-status { bottom: calc(108px + env(safe-area-inset-bottom, 0px)); }
+    #onl-bar { bottom: auto; top: calc(16px + env(safe-area-inset-top, 0px)); right: calc(8px + env(safe-area-inset-right, 0px)); font-size: 11px; padding: 3px 3px 3px 9px; gap: 6px; }
+    #onl-bar .who { display: none; }
     #mode { bottom: auto; top: calc(14px + env(safe-area-inset-top, 0px)); right: calc(8px + env(safe-area-inset-right, 0px)); flex-direction: column; }
     #mode .opts { flex-direction: column; transform: translateY(-6px); }
     #mode .mbtn { font-size: 11px; padding: 5px 8px 5px 10px; }

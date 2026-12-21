@@ -1,3 +1,4 @@
+import { nativeRandom } from '../core/rng.js';   // 그림·소리 전용 난수 (온라인 대전 결과에 영향 X)
 // 효과음: Web Audio로 코드에서 직접 합성 (외부 음원 파일 없음)
 // 첫 클릭/키 입력 때 AudioContext 생성 (브라우저 자동재생 정책)
 
@@ -14,7 +15,7 @@ let ac = null, master = null, noiseBuf = null;
 let muted = (() => { try { return localStorage.getItem('bd-mute') === '1'; } catch { return false; } })();
 let panFn = () => 0;
 const VOL = 0.07;   // 2026-12-15 사용자: 효과음 너무 큼 → 0.18에서 0.07로
-const rnd = (a, b) => a + Math.random() * (b - a);
+const rnd = (a, b) => a + nativeRandom() * (b - a);
 
 // 녹음 소리(선택): src/audio/samples/<이름>[_번호].mp3 를 넣으면 그 소리가 합성음 대신 재생됨
 // 예: gun_1.mp3, gun_2.mp3 → gunshot()에서 무작위로 하나
@@ -41,7 +42,7 @@ function sample(name, x, gain = 1) {
   if (!list || !list.length) { dlog('재생 건너뜀(해독 중) ' + name); return true; }  // 아직 디코딩 중이면 조용히 건너뜀
   if (SND_DBG && name.startsWith('place')) dlog('재생 ' + name + ' 상태=' + ac.state);
   const s = ac.createBufferSource();
-  s.buffer = list[(Math.random() * list.length) | 0];
+  s.buffer = list[(nativeRandom() * list.length) | 0];
   s.connect(out(x, gain)); s.start();
   return true;
 }
@@ -82,7 +83,7 @@ function init() {
   master.connect(ls); ls.connect(hs); hs.connect(lp); lp.connect(comp); comp.connect(lim); lim.connect(ac.destination);
   noiseBuf = ac.createBuffer(1, ac.sampleRate, ac.sampleRate);
   const ch = noiseBuf.getChannelData(0);
-  for (let i = 0; i < ch.length; i++) ch[i] = Math.random() * 2 - 1;
+  for (let i = 0; i < ch.length; i++) ch[i] = nativeRandom() * 2 - 1;
   loadSamples();
   ac.onstatechange = () => dlog('오디오 상태 → ' + ac.state);
   dlog('오디오 준비 상태=' + ac.state + ' audioSession=' + (navigator.audioSession ? navigator.audioSession.type : '없음'));
@@ -187,7 +188,7 @@ function noise(dst, { f0, f1 = f0, q = 0.8, ftype = 'lowpass', dur, gain = 0.5, 
   if (f1 !== f0) f.frequency.exponentialRampToValueAtTime(f1, t0 + dur);
   const g = ac.createGain(); env(g.gain, t0, a, gain, dur);
   s.connect(f); f.connect(g); g.connect(dst);
-  s.start(t0, Math.random() * 0.5); s.stop(t0 + a + dur + 0.05);
+  s.start(t0, nativeRandom() * 0.5); s.stop(t0 + a + dur + 0.05);
 }
 // 금속: 비정수배 배음 여러 개
 function metal(dst, { base, dur, gain = 0.3, t = 0, ratios = [1, 2.41, 3.83, 5.29] }) {

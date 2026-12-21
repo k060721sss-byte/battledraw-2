@@ -2,6 +2,7 @@ import { DEFS } from './defs.js';
 import * as SFX from '../audio/Sfx.js';
 
 let NEXT_ID = 1;
+export function resetUnitIds() { NEXT_ID = 1; }   // 온라인 대전: 양쪽 유닛 번호를 똑같이 맞춤
 const rnd = (a, b) => a + Math.random() * (b - a);
 
 // 공통: 위치·속도·넉백·체력·상태·개체 편차

@@ -270,7 +270,7 @@ export class Chicken extends Unit {
     const k = clamp(this.popT / 0.28, 0, 1);
     if (k >= 1) return 1;
     const c1 = 2.2, c3 = c1 + 1, x = k - 1;
-    return 1 + c3 * x ** 3 + c1 * x ** 2;
+    return 1 + c3 * Math.pow(x, 3) + c1 * x ** 2;
   }
   draw(ctx, a) {
     const { ox, oy } = this.interp(a);

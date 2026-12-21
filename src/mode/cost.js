@@ -6,7 +6,7 @@ export const UNIT_COST = { soldier: 2, chicken: 2, dog: 4, viking: 5, tanker: 3,
 let gid = 0;
 
 export function createCost(world, { toggleEl, barEl, paletteEl, teams, onToggle }) {
-  const mode = { on: false };
+  const mode = { on: false, hidden: null };   // hidden: 온라인 대전에서 남은 코스트를 가릴 팀(상대)
   const spent = [0, 0];
   // 팔레트 아이콘 위 가격 표시 (팔레트가 다시 그려져도 유지되게 CSS로)
   const css = document.createElement('style');
@@ -47,13 +47,14 @@ export function createCost(world, { toggleEl, barEl, paletteEl, teams, onToggle 
   mode.update = () => {
     if (!mode.on) return;
     if (world.phase === 'prep') measure();
-    const s = spent.join(',');
+    const s = spent.join(',') + ':' + mode.hidden;
     if (s === sig) return;
     sig = s;
     gauges.forEach((g, i) => {
-      const left = mode.left(i);
-      g.num.textContent = left;
-      g.fill.style.transform = `scaleX(${left / COST_MAX})`;
+      const left = mode.left(i), hide = mode.hidden === i;
+      g.num.textContent = hide ? '?' : left;
+      g.fill.style.transform = `scaleX(${hide ? 1 : left / COST_MAX})`;
+      g.el.style.opacity = hide ? '.45' : '';
     });
   };
   mode.setOn = (v) => {

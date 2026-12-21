@@ -5,10 +5,10 @@ import * as SFX from '../audio/Sfx.js';
 export const TIME_LIMIT = 180;
 const KINDS = ['ape', 'rhino', 'viking', 'tanker', 'soldier', 'dog', 'chicken', 'dragon'];
 
-export function createResult(world, { el, teams, isOn, onReplay, onEdit, onNew, onShare }) {
+export function createResult(world, { el, teams, isOn, onReplay, onEdit, onNew, onShare, online = () => null, onNext, onLeave }) {
   const res = { frozen: false, snapshot: null };
   let state = 'idle';            // idle → fight → (wipe | count) → card
-  let wait = 0, endKind = '';
+  let wait = 0, endKind = '', wipeWinner = -1;
   // 시간 종료 카운트
   let queues = [[], []], counted = [[], []], nums = [0, 0], stepT = 0, stepI = 0, interval = 0.1, minI = 0.05;
   let badge = new Map();         // 유닛 → { n, t(등장 시각) }
@@ -46,10 +46,7 @@ export function createResult(world, { el, teams, isOn, onReplay, onEdit, onNew, 
   // 숫자가 아래에서 밀려 올라오며 바뀜
   const setNum = (e, n) => { e.innerHTML = `<i class="in">${n}</i>`; };
 
-  function finishWipe() {
-    const a = world.teamCount(0), b = world.teamCount(1);
-    showCard(a && !b ? 0 : b && !a ? 1 : -1, 'Wipeout');
-  }
+  function finishWipe() { showCard(wipeWinner, 'Wipeout'); }
   function startCount() {
     state = 'count'; res.frozen = true; clock = 0;
     // 위에서 아래로 차례차례 (눈으로 따라가기 쉽게)
@@ -89,10 +86,13 @@ export function createResult(world, { el, teams, isOn, onReplay, onEdit, onNew, 
   const SHARE_ICON = '<svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 15V3.5M7.5 8 12 3.5 16.5 8"/><path d="M5 12.5v6a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-6"/></svg>';
   const WORD = ['BLUE', 'RED'];
   // 결과: 카드 없이 화면 위에 큰 글씨로 (로고처럼 살짝 기울어져 튀어나옴)
+  let lastWinner = -1, lastWhy = '';
   function showCard(winner, why) {
+    const again = state === 'card';   // 버튼만 다시 그리는 경우 (상대가 나감)
+    lastWinner = winner; lastWhy = why;
     state = 'card'; badge.clear();
-    if (winner < 0) SFX.win(true);
-    const t = teams[winner];
+    if (winner < 0 && !again) SFX.win(true);
+    const t = teams[winner], on = online();
     const fmt = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
     const side = (ti) => {
       const chips = KINDS.map((k) => [k, world.teamCount(ti, k)]).filter(([, n]) => n)
@@ -101,26 +101,42 @@ export function createResult(world, { el, teams, isOn, onReplay, onEdit, onNew, 
     };
     el.innerHTML = `
       <div class="res">
-        <div class="head">${t ? `<span style="color:${t.color}">${WORD[winner]}</span> WINS` : 'DRAW'}</div>
+        <div class="head">${on ? (winner < 0 ? 'DRAW' : winner === on.myTeam ? `<span style="color:${t.color}">YOU</span> WIN` : `YOU <span style="color:${t.color}">LOSE</span>`)
+          : t ? `<span style="color:${t.color}">${WORD[winner]}</span> WINS` : 'DRAW'}</div>
         <div class="sub">${why} · ${fmt(world.time)}</div>
         <div class="teams">${side(0)}<i></i>${side(1)}</div>
-        <div class="btns"><button data-a="replay">Rematch</button><button data-a="new" class="ghost">New Match</button><button data-a="share" class="ico" aria-label="Share" title="Share">${SHARE_ICON}</button></div>
+        <div class="btns">${on
+          ? `${on.peerGone ? '' : '<button data-a="next">Next Round</button>'}<button data-a="leave" class="ghost">Leave</button>`
+          : `<button data-a="replay">Rematch</button><button data-a="new" class="ghost">New Match</button><button data-a="share" class="ico" aria-label="Share" title="Share">${SHARE_ICON}</button>`}</div>
       </div>`;
-    el.querySelector('[data-a=replay]').onclick = () => { const s = res.snapshot; reset(); onReplay(s); };
-    el.querySelector('[data-a=new]').onclick = () => { reset(); onNew(); };
-    el.querySelector('[data-a=share]').onclick = () => onShare(res.snapshot);
+    const q = (a) => el.querySelector(`[data-a=${a}]`);
+    if (on) {
+      if (q('next')) q('next').onclick = (e) => { e.currentTarget.disabled = true; e.currentTarget.textContent = 'Waiting…'; onNext(); };
+      q('leave').onclick = () => { reset(); onLeave(); };
+    } else {
+      q('replay').onclick = () => { const s = res.snapshot; reset(); onReplay(s); };
+      q('new').onclick = () => { reset(); onNew(); };
+      q('share').onclick = () => onShare(res.snapshot);
+    }
     el.classList.add('show');
   }
 
+  // 시뮬레이션 한 스텝마다 호출: 전멸·시간 종료 판정 (프레임이 아니라 스텝 기준이라 온라인 양쪽 결과가 같음)
+  res.tick = () => {
+    if (state !== 'fight' || !isOn() || world.phase === 'prep') return;
+    const a = world.teamCount(0), b = world.teamCount(1);
+    if (!a || !b) { state = 'wipe'; wait = 1.6; wipeWinner = a ? 0 : b ? 1 : -1; }
+    else if (world.time >= TIME_LIMIT) startCount();
+  };
+  res.hide = reset;
+  Object.defineProperty(res, 'state', { get: () => state });
+  // 상대가 나갔을 때 카드 버튼 갱신
+  res.refresh = () => { if (state === 'card') showCard(lastWinner, lastWhy); };
   res.update = (dt) => {
     if (!isOn()) { if (state !== 'idle') reset(); return; }
     if (world.phase === 'prep') { if (state !== 'idle') reset(); return; }
     clock += dt;
-    if (state === 'fight') {
-      const a = world.teamCount(0), b = world.teamCount(1);
-      if (!a || !b) { state = 'wipe'; wait = 1.6; }
-      else if (world.time >= TIME_LIMIT) startCount();
-    } else if (state === 'wipe') {
+    if (state === 'wipe') {
       if ((wait -= dt) <= 0) finishWipe();
     } else if (state === 'count') tickCount(dt);
     else if (state === 'countDone') {
