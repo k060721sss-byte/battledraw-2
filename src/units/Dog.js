@@ -7,6 +7,7 @@ import { findTarget, separation, isFoe } from '../ai/Steering.js';
 import { initMorale } from '../ai/Morale.js';
 import * as FX from '../fx/effects.js';
 import * as SFX from '../audio/Sfx.js';
+import { RANGED } from '../ai/Guard.js';
 
 const OUT = '#1a1a1a';
 const rnd = (a, b) => a + Math.random() * (b - a);
@@ -398,7 +399,7 @@ export class Dog extends Unit {
     return true;
   }
 
-  // 팀전: 방패병 뒤에 원거리(군인)가 있으면 무리 일부(약 1/3)가 방패병을 돌아 원거리를 노림
+  // 팀전: 방패병 뒤에 원거리 유닛(defs의 ranged)이 있으면 무리 일부(약 1/3)가 방패병을 돌아 원거리를 노림
   pickSniper() {
     this.sniping = false;
     const t = this.target;
@@ -406,8 +407,8 @@ export class Dog extends Unit {
     if (this.packCount(this.def.packR * this.H) < this.def.packMin) return;
     const dir = Math.sign(t.x - this.x) || 1;
     let best = null, bd = 1e9;
-    for (const o of this.world.ofType('soldier')) {
-      if (!o.alive || o.type !== 'soldier' || !isFoe(this, o)) continue;
+    for (const k of RANGED) for (const o of this.world.ofType(k)) {   // 원거리 유닛 전체 (defs의 ranged)
+      if (!o.alive || !isFoe(this, o)) continue;
       if ((o.x - t.x) * dir < 0.5 * this.H) continue;                    // 방패병 뒤쪽
       const dd = Math.hypot(o.x - t.x, o.y - t.y);
       if (dd < 10 * t.H && dd < bd) { bd = dd; best = o; }
