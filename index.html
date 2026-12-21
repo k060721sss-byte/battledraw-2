@@ -8,8 +8,17 @@
   window.dataLayer = window.dataLayer || [];
   function gtag(){dataLayer.push(arguments);}
   gtag('js', new Date());
+  // 머문 시간 보정: 화면을 보고 있는 동안 15초마다 신호를 보낸다.
+  // GA는 창을 닫을 때 보내는 마지막 신호로 머문 시간을 세는데, 폰·인앱 브라우저에선 그 신호가 자주 사라져서 0~2초로 찍힌다.
+  setInterval(function(){ if (!document.hidden) gtag('event', 'still_here'); }, 15000);
 </script>
-<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+<meta id="vp" name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+<script>
+// 폰(터치 + 짧은 변 600px 미만)에서는 화면 전체(게임+UI)를 10% 축소해서 보여준다.
+(function(){var s=Math.min(screen.width,screen.height);
+if(matchMedia('(pointer: coarse)').matches&&s<600){var k=0.9;
+document.getElementById('vp').setAttribute('content','width=device-width, initial-scale='+k+', minimum-scale='+k+', maximum-scale='+k+', user-scalable=no, viewport-fit=cover');}})();
+</script>
 <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%23f4f0e6'/%3E%3Ctext x='32' y='47' text-anchor='middle' font-family='Inter,Arial,sans-serif' font-weight='900' font-size='44' fill='%231c1c1f' transform='rotate(-6 32 32)'%3EW%3C/text%3E%3C/svg%3E" />
 <title>What If Wars</title>
 <meta name="description" content="상상 속 군대를 올려놓고 자동 전투를 구경하는 게임">
