@@ -9,6 +9,7 @@ import { toast } from './share.js';
 import { tr, trf } from '../lang.js';
 import { DEFS } from '../units/defs.js';
 import { TIME_LIMIT } from './result.js';
+import * as SFX from '../audio/Sfx.js';
 
 const PROTO = 2;          // 양쪽 버전이 다르면 결과가 갈리므로 매칭 거절
 // 유닛 수치까지 지문으로: 배포가 바뀌는 사이 옛 버전(캐시)과 새 버전이 붙으면 전투가 갈림
@@ -272,6 +273,7 @@ export function createOnline({ world, cost, result, teams, nativeArena, setArena
   function update() {
     if (!S.active) return;
     const now = performance.now();
+    SFX.tension(S.state === 'prep' || S.state === 'ready', () => Math.max(0, (S.prepEnd - now) / (PREP_TIME * 1000)));   // 배치 중 긴장감 BGM
     if (S.state === 'prep' && now >= S.prepEnd) ready();   // 시간 끝: 놓은 그대로 확정
     if (S.state === 'fight' && result.state === 'card') S.state = 'result';
     if (S.m && S.goneKind !== 'bye' && now - S.hbT > HB) {   // 끊긴 것 같아도 계속 보냄 (상대가 돌아오면 서로 다시 이어짐)
@@ -311,6 +313,7 @@ export function createOnline({ world, cost, result, teams, nativeArena, setArena
     S.active = false; S.state = 'off';
     bar.classList.remove('show'); setStatus('');
     cost.hidden = null;
+    SFX.tension(false);
     result.hide();
     uninstallDeterminism();
     setArena(null);
@@ -345,11 +348,11 @@ export function createOnline({ world, cost, result, teams, nativeArena, setArena
     ctx.setLineDash([]);
     const cx = opp === 1 ? (mid + b.x1) / 2 : (b.x0 + mid) / 2, cy = (b.y0 + b.y1) / 2;
     ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-    ctx.font = '800 30px Inter, system-ui, sans-serif';
+    ctx.font = '800 64px Inter, system-ui, sans-serif';
     ctx.fillStyle = teams[opp].color;
-    ctx.fillText(S.oppList ? 'READY' : '?', cx, cy - 18);
-    ctx.font = '600 17px Inter, system-ui, sans-serif'; ctx.fillStyle = '#6b6b74';
-    ctx.fillText(tr(S.oppList ? '상대 준비 완료' : '상대 배치 중…'), cx, cy + 18);
+    ctx.fillText(S.oppList ? 'READY' : '?', cx, cy - 34);
+    ctx.font = '700 28px Inter, system-ui, sans-serif'; ctx.fillStyle = '#4a4a52';
+    ctx.fillText(tr(S.oppList ? '상대 준비 완료' : '상대 배치 중…'), cx, cy + 30);
     ctx.restore();
   }
 
