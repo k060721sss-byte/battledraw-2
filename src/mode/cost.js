@@ -13,9 +13,11 @@ export function createCost(world, { toggleEl, barEl, paletteEl, teams, onToggle 
   css.textContent = Object.entries(UNIT_COST).map(([id, c]) => `#palette.cost .units button[data-id="${id}"]::before{content:"${c}"}`).join('\n');
   document.head.appendChild(css);
 
-  // 남은 코스트: 팀 점 + 얇은 막대 + 숫자 (파랑은 왼쪽, 빨강은 오른쪽으로 마주 봄)
-  barEl.innerHTML = teams.map((t, i) => `<div class="g g${i}"><b class="dot" style="background:${t.color}"></b><span class="bar"><em></em><i></i></span><span class="n">${COST_MAX}</span></div>`).join('');
-  const gauges = [...barEl.children].map((g) => ({ el: g, fill: g.querySelector('.bar i'), lag: g.querySelector('.bar em'), num: g.querySelector('.n') }));
+  // 남은 코스트 = 잉크: 동그란 병 안 팀 색 잉크가 남은 만큼 차 있고, 가운데 숫자
+  barEl.innerHTML = teams.map((t, i) => `<div class="g g${i}" style="--c:${t.color}"><em class="lag"></em><i class="ink"></i><span class="n">${COST_MAX}</span></div>`).join('');
+  const gauges = [...barEl.children].map((g) => ({ el: g, fill: g.querySelector('.ink'), lag: g.querySelector('.lag'), num: g.querySelector('.n') }));
+  // 흔들림 클래스는 애니메이션이 끝나면 떼어 냄 (안 떼면 숫자가 계속 빨갛게 남음)
+  for (const g of gauges) g.el.addEventListener('animationend', (e) => { if (e.target === g.el) g.el.classList.remove('no', 'spend'); });
 
   const price = (type) => UNIT_COST[type] ?? 0;
   const teamOf = (x) => (x < world.midX ? 0 : 1);
@@ -45,7 +47,7 @@ export function createCost(world, { toggleEl, barEl, paletteEl, teams, onToggle 
   };
   let sig = '';
   const last = [COST_MAX, COST_MAX];
-  // 코스트가 줄면: 칸이 살짝 커지며 떨리고, 줄어든 만큼 막대가 잠깐 붉게 남았다가 따라 닳음
+  // 잉크가 줄면: 병이 살짝 커지며 떨리고, 줄어든 만큼 붉게 잠깐 남았다가 따라 빠짐
   function spend(g) {
     const el = g.el;
     el.classList.remove('spend'); void el.offsetWidth; el.classList.add('spend');
@@ -59,7 +61,7 @@ export function createCost(world, { toggleEl, barEl, paletteEl, teams, onToggle 
     gauges.forEach((g, i) => {
       const left = mode.left(i), hide = mode.hidden === i;
       g.num.textContent = hide ? '?' : left;
-      const k = `scaleX(${hide ? 1 : left / COST_MAX})`;
+      const k = `translateY(${hide ? 0 : (1 - left / COST_MAX) * 100}%)`;
       g.fill.style.transform = k; g.lag.style.transform = k;
       if (!hide && left < last[i]) spend(g);
       last[i] = left;
