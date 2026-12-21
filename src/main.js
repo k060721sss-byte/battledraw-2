@@ -6,6 +6,7 @@ import { createHud } from './ui/Counter.js';
 import * as SFX from './audio/Sfx.js';
 import { createCost } from './mode/cost.js';
 import { createResult } from './mode/result.js';
+import { linkFor, readHash, shareLink, toast } from './mode/share.js';
 
 const canvas = document.getElementById('game');
 const ctx = canvas.getContext('2d');
@@ -272,7 +273,34 @@ const result = createResult(world, {
   onReplay: (snap) => { world.clear(); result.restore(snap); world.start(); result.onStart(); },
   onEdit: (snap) => { world.clear(); result.restore(snap); },
   onNew: () => world.clear(),
+  onShare: (snap) => shareLink(linkFor(snap)),
 });
+// 공유 버튼 (코스트 모드에서만 보임): 지금 배치를 링크로
+const shareBtn = document.createElement('button'); shareBtn.className = 'share-b';
+shareBtn.innerHTML = '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 15V3.5M7.5 8 12 3.5 16.5 8"/><path d="M5 12.5v6a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-6"/></svg>';
+shareBtn.dataset.tip = '대결 공유'; shareBtn.setAttribute('aria-label', '대결 공유');
+shareBtn.onclick = () => {
+  const snap = world.phase === 'prep' ? result.capture() : (result.snapshot || result.capture());
+  if (!snap.some((s) => s.team === 0) || !snap.some((s) => s.team === 1)) { toast('양쪽에 유닛을 놓아주세요'); return; }
+  shareLink(linkFor(snap));
+};
+tools2.insertBefore(shareBtn, sndBtn);
+
+// 공유 링크로 들어오면: 코스트 모드로 그 편성을 놓고 Start 대기
+const shared = readHash();
+if (shared) {
+  cost.setOn(true);
+  const b = world.bounds, w = b.x1 - b.x0, h = b.y1 - b.y0;
+  for (const g of shared) {
+    let x = b.x0 + g.nx * w;
+    x = g.team === 0 ? Math.min(x, world.midX - 2) : Math.max(x, world.midX + 2);
+    cost.tag(world.place(g.type, x, b.y0 + g.ny * h), g.type);
+  }
+  history.replaceState(null, '', location.pathname + location.search);
+  window.gtag?.('event', 'open_shared_battle');
+  setTimeout(() => toast('공유받은 대결이에요 · Start를 눌러보세요'), 2600);
+}
+
 
 
 window.addEventListener('keydown', (e) => SFX.unlock(e));

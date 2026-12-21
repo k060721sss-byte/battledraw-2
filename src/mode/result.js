@@ -5,7 +5,7 @@ import * as SFX from '../audio/Sfx.js';
 export const TIME_LIMIT = 180;
 const KINDS = ['ape', 'rhino', 'viking', 'tanker', 'soldier', 'dog', 'chicken', 'dragon'];
 
-export function createResult(world, { el, teams, isOn, onReplay, onEdit, onNew }) {
+export function createResult(world, { el, teams, isOn, onReplay, onEdit, onNew, onShare }) {
   const res = { frozen: false, snapshot: null };
   let state = 'idle';            // idle → fight → (wipe | count) → card
   let wait = 0, endKind = '';
@@ -16,13 +16,13 @@ export function createResult(world, { el, teams, isOn, onReplay, onEdit, onNew }
   const icons = {};
 
   // Start 순간 편성 저장 (전투 영역 기준 비율 좌표 → 화면 크기가 달라도 같은 모양)
-  res.onStart = () => {
+  res.capture = () => {
     const b = world.bounds, w = b.x1 - b.x0, h = b.y1 - b.y0;
-    res.snapshot = world.units.filter((u) => u.alive && u.team != null).map((u) => ({
+    return world.units.filter((u) => u.alive && u.team != null).map((u) => ({
       type: u.type, team: u.team, nx: (u.x - b.x0) / w, ny: (u.y - b.y0) / h, g: u.costGroup, cost: u.cost,
     }));
-    state = 'fight';
   };
+  res.onStart = () => { res.snapshot = res.capture(); state = 'fight'; };
   // 저장한 편성을 다시 배치 (배치 단계에서)
   res.restore = (snap = res.snapshot) => {
     if (!snap) return;
@@ -102,10 +102,12 @@ export function createResult(world, { el, teams, isOn, onReplay, onEdit, onNew }
         <div class="sub">${why} · ${fmt(world.time)}</div>
         <div class="left">남은 유닛</div>${rows}
         <div class="btns"><button data-a="replay">다시 보기</button><button data-a="edit" class="ghost">편성 수정</button><button data-a="new" class="ghost">새로 그리기</button></div>
+        <button data-a="share" class="share">이 대결 공유하기</button>
       </div>`;
     el.querySelector('[data-a=replay]').onclick = () => { const s = res.snapshot; reset(); onReplay(s); };
     el.querySelector('[data-a=edit]').onclick = () => { const s = res.snapshot; reset(); onEdit(s); };
     el.querySelector('[data-a=new]').onclick = () => { reset(); onNew(); };
+    el.querySelector('[data-a=share]').onclick = () => onShare(res.snapshot);
     el.classList.add('show');
   }
 
