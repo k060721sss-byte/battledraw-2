@@ -38,7 +38,8 @@ const BITE_S = { neck: [-20, 26, 26, 14], head: 14, jaw: 40, tail: [-8, -5, 5, 8
 const TAKEOFF = { neck: [-40, 12, 10, 6], head: 4, jaw: 8, tail: [6, 4, 2, 0, -2, -3, -3], cdy: -0.1, hdy: 0.06, open: 1 };
 const FLY = { neck: [-34, 10, 10, 6], head: 6, jaw: 4, tail: [2, 2, 0, -2, -2, 0, 0], cdy: -0.03, hdy: 0.03, open: 1 };
 const LAND = { neck: [-58, 18, 18, 10], head: -6, jaw: 10, tail: [-6, -4, 2, 4, 4, 0, -4], cdy: -0.06, hdy: 0.05, open: 1 };
-const DEAD = { neck: [-8, 20, 24, 20], head: 24, jaw: 18, tail: [-2, 0, 2, 0, -2, 0, 2], cdy: 0.3, hdy: 0.3, open: 0 };
+// 죽음: 고개를 떨구되 머리는 땅 위에 누움 (주둥이가 땅에 박히지 않게)
+const DEAD = { neck: [10, 14, 10, 4], head: -30, jaw: 10, tail: [-2, 0, 2, 0, -2, 0, 2], cdy: 0.3, hdy: 0.3, open: 0 };
 // 날개: 접은 자세 / 편 자세(날개 위) / 편 자세(날개 아래). fan = [손가락 각도, 길이]
 const WING_FOLD = { a1: 235, a2: 165, fan: [[140, .55], [128, .52], [116, .48], [104, .42]] };
 const WING_UP = { a1: 250, a2: 285, fan: [[215, .95], [190, 1.15], [165, 1.1], [122, 1.0]] };
@@ -102,7 +103,7 @@ export class Dragon extends Unit {
       if (t && st !== 'recover') dvy = clamp((t.y - this.y) * 2.5, -40, 40);
       if (this.air) this.flyT = (this.flyT || 0) + dt;   // 공중에서 공격하는 시간도 비행 시간에 포함 (안 그러면 적이 많을 때 영영 착지 안 함)
       if (this.air) {   // 날면서 쏠 때도 속도를 거의 안 줄이고 계속 날아감
-        const spd = d.flySpeed * this.variance.speed * (this.escMode ? 0.55 : 0.6);
+        const spd = d.flySpeed * this.variance.speed * (this.escMode ? 0.25 : 0.6);   // 탈출 중 뒤돌아 쏠 땐 거의 제자리 (뒤로 빠르게 미끄러지듯 날지 않게)
         if (this.escMode) { dvx = Math.sign(this.escX - this.x) * spd; dvy = clamp((this.escY - this.y) * 2, -spd, spd); }
         else if (t) {   // 스쳐 지나가며 선회: 속도는 일정하게 유지, 진행 방향만 제한된 각속도로 목표 쪽으로 틀어 큰 호를 그림
           if (this.hdg === undefined) this.hdg = Math.atan2(this.vy, this.vx || this.facing);
@@ -268,7 +269,8 @@ export class Dragon extends Unit {
     const d = this.def, H = this.H, vs = this.variance.speed, ts = this.stateTime;
     this.cooldown -= dt; this.fireCD -= dt; this.tailCD -= dt;
     let dvx = 0, dvy = 0;
-    if (t) { const dx = t.x - this.x; if (Math.abs(dx) > 0.25 * H) this.facing = Math.sign(dx); }
+    if (this.escMode) { const dx = this.escX - this.x; if (Math.abs(dx) > 0.25 * H) this.facing = Math.sign(dx); }   // 탈출 비행: 날아가는 쪽을 봄 (뒤로 날지 않게)
+    else if (t) { const dx = t.x - this.x; if (Math.abs(dx) > 0.25 * H) this.facing = Math.sign(dx); }
     if (st === 'takeoff') {
       if (ts < 0.02) this.flyT = 0;
       if (this.escMode) dvx = Math.sign(this.escX - this.x) * d.flySpeed * 0.35 * vs;
@@ -395,7 +397,7 @@ export class Dragon extends Unit {
     const k = clamp(this.stateTime / this.fireDur(), 0, 1);
     const fade = k > 0.85 ? Math.max(0, (1 - k) / 0.15) : 1;   // 끝에서 잦아듦
     this.fireAcc += (this.def.fire.rate * fade) * dt;
-    const mx = this.x + f * m[0] * H, mz = -m[1] * H;
+    const mx = this.x + f * m[0] * H, mz = -m[1] * H + this.alt;   // 날 때는 뜬 높이만큼 입이 위에 있음
     const sc = H / 100;
     while (this.fireAcc >= 1) {
       this.fireAcc -= 1;
