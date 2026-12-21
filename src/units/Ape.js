@@ -1,4 +1,5 @@
 import { Unit } from './Unit.js';
+import { charColors } from '../ai/Burn.js';
 import { Spring } from '../anim/Spring.js';
 import { solve2 } from '../anim/IK.js';
 import { Gait } from '../anim/Gait.js';
@@ -143,7 +144,7 @@ export class Ape extends Unit {
         const px = t.x + (t.vx || 0) * lead, py = t.y + (t.vy || 0) * lead;
         const inRange = Math.abs(px - this.x) < d.range * H * 1.15 + slide && Math.abs(py - this.y) * 1.8 < (d.aoe * H + t.radius) * 0.85;   // 착지 판정과 같은 높이 허용
         if (this.chargeLock > 0) this.chargeLock -= dt;
-        if (inRange && this.cooldown <= 0 && !(this.chargeLock > 0)) this.startWindup();
+        if (inRange && this.cooldown <= 0 && !(this.chargeLock > 0) && !(t.alt > 14)) this.startWindup();   // 공중에 뜬 목표(드래곤)는 못 맞히니 내려치지 않음
         else if (dist < 0.5 * H) this.facing = -side;
       }
       separation(this, this.world.grid, sep);
@@ -195,7 +196,7 @@ export class Ape extends Unit {
       this.gait.plant('armF', this.slamHands.F.x, this.slamHands.F.y);
       this.cooldown = d.cooldown * this.variance.cooldown;
       this.setState('move');
-    } else if (st === 'hit' && t >= 0.25) this.setState('move');
+    } else if (st === 'hit' && t >= 0.12) this.setState('move');   // 맞은 뒤 굳는 시간 (0.25→0.12, 드래곤 꼬리에 맞고 오래 못 움직인다는 지적)
 
     // --- 걸음 ---
     const speed = Math.hypot(this.vx + this.kx, this.vy + this.ky);
@@ -310,6 +311,7 @@ export class Ape extends Unit {
         const charge = this.chargeHit && o.type === 'soldier';
         const kill = charge && Math.random() < d.chargeKill;
         if (kill) dmg = Math.max(dmg, o.hp);
+        else if (o.def.apeSurvive && o.hp >= o.maxHp * 0.9) dmg = Math.min(dmg, o.hp - o.maxHp * o.def.apeSurvive);   // 멀쩡한 들개는 한 방엔 안 죽고 피가 조금 남음
         o.takeHit(dmg, o.x - this.x, o.y - this.y, d.knock * (o.fleeing ? 1.4 : 1));   // 도망치다 등에 맞으면 더 멀리
         if (charge && !kill && o.alive) o.stun?.(d.chargeStun);
         o.freeze = 3;
@@ -578,7 +580,7 @@ export class Ape extends Unit {
   draw(ctx, a) {
     const { ox, oy } = this.interp(a);
     const P = this.pose, H = this.H, f = this.facing;
-    const c = this.def.colors;
+    const c = charColors(this, this.def.colors);
     const white = this.flash > 0;
     const body = white ? '#fff' : c.body, far = white ? '#fff' : c.far, face = white ? '#fff' : c.plate;
     ctx.save();

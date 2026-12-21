@@ -1,4 +1,5 @@
 import { Unit } from './Unit.js';
+import { charColors } from '../ai/Burn.js';
 import { Spring } from '../anim/Spring.js';
 import { solve2 } from '../anim/IK.js';
 import { Gait } from '../anim/Gait.js';
@@ -327,7 +328,7 @@ export class Soldier extends Unit {
 
   draw(ctx, a) {
     const { ox, oy } = this.interp(a);
-    const P = this.P, H = this.H, c = this.def.colors;
+    const P = this.P, H = this.H, c = charColors(this, this.def.colors);
     const W = this.flash > 0;
     const col = (k) => (W ? '#fff' : c[k]);
     ctx.save();

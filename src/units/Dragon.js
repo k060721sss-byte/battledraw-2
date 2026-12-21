@@ -1,3 +1,4 @@
+import { fireHit } from '../ai/Burn.js';
 import { Unit } from './Unit.js';
 import { Spring } from '../anim/Spring.js';
 import { solve2 } from '../anim/IK.js';
@@ -330,7 +331,7 @@ export class Dragon extends Unit {
           if (dd > LD.r * H2 + o.radius) return;
           const fall = 1 - 0.5 * clamp(dd / (LD.r * H2), 0, 1);
           o.takeHit(LD.damage * fall * rnd(0.9, 1.1), Math.sign(ox) || this.facing, (o.y - this.y) / (dd || 1) * 0.6, LD.knock * fall);
-          if (o.alive && !o.blocked && o.type !== 'ape') o.stun?.(LD.stun);
+          if (o.alive && !o.blocked && o.type !== 'ape') o.stun?.(LD.stun * (o.type === 'rhino' ? 0.35 : 1));   // 코뿔소는 기절 짧게 (곧바로 반격)
           o.freeze = 3; lh++;
         });
         FX.dust(this.world.particles, this.x, this.y, 14, 1.8);
@@ -419,9 +420,12 @@ export class Dragon extends Unit {
       if (ax < -1.7 * H - o.radius || ax > len + o.radius) return;   // 입 뒤(몸 밑·몸통 옆에 붙은 적)도 포함
       const half = (ax < 0 ? 0.85 : 0.36 + 0.5 * clamp(ax / len, 0, 1)) * H + o.radius;
       if (Math.abs(o.y - this.y - (ax + 1.1 * H) * slope) * 1.5 > half) return;   // 비스듬히 뿜은 불줄기 기준
+      o.fireDmg = true;   // (방패병: 방패 없을 때 한 방 사망 규칙을 불에는 적용 안 함)
       o.takeHit(d.fire.damage * (o.def.fireResist ?? 1) * rnd(0.9, 1.1), f, (o.y - this.y) * 0.01, d.fire.knock * (o.def.fireKnock ?? 1), true);
+      o.fireDmg = false;
       if (o.fear !== undefined && o.alive) addFear(o, d.fire.fear);
       o.freeze = Math.max(o.freeze, 1); hit++;
+      fireHit(o, f, this);   // 열 게이지·불붙음 (ai/Burn.js)
     });
     if (hit) w.camera.shake(0.6);
   }
@@ -437,7 +441,7 @@ export class Dragon extends Unit {
       if (Math.abs(dx) > T.reach * H + o.radius || Math.abs(dy) > 1.3 * H + o.radius) return;
       const sd = Math.sign(dx) || -f;
       o.takeHit(T.damage * rnd(0.9, 1.05), sd, (o.y - this.y) * 0.02, T.knock);
-      if (o.alive && !o.blocked && o.type !== 'ape') o.stun?.(T.stun);
+      if (o.alive && !o.blocked && o.type !== 'ape') o.stun?.(T.stun * (o.type === 'rhino' ? 0.35 : 1));   // 코뿔소는 기절 짧게 (곧바로 반격)
       o.freeze = 3; hit++;
     });
     const bx = this.x - f * 1.9 * H;
@@ -457,7 +461,7 @@ export class Dragon extends Unit {
       const ax = (o.x - mx) * f;
       if (ax < -0.75 * H - o.radius || ax > 0.55 * H + o.radius || Math.abs(o.y - this.y) * 1.6 > 1.4 * H + o.radius) return;
       o.takeHit(B.damage * rnd(0.9, 1.05), f, (o.y - this.y) * 0.02, B.knock);
-      if (o.alive && !o.blocked && o.type !== 'ape') o.stun?.(B.stun);
+      if (o.alive && !o.blocked && o.type !== 'ape') o.stun?.(B.stun * (o.type === 'rhino' ? 0.35 : 1));   // 코뿔소는 기절 짧게 (곧바로 반격)
       o.freeze = 3; hit++;
     });
     SFX.bite(mx, hit > 0);
@@ -813,7 +817,7 @@ function sprite(rgb) {   // 가운데 진하고 가장자리 투명한 둥근 �
   g.fillStyle = gr; g.fillRect(0, 0, 48, 48);
   return c;
 }
-function drawFlame(ctx, p, x, y, t) {
+export function drawFlame(ctx, p, x, y, t) {
   if (!SPR) SPR = { fire: RAMP.map(sprite), smoke: sprite([52, 40, 40]) };
   if (p.k) {   // 불티
     ctx.globalAlpha = 1 - t; ctx.fillStyle = `rgb(255,${170 + 60 * (1 - t) | 0},80)`;
