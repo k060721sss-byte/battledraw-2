@@ -14,7 +14,7 @@ import { Chicken } from '../units/Chicken.js';
 import { Unit } from '../units/Unit.js';
 import { Bullets } from './Bullets.js';
 import { DEFS } from '../units/defs.js';
-import { burnTick } from '../ai/Burn.js';
+import { burnTick, fireRush } from '../ai/Burn.js';
 
 // 팀전: 0 = 파랑(왼쪽), 1 = 빨강(오른쪽)
 export const TEAMS = [
@@ -127,7 +127,7 @@ export class World {
     if (prep) this.resolveOverlap();   // 배치 중에도 겹친 유닛은 밀어서 벌림
     if (prep) for (const u of this.units) u.idleTick?.(dt);   // 배치 중에도 대기 동작·등장 연출은 움직임
     if (!prep) {
-      for (const u of this.units) { u.update(dt); if (u.burnT > 0 || u.heat > 0) burnTick(u, dt); }
+      for (const u of this.units) { u.update(dt); if (u.burnT > 0 || u.heat > 0) burnTick(u, dt); if (u.alive && (u.burnT > 0 || u.fireScareT > this.clock)) fireRush(u); }
       this.resolveOverlap();
       this.bullets.update(dt);
     }
