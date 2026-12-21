@@ -48,7 +48,7 @@ export function createResult(world, { el, teams, isOn, onReplay, onEdit, onNew, 
 
   function finishWipe() {
     const a = world.teamCount(0), b = world.teamCount(1);
-    showCard(a && !b ? 0 : b && !a ? 1 : -1, '전멸');
+    showCard(a && !b ? 0 : b && !a ? 1 : -1, 'Wipeout');
   }
   function startCount() {
     state = 'count'; res.frozen = true; clock = 0;
@@ -86,26 +86,27 @@ export function createResult(world, { el, teams, isOn, onReplay, onEdit, onNew, 
     }
   }
 
+  const SHARE_ICON = '<svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 15V3.5M7.5 8 12 3.5 16.5 8"/><path d="M5 12.5v6a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-6"/></svg>';
+  const WORD = ['BLUE', 'RED'];
+  // 결과: 카드 없이 화면 위에 큰 글씨로 (로고처럼 살짝 기울어져 튀어나옴)
   function showCard(winner, why) {
     state = 'card'; badge.clear();
     if (winner < 0) SFX.win(true);
     const t = teams[winner];
     const fmt = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
-    const rows = [0, 1].map((ti) => {
+    const side = (ti) => {
       const chips = KINDS.map((k) => [k, world.teamCount(ti, k)]).filter(([, n]) => n)
         .map(([k, n]) => `<span><img src="${icons[k] ||= unitIcon(k, 24)}" alt="">${n}</span>`).join('');
-      return `<div class="row"><b style="background:${teams[ti].color}"></b>${chips || '<em>전멸</em>'}</div>`;
-    }).join('');
+      return `<div class="team${ti === winner ? ' w' : ''}"><b style="background:${teams[ti].color}"></b>${chips || '<em>wiped out</em>'}</div>`;
+    };
     el.innerHTML = `
-      <div class="card">
-        <div class="win">${t ? `<b style="background:${t.color}"></b>${t.name} 승리` : '무승부'}</div>
+      <div class="res">
+        <div class="head">${t ? `<span style="color:${t.color}">${WORD[winner]}</span> WINS` : 'DRAW'}</div>
         <div class="sub">${why} · ${fmt(world.time)}</div>
-        <div class="left">남은 유닛</div>${rows}
-        <div class="btns"><button data-a="replay">다시 보기</button><button data-a="edit" class="ghost">편성 수정</button><button data-a="new" class="ghost">새로 그리기</button></div>
-        <button data-a="share" class="share">이 대결 공유하기</button>
+        <div class="teams">${side(0)}<i></i>${side(1)}</div>
+        <div class="btns"><button data-a="replay">Rematch</button><button data-a="new" class="ghost">New Match</button><button data-a="share" class="ico" aria-label="Share" title="Share">${SHARE_ICON}</button></div>
       </div>`;
     el.querySelector('[data-a=replay]').onclick = () => { const s = res.snapshot; reset(); onReplay(s); };
-    el.querySelector('[data-a=edit]').onclick = () => { const s = res.snapshot; reset(); onEdit(s); };
     el.querySelector('[data-a=new]').onclick = () => { reset(); onNew(); };
     el.querySelector('[data-a=share]').onclick = () => onShare(res.snapshot);
     el.classList.add('show');
@@ -123,7 +124,7 @@ export function createResult(world, { el, teams, isOn, onReplay, onEdit, onNew, 
       if ((wait -= dt) <= 0) finishWipe();
     } else if (state === 'count') tickCount(dt);
     else if (state === 'countDone') {
-      if ((wait -= dt) <= 0) { countEl.classList.remove('show'); showCard(endKind, `시간 종료 · ${nums[0]} 대 ${nums[1]}`); }
+      if ((wait -= dt) <= 0) { countEl.classList.remove('show'); showCard(endKind, `Time up · ${nums[0]} : ${nums[1]}`); }
     }
   };
   // 남은 시간 (타이머 표시용). 잉크 모드가 아니면 null
