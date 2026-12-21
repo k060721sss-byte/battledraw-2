@@ -1,0 +1,47 @@
+// 언어 선택 (한국어 / English). 5분만 홈과 같은 저장값을 읽는다.
+//   localStorage["5bunman.lang"] = "ko" | "en"
+//   저장값이 없으면 브라우저 언어(한국어면 ko, 그 외 en). 주소 뒤에 ?lang=en 을 붙이면 그 언어로 열고 저장한다.
+// 한국어 원문이 사전의 키라서 번역이 없으면 한국어가 그대로 나온다 (src/lang-en.ts).
+import { EN } from './lang-en.js';
+
+const KEY = '5bunman.lang';
+const ok = v => v === 'ko' || v === 'en';
+
+function pick() {
+  try {
+    const q = new URLSearchParams(location.search).get('lang');
+    if (ok(q)) { localStorage.setItem(KEY, q); return q; }
+    const v = localStorage.getItem(KEY);
+    if (ok(v)) return v;
+  } catch { /* 저장소 막힘 */ }
+  return String(navigator.language || 'ko').toLowerCase().startsWith('ko') ? 'ko' : 'en';
+}
+
+export const LANG = pick();
+document.documentElement.lang = LANG;
+
+export const tr = (ko) => (LANG === 'en' && Object.prototype.hasOwnProperty.call(EN, ko) ? EN[ko] : ko);
+/** 숫자·이름이 끼는 문구: 원문에 {n} 자리표시자를 쓰고 값은 여기서 채운다 */
+export const trf = (ko, vars) => {
+  let s = tr(ko);
+  for (const k of Object.keys(vars)) s = s.split(`{${k}}`).join(String(vars[k]));
+  return s;
+};
+
+/** index.html의 고정 글자를 현재 언어로 바꾼다 */
+export function applyStaticLang() {
+  if (LANG !== 'en') return;
+  document.title = tr(document.title);
+  document.querySelectorAll('meta[name="description"],meta[property="og:title"],meta[property="og:description"]').forEach((m) => { m.content = tr(m.content); });
+  const w = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+  let n;
+  while ((n = w.nextNode())) {
+    if (n.parentElement && n.parentElement.tagName === 'SCRIPT') continue;
+    const key = (n.nodeValue || '').trim();
+    if (key) n.nodeValue = n.nodeValue.replace(key, () => tr(key));
+  }
+  ['aria-label', 'placeholder', 'title'].forEach((a) => document.querySelectorAll(`[${a}]`).forEach((e) => e.setAttribute(a, tr(e.getAttribute(a)))));
+}
+
+// 다른 탭(허브)에서 언어를 바꾸면 새로고침해서 새 언어로 다시 그린다
+addEventListener('storage', (e) => { if (e.key === KEY && ok(e.newValue) && e.newValue !== LANG) location.reload(); });

@@ -1,16 +1,17 @@
 import { TEAMS } from '../core/World.js';
 import { unitIcon } from './icons.js';
+import { tr } from '../lang.js';
 
 // 왼쪽 아래 초간단 카운터: 유닛 아이콘 + 마릿수 (있는 종류만). 팀전이면 팀별 한 줄
 const KINDS = [
-  { type: 'ape', label: '고릴라' },
-  { type: 'soldier', label: '솔져' },
-  { type: 'tanker', label: '방패병' },
-  { type: 'viking', label: '바이킹' },
-  { type: 'rhino', label: '코뿔소' },
-  { type: 'dog', label: '들개' },
-  { type: 'chicken', label: '닭' },
-  { type: 'dummy', label: '허수아비' },
+  { type: 'ape', label: tr('고릴라') },
+  { type: 'soldier', label: tr('솔져') },
+  { type: 'tanker', label: tr('방패병') },
+  { type: 'viking', label: tr('바이킹') },
+  { type: 'rhino', label: tr('코뿔소') },
+  { type: 'dog', label: tr('들개') },
+  { type: 'chicken', label: tr('닭') },
+  { type: 'dummy', label: tr('허수아비') },
 ];
 
 export function createHud(world, showStats) {
@@ -30,6 +31,6 @@ export function createHud(world, showStats) {
     el.innerHTML = lines.map((l) => `<div class="row">${l.color ? `<b style="background:${l.color}"></b>` : ''}`
       + l.chips.map((c) => `<span class="chip" title="${c.k.label}"><img src="${icons[c.k.type]}" alt=""><em>${c.n}</em></span>`).join('')
       + '</div>').join('')
-      + (showStats ? `<div class="fps">${fps} fps · 파티클 ${world.particles.count}</div>` : '');
+      + (showStats ? `<div class="fps">${fps} fps · ${tr('파티클')} ${world.particles.count}</div>` : '');
   };
 }
