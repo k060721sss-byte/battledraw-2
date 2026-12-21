@@ -49,7 +49,7 @@ export const DEFS = {
     accel: 260,
     decel: 380,
     radius: 0.3,         // ×H
-    range: 11.2,         // ×H, 사격 사거리 (4.8의 약 2.3배, 2026-12-14 8.64에서 1.3배)
+    range: 12.32,        // ×H, 사격 사거리 (4.8의 약 2.3배, 2026-12-14 8.64에서 1.3배, 2026-12-21 +10% 11.2→12.32)
     damage: 12,
     knock: 70,
     accuracy: 0.8,       // 명중 확률
@@ -299,7 +299,7 @@ export const DEFS = {
     name: '드래곤',
     bigUnit: { y: 1.95, w: 1.2 },   // 빅유닛: 피격 시 머리 위 체력바
     height: 62,          // 기준 길이 R (사용자: 78에서 20% 축소). 등 높이 약 0.9R, 몸길이(꼬리 끝~머리) 약 4.5R
-    hp: 1400,
+    hp: 1260,
     stretchX: 2.2,       // 충돌 타원의 가로 배율 (몸이 길어서 다른 유닛이 몸 밑에 겹치지 않게)
     mass: 25,            // 아주 무거움: 다른 유닛에 밀리지 않고, 맞아도 거의 안 밀림
     speed: 66,           // px/s 걷기 (날지 않음)
@@ -316,7 +316,7 @@ export const DEFS = {
     tailR: 2.3,          // ×H, 꼬리 감지 반경 (엉덩이 기준)
     fire: { windup: 0.5, strike: 3.0, recover: 0.4, len: 5.0, tick: 0.1, damage: 11, knock: 40, fear: 9, rate: 300 },   // 불: 초당 파티클 수 rate, len ×H
     tail: { windup: 0.5, strike: 0.18, recover: 0.55, reach: 2.3, damage: 45, knock: 1300, stun: 0.8, cooldown: 1.3 },
-    bite: { windup: 0.4, strike: 0.12, recover: 0.5, damage: 75, knock: 220, stun: 0.5 },
+    bite: { windup: 0.4, strike: 0.12, recover: 0.5, damage: 75, knock: 220, stun: 0.5, cooldown: 0.66 },   // cooldown: 물기 뒤 쉬는 시간 (기본 0.6의 +10%)
     flyDist: 5.5,          // ×H, 목표가 이보다 멀면 날아서 다가감
     landDist: 3.6,       // ×H, 이 거리까지 다가가면 내려앉음
     flySpeed: 300,       // px/s 비행 속도 (걷기 66의 약 5.7배, 이전 150의 2.5배)
