@@ -42,6 +42,7 @@ export const DEFS = {
   soldier: {
     fireResist: 0.4,     // 드래곤 불 직접 피해 배수 (나머지는 불붙은 지속 피해로 탐)
     name: '솔져',
+    ranged: true,        // 원거리 유닛: 팀전에서 방패병 호위가 지키고, 도망칠 때 방패병 뒤로 숨음 (ai/Guard.js)
     height: 60,          // 사람 = 1 기준. 고릴라(84)가 보이는 키로 약 1.5배
     hp: 60,
     mass: 1,

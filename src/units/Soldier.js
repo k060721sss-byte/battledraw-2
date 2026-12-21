@@ -16,8 +16,7 @@ const OW = 3.2;                 // 외곽선 굵기 (월드 단위)
 const rnd = (a, b) => a + Math.random() * (b - a);
 const sep = { x: 0, y: 0 };
 const fdir = { x: 0, y: 0 };
-const SH = { x: 0, y: 0, safe: false };
-import { DEFS } from './defs.js';
+import { shelter } from '../ai/Guard.js';
 
 // 소총 솔져: 도형(원·캡슐)으로 만든 사람. 사거리 안이면 멈춰서 조준 → 발사 → 장전
 export class Soldier extends Unit {
@@ -53,22 +52,6 @@ export class Soldier extends Unit {
     const H = this.H;
     // 속도만큼 앞쪽을 기준으로 → 발이 엉덩이 앞뒤로 고르게 딛음
     return { x: this.x + this.vx * 0.14 + this.facing * (l.near ? 0.02 : -0.02) * H, y: this.y + this.vy * 0.14 + (l.near ? 0.02 : -0.02) * H };
-  }
-
-  // 도망칠 때: 5H 안의 방패 든 아군 방패병 뒤(위협 반대편)로 숨음. 위협 쪽으로 크게 거슬러 가야 하면 안 감
-  //  반환: { x, y: 숨을 자리로 가는 방향, safe: 이미 숨었음 } 또는 null
-  shelter(fd) {
-    if (this.team == null || !DEFS.tanker.shelter) return null;
-    const H = this.H; let best = null, bd = 5 * H;
-    for (const o of this.world.ofType('tanker')) {
-      if (!o.alive || o.team !== this.team || !o.shieldOn) continue;
-      const dx = o.x - this.x, dy = o.y - this.y, dd = Math.hypot(dx, dy);
-      if (dd < bd && dx * fd.x + dy * fd.y > -1.2 * H) { bd = dd; best = o; }
-    }
-    if (!best) return null;
-    const hx = best.x + fd.x * 1.1 * H - this.x, hy = best.y + fd.y * 1.1 * H - this.y, hl = Math.hypot(hx, hy);
-    SH.safe = hl < 0.5 * H; SH.x = hx / (hl || 1); SH.y = hy / (hl || 1);
-    return SH;
   }
 
   update(dt) {
@@ -130,7 +113,7 @@ export class Soldier extends Unit {
         if (this.cooldown <= 0 && this.aim > 0.6) this.startAim();
       }
     } else if (flee) {
-      const sh = this.shelter(fdir);
+      const sh = shelter(this, fdir);
       if (sh && sh.safe && t) {   // 방패병 뒤에 숨음: 돌아서서 쏨
         this.engaged = true;
         if (!this.attacking) { this.facing = Math.sign(t.x - this.x) || this.facing; if (this.cooldown <= 0 && this.aim > 0.6) this.startAim(); }
