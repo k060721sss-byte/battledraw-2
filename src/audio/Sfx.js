@@ -373,3 +373,10 @@ export function win(draw) {
     tone(d, { f0: f * 2, dur: last ? 0.4 : 0.08, type: 'sine', gain: 0.08, t: i * 0.11 });
   });
 }
+
+// 시간 종료 카운트: 하나 셀 때마다 톡 (점점 높아짐)
+export function countTick(i) {
+  if (!gate('count', 1, 0.03)) return;
+  const d = out(null, 0.35);
+  tone(d, { f0: Math.min(1600, 520 * Math.pow(1.03, i)), dur: 0.06, type: 'triangle', gain: 0.35 });
+}

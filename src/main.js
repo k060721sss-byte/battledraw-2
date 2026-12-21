@@ -5,6 +5,7 @@ import { unitIcon } from './ui/icons.js';
 import { createHud } from './ui/Counter.js';
 import * as SFX from './audio/Sfx.js';
 import { createInk } from './mode/ink.js';
+import { createResult } from './mode/result.js';
 
 const canvas = document.getElementById('game');
 const ctx = canvas.getContext('2d');
@@ -159,12 +160,13 @@ window.addEventListener('keydown', (e) => {
 // 전투 타이머 + 팀전 시작 버튼
 const startBtn = $('b-start');
 world.autoStart = DEV;
-startBtn.onclick = () => { world.start(); };
+startBtn.onclick = () => { world.start(); result.onStart(); };
 let timerSig = '';
 const fmt = (t) => `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, '0')}`;
 function updateTimer() {
-  const t = fmt(world.time);
-  if (t !== timerSig) { timerSig = t; timerEl.textContent = t; }
+  const left = result.timeLeft();   // 잉크 모드: 남은 시간(3분)으로 표시
+  const t = left == null ? fmt(world.time) : fmt(Math.ceil(left));
+  if (t !== timerSig) { timerSig = t; timerEl.textContent = t; timerEl.classList.toggle('hurry', left != null && left <= 10 && world.phase !== 'prep'); }
   startBtn.classList.toggle('show', world.canStart);
 }
 
@@ -265,6 +267,13 @@ const ink = createInk(world, {
     world.clear();
   },
 });
+const result = createResult(world, {
+  el: $('result'), teams: TEAMS, isOn: () => ink.on,
+  onReplay: (snap) => { world.clear(); result.restore(snap); world.start(); result.onStart(); },
+  onEdit: (snap) => { world.clear(); result.restore(snap); },
+  onNew: () => world.clear(),
+});
+
 
 window.addEventListener('keydown', (e) => SFX.unlock(e));
 SFX.setPan((x) => ((x * ZOOM) / SW) * 1.4 - 0.7);
@@ -296,7 +305,7 @@ function frame(now) {
   last = now;
   fpsAcc += real; fpsN++;
   if (fpsAcc > 0.5) { fps = Math.round(fpsN / fpsAcc); fpsAcc = 0; fpsN = 0; }
-  if (!paused) {
+  if (!paused && !result.frozen) {
     acc += real * speed * (opts.slow ? 0.25 : 1);
     // 한 프레임에 따라잡는 로직 횟수 제한: 느려진 프레임에서 업데이트가 몰려 더 느려지는 악순환(렉 폭주) 방지 → 대신 잠깐 슬로모션처럼 됨
     acc = Math.min(acc, STEP * (speed > 1 ? 5 : 3));
@@ -310,10 +319,12 @@ function frame(now) {
   ctx.drawImage(paper, 0, 0, SW, SH);
   ctx.setTransform(dpr * ZOOM, 0, 0, dpr * ZOOM, 0, 0);
   world.render(ctx, acc / STEP, opts.debug);
+  result.draw(ctx);
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   if (hudT++ % 10 === 0) hud(fps);
   updateTimer();
   ink.update();
+  if (!paused) result.update(real);
   requestAnimationFrame(frame);
 }
 if (DEV) scene1();
