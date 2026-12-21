@@ -6,8 +6,17 @@ import { resetUnitIds } from '../units/Unit.js';
 import { resetDodgeIds } from '../ai/Dodge.js';
 import { COST_MAX, UNIT_COST } from './cost.js';
 import { toast } from './share.js';
+import { DEFS } from '../units/defs.js';
+import { TIME_LIMIT } from './result.js';
 
-const PROTO = 1;          // 양쪽 버전이 다르면 결과가 갈리므로 매칭 거절
+const PROTO = 2;          // 양쪽 버전이 다르면 결과가 갈리므로 매칭 거절
+// 유닛 수치까지 지문으로: 배포가 바뀌는 사이 옛 버전(캐시)과 새 버전이 붙으면 전투가 갈림
+const VERSION = (() => {
+  const src = JSON.stringify([PROTO, DEFS, UNIT_COST, COST_MAX, TIME_LIMIT]);
+  let h = 2166136261;
+  for (let i = 0; i < src.length; i++) { h ^= src.charCodeAt(i); h = Math.imul(h, 16777619); }
+  return PROTO + '-' + (h >>> 0).toString(36);
+})();
 const PREP_TIME = 60;     // 배치 제한 시간(초)
 const HB = 2000, GONE_AFTER = 20000;
 const HASH_EVERY = 120;   // 스텝마다 전투 상태 지문 비교 (어긋나면 기록만)
@@ -30,6 +39,7 @@ export function createOnline({ world, cost, result, teams, nativeArena, setArena
   bar.querySelector('.x').onclick = () => { if (S.state === 'fight' && !S.peerGone && !confirm('대전을 나갈까요?')) return; leave(); };
   const status = document.createElement('div'); status.id = 'onl-status';
   document.body.appendChild(status);
+  function syncBar() { bar.classList.toggle('off', S.links === 0); }
   const setStatus = (t) => { status.textContent = t || ''; status.classList.toggle('show', !!t); };
 
   function show(html) { panel.innerHTML = `<div class="card">${html}</div>`; panel.classList.add('show'); }
@@ -60,13 +70,12 @@ export function createOnline({ world, cost, result, teams, nativeArena, setArena
 
   async function ensureMatcher() {
     if (S.m) return S.m;
-    const m = await createMatcher();
+    const m = await createMatcher({ onCount: (n) => { S.links = n; syncBar(); } });
     const nat = nativeArena();
-    m.info = { v: PROTO, w: Math.round(nat.w), h: Math.round(nat.h) };
+    m.info = { v: VERSION, w: Math.round(nat.w), h: Math.round(nat.h) };
     S.m = m;
     m.on('msg', onMsg);
     m.on('gone', peerGone);
-    m.onDisconnect(() => { if (S.m === m) { S.m = null; if (S.active) peerGone(true); else if (S.state !== 'off') menu('연결이 끊겼어요'); } });
     return m;
   }
   function closeMatcher() { if (S.m) { S.m.close(); S.m = null; } }
@@ -103,9 +112,9 @@ export function createOnline({ world, cost, result, teams, nativeArena, setArena
   // ---------- 매칭 성공 ----------
   function onMatch({ role, info }) {
     S.role = role; S.myTeam = role === 'host' ? 0 : 1;
-    S.round = 0; S.myList = null; S.peerGone = false; S.lastPeer = performance.now();
+    S.round = 0; S.myList = null; S.peerGone = false; S.goneKind = null; S.lastPeer = performance.now();
     if (role === 'host') {
-      if (!info || info.v !== PROTO) { S.m.send({ t: 'old' }); closeMatcher(); menu('상대 게임 버전이 달라요. 새로고침 후 다시 시도해 주세요'); return; }
+      if (!info || info.v !== VERSION) { S.m.send({ t: 'old' }); closeMatcher(); menu('상대 게임 버전이 달라요. 새로고침 후 다시 시도해 주세요'); return; }
       const nat = nativeArena();
       S.arena = { w: Math.max(400, Math.min(Math.round(nat.w), info.w)), h: Math.max(300, Math.min(Math.round(nat.h), info.h)) };
       enter();
@@ -129,7 +138,7 @@ export function createOnline({ world, cost, result, teams, nativeArena, setArena
   function newRound() {
     S.round++; S.seed = (Math.random() * 4294967296) >>> 0;
     S.wantAgain = S.peerAgain = false;
-    S.m.send({ t: 'round', r: S.round, seed: S.seed, arena: S.arena, prep: PREP_TIME });
+    S.m.send({ t: 'round', r: S.round, seed: S.seed, arena: S.arena, prep: PREP_TIME, v: VERSION });
     startRound();
   }
   function startRound() {
@@ -201,8 +210,12 @@ export function createOnline({ world, cost, result, teams, nativeArena, setArena
   // ---------- 메시지 ----------
   function onMsg(m) {
     S.lastPeer = performance.now();
+    if (S.peerGone && S.goneKind === 'lost' && S.active) {   // 끊긴 줄 알았던 상대가 돌아옴 (앱 전환·망 전환)
+      S.peerGone = false; S.goneKind = null; toast('상대가 다시 연결됐어요'); result.refresh();
+    }
     if (m.t === 'round' && S.role === 'guest') {
       if (!(m.r > S.round)) return;
+      if (m.v && m.v !== VERSION) { S.m.send({ t: 'old' }); closeMatcher(); exit(); menu('상대 게임 버전이 달라요. 새로고침 후 다시 시도해 주세요'); return; }
       S.round = m.r; S.seed = m.seed >>> 0; S.arena = m.arena;
       startRound();
       if (typeof m.prep === 'number') S.prepEnd = performance.now() + m.prep * 1000;
@@ -214,7 +227,7 @@ export function createOnline({ world, cost, result, teams, nativeArena, setArena
       S.peerGot = m.got || 0;
       // 상대가 내 배치를 아직 못 받았으면 다시 보냄
       if (m.r === S.round && S.myList && (S.state === 'ready' || S.state === 'fight' || S.state === 'result') && S.peerGot < S.round) sendReady();
-      if (S.role === 'host' && m.r < S.round) S.m.send({ t: 'round', r: S.round, seed: S.seed, arena: S.arena, prep: Math.max(5, (S.prepEnd - performance.now()) / 1000) });
+      if (S.role === 'host' && m.r < S.round) S.m.send({ t: 'round', r: S.round, seed: S.seed, arena: S.arena, prep: Math.max(5, (S.prepEnd - performance.now()) / 1000), v: VERSION });
       if (m.again && S.state === 'result') onAgain();
     } else if (m.t === 'again') {
       onAgain();
@@ -238,16 +251,20 @@ export function createOnline({ world, cost, result, teams, nativeArena, setArena
     console.warn('[online] 전투 상태가 상대와 달라졌어요 (step ' + step + ')');
     window.gtag?.('event', 'online_desync', { step });
   }
-  function peerGone(lost) {
+  // kind: 'bye'(나가기 누름) | 'lost'(하트비트 끊김) | 'suspect'(브로커 하나에서 유언 → 확인만)
+  function peerGone(kind) {
     if (!S.active || S.peerGone) return;
-    S.peerGone = true;
+    if (kind === 'suspect') { S.lastPeer = Math.min(S.lastPeer, performance.now() - GONE_AFTER + 6000); return; }
+    const lost = kind === 'lost';
+    S.peerGone = true; S.goneKind = kind;
     if (S.state === 'fight' || S.state === 'result') {
-      toast(lost ? '연결이 끊겼어요' : '상대가 나갔어요');
+      toast(lost ? '상대와 연결이 끊겼어요 (전투는 계속돼요)' : '상대가 나갔어요');
       result.refresh();   // 카드의 Next Round 버튼 숨김
       return;
     }
+    closeMatcher();   // 배치 중에 끊기면 판을 접고 처음으로 (새 매칭은 새 연결로)
     exit();
-    menu(lost ? '연결이 끊겼어요' : '상대가 나갔어요');
+    menu(lost ? '상대와 연결이 끊겼어요' : '상대가 나갔어요');
   }
 
   // ---------- 매 프레임 ----------
@@ -256,11 +273,11 @@ export function createOnline({ world, cost, result, teams, nativeArena, setArena
     const now = performance.now();
     if (S.state === 'prep' && now >= S.prepEnd) ready();   // 시간 끝: 놓은 그대로 확정
     if (S.state === 'fight' && result.state === 'card') S.state = 'result';
-    if (S.m && !S.peerGone && now - S.hbT > HB) {
+    if (S.m && S.goneKind !== 'bye' && now - S.hbT > HB) {   // 끊긴 것 같아도 계속 보냄 (상대가 돌아오면 서로 다시 이어짐)
       S.hbT = now;
       S.m.send({ t: 'hb', r: S.round, got: S.oppList ? S.round : 0, again: S.wantAgain });
     }
-    if (!S.peerGone && now - S.lastPeer > GONE_AFTER && !document.hidden) peerGone(true);
+    if (!S.peerGone && now - S.lastPeer > GONE_AFTER && !document.hidden) peerGone('lost');
   }
   document.addEventListener('visibilitychange', () => { if (!document.hidden) S.lastPeer = Math.max(S.lastPeer, performance.now() - GONE_AFTER / 2); });
 
@@ -274,7 +291,7 @@ export function createOnline({ world, cost, result, teams, nativeArena, setArena
     S.hashes.set(S.step, h);
     const p = S.hashes.get('p' + S.step);
     if (p != null && p !== h) desync(S.step);
-    if (S.m && !S.peerGone) S.m.send({ t: 'h', r: S.round, s: S.step, h });
+    if (S.m && S.goneKind !== 'bye') S.m.send({ t: 'h', r: S.round, s: S.step, h });
   }
 
   function next() {

@@ -8,7 +8,7 @@
 export const nativeRandom = Math.random;   // 그림·소리 전용 (시뮬레이션 결과에 영향 없는 곳)
 
 const NATIVE = {};
-for (const k of ['random', 'sin', 'cos', 'tan', 'atan2', 'atan', 'asin', 'acos', 'exp', 'log', 'pow', 'hypot']) NATIVE[k] = Math[k];
+for (const k of ['random', 'sin', 'cos', 'tan', 'atan2', 'atan', 'asin', 'acos', 'exp', 'log', 'pow', 'hypot', 'log2', 'log10', 'cbrt', 'expm1', 'log1p', 'sinh', 'cosh', 'tanh']) NATIVE[k] = Math[k];
 
 // --- 시드 난수 (sfc32) ---
 let a = 0, b = 0, c = 0, d = 1;
@@ -181,13 +181,31 @@ function dhypot2(x, y) {
   return Math.sqrt(x * x + y * y);
 }
 
+// 지금은 안 쓰지만 나중에 쓰일 수 있는 함수들도 막아둠 (정밀도보다 같은 값이 중요)
+const dlog2 = (x) => dlog(x) / 0.6931471805599453;
+const dlog10 = (x) => dlog(x) / 2.302585092994046;
+function dcbrt(x) {
+  x = +x;
+  if (x === 0 || !isFinite(x)) return x;
+  const a = Math.abs(x);
+  let y = dexp(dlog(a) / 3);
+  y = y - (y * y * y - a) / (3 * y * y);   // 뉴턴 한 번
+  return x < 0 ? -y : y;
+}
+const dexpm1 = (x) => (Math.abs(x) < 1e-5 ? x + x * x / 2 + x * x * x / 6 : dexp(x) - 1);
+const dlog1p = (x) => (Math.abs(x) < 1e-5 ? x - x * x / 2 + x * x * x / 3 : dlog(1 + x));
+const dsinh = (x) => (dexp(x) - dexp(-x)) / 2;
+const dcosh = (x) => (dexp(x) + dexp(-x)) / 2;
+const dtanh = (x) => { if (x > 20) return 1; if (x < -20) return -1; const e = dexp(2 * x); return (e - 1) / (e + 1); };
+
 // --- 설치 ---
 let simDepth = 0, installed = false;
 function rand() { return simDepth ? sfc32() : NATIVE.random(); }
 export function installDeterminism() {
   if (installed) return;
   installed = true;
-  Object.assign(Math, { random: rand, sin: dsin, cos: dcos, tan: dtan, atan2: datan2, atan: datan, asin: dasin, acos: dacos, exp: dexp, log: dlog, pow: dpow, hypot: dhypot2 });
+  Object.assign(Math, { random: rand, sin: dsin, cos: dcos, tan: dtan, atan2: datan2, atan: datan, asin: dasin, acos: dacos, exp: dexp, log: dlog, pow: dpow, hypot: dhypot2,
+    log2: dlog2, log10: dlog10, cbrt: dcbrt, expm1: dexpm1, log1p: dlog1p, sinh: dsinh, cosh: dcosh, tanh: dtanh });
 }
 export function uninstallDeterminism() {
   if (!installed) return;

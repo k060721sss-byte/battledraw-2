@@ -75,17 +75,75 @@ export function connectMqtt(url, { clientId, will, keepAlive = 30, timeout = 600
   });
 }
 
-// 브로커 목록: 앞에서부터 시도 (두 사람이 같은 브로커에 붙어야 만남)
+// 브로커 목록: 전부 동시에 연결해서 같은 메시지를 모두에 보냄 (하나가 죽어도 다른 쪽으로 만남)
 export const BROKERS = [
   'wss://broker.emqx.io:8084/mqtt',
   'wss://broker.hivemq.com:8884/mqtt',
 ];
-export async function connectAny(opts) {
-  const o = new URLSearchParams(location.search).get('mqtt');   // 테스트용: ?mqtt=ws://localhost:9001
-  const list = o ? [o] : BROKERS;
-  let err;
-  for (const url of list) {
-    try { return await connectMqtt(url, opts); } catch (e) { err = e; }
+
+// 여러 브로커를 하나처럼: 구독 목록 기억 → 끊기면 자동 재연결 후 다시 구독, 받은 메시지는 mid로 중복 제거
+export function createRelay({ clientId, will, onCount }) {
+  const o = new URLSearchParams(location.search).get('mqtt');   // 테스트용: ?mqtt=ws://localhost:9001 (쉼표로 여러 개)
+  const urls = o ? o.split(',') : BROKERS;
+  const topics = new Set(), handlers = new Set(), seen = new Map();
+  const links = urls.map((url) => ({ url, c: null, wait: 1000, t: 0 }));
+  let ended = false, firstResolve, firstReject, failed = 0;
+  const first = new Promise((res, rej) => { firstResolve = res; firstReject = rej; });
+  const count = () => links.filter((l) => l.c && l.c.connected).length;
+
+  function deliver(topic, msg, retained) {
+    // 우편함 메시지는 mid로 중복 제거 (브로커 두 곳에서 같은 게 옴)
+    if (msg && msg.charCodeAt(0) === 123) {
+      const m = /"mid":"([^"]+)"/.exec(msg);
+      if (m) {
+        if (seen.has(m[1])) return;
+        seen.set(m[1], 1);
+        if (seen.size > 600) seen.delete(seen.keys().next().value);
+      }
+    }
+    handlers.forEach((f) => { try { f(topic, msg, retained); } catch (e) { console.error(e); } });
   }
-  throw err || new Error('no broker');
+  async function dial(l) {
+    if (ended) return;
+    try {
+      const c = await connectMqtt(l.url, { clientId: clientId + '-' + (links.indexOf(l) + 1), will, timeout: 7000 });
+      if (ended) { c.end(); return; }
+      l.c = c; l.wait = 1000;
+      c.onMessage(deliver);
+      topics.forEach((t) => c.subscribe(t));
+      c.onClose(() => { l.c = null; onCount && onCount(count()); retry(l); });
+      onCount && onCount(count());
+      firstResolve(api);
+    } catch {
+      if (++failed >= links.length && !count()) firstReject(new Error('no broker'));
+      retry(l);
+    }
+  }
+  function retry(l) {
+    if (ended) return;
+    clearTimeout(l.t);
+    l.t = setTimeout(() => dial(l), l.wait);
+    l.wait = Math.min(15000, l.wait * 2);
+  }
+  // 화면으로 돌아오면 끊긴 연결은 바로 다시
+  const onVis = () => { if (!document.hidden) for (const l of links) if (!l.c) { clearTimeout(l.t); l.wait = 1000; dial(l); } };
+  document.addEventListener('visibilitychange', onVis);
+  addEventListener('online', onVis);
+
+  const api = {
+    get connected() { return count() > 0; },
+    get count() { return count(); },
+    publish(topic, payload, retain) { for (const l of links) if (l.c && l.c.connected) l.c.publish(topic, payload, retain); },
+    subscribe(topic) { topics.add(topic); for (const l of links) if (l.c && l.c.connected) l.c.subscribe(topic); },
+    unsubscribe(topic) { topics.delete(topic); for (const l of links) if (l.c && l.c.connected) l.c.unsubscribe(topic); },
+    onMessage(fn) { handlers.add(fn); return () => handlers.delete(fn); },
+    end() {
+      ended = true;
+      document.removeEventListener('visibilitychange', onVis); removeEventListener('online', onVis);
+      for (const l of links) { clearTimeout(l.t); if (l.c) l.c.end(); l.c = null; }
+    },
+  };
+  links.forEach(dial);
+  // 첫 연결 후 잠깐 기다려 다른 브로커도 붙을 시간을 줌 (매칭이 한쪽 브로커에만 남지 않게)
+  return first.then((r) => new Promise((ok) => { if (count() >= links.length) ok(r); else setTimeout(() => ok(r), 1500); }));
 }

@@ -228,6 +228,8 @@ document.getElementById('vp').setAttribute('content','width=device-width, initia
   @keyframes onlspin { to { transform: rotate(360deg); } }
   #onl-bar { position: fixed; right: 14px; bottom: 14px; z-index: 7; display: none; align-items: center; gap: 8px; padding: 4px 4px 4px 12px; border-radius: 999px; background: #fff; border: 1px solid #e6e6e9; box-shadow: 0 2px 12px rgba(0,0,0,.06); font: 600 12px "Inter", system-ui, sans-serif; color: #1c1c1f; }
   #onl-bar.show { display: flex; }
+  #onl-bar.off .dot { background: #b0b0b8 !important; animation: hurry 1s infinite; }
+  #onl-bar.off .who::after { content: ' · 재연결 중…'; color: #f03e3e; }
   #onl-bar .dot { width: 8px; height: 8px; border-radius: 50%; }
   #onl-bar .x { border: 0; border-radius: 999px; background: #f1f1f3; color: #55555e; font: 600 11.5px "Inter", system-ui, sans-serif; padding: 5px 10px; cursor: pointer; }
   body.online #toast { bottom: calc(176px + env(safe-area-inset-bottom, 0px)); }

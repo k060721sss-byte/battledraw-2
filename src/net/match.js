@@ -2,14 +2,15 @@
 //  - 각자 자기 우편함 토픽(p/<내 id>)을 구독하고, 상대 우편함에 JSON을 보냄
 //  - 방 코드: room/<코드> 에 방장 id를 남겨둠(retained) → 손님이 읽고 방장 우편함에 join
 //  - 아무나: lobby 에 기다리는 사람 id를 남겨둠(retained) → 다음 사람이 읽고 join, 응답 없으면 자기가 대기자가 됨
-import { connectAny } from './mqtt.js';
+import { createRelay } from './mqtt.js';
 
 const NS = 'wiw/v2';
 const rid = (n) => Array.from(crypto.getRandomValues(new Uint8Array(n)), (b) => 'abcdefghijkmnpqrstuvwxyz23456789'[b & 31]).join('');
 
-export async function createMatcher() {
+export async function createMatcher({ onCount } = {}) {
   const me = rid(10);
-  const client = await connectAny({ clientId: 'wiw-' + me, will: { topic: `${NS}/gone/${me}`, payload: '1' } });
+  // 브로커 여러 곳에 동시 연결 (끊기면 알아서 다시 붙음). 비정상 종료 시 남기는 유언(will)은 '나갔을 수도 있음' 신호로만 씀
+  const client = await createRelay({ clientId: 'wiw-' + me, will: { topic: `${NS}/gone/${me}`, payload: '1' }, onCount });
   const inbox = `${NS}/p/${me}`;
   client.subscribe(inbox);
 
@@ -23,7 +24,11 @@ export async function createMatcher() {
   const clearTimers = () => { timers.forEach(clearTimeout); timers.clear(); };
   let joinT = 0, roomCode = null, refreshT = 0, pending = null;   // pending: join 보내고 답 기다리는 상대
 
-  const sendTo = (id, obj) => client.publish(`${NS}/p/${id}`, JSON.stringify({ ...obj, from: me }));
+  let seq = 0;
+  const sendTo = (id, obj) => client.publish(`${NS}/p/${id}`, JSON.stringify({ ...obj, from: me, mid: me + (++seq) }));
+  // 중요한 한 번짜리 메시지(join)는 답이 올 때까지 몇 번 더 보냄 (공개 브로커는 QoS0이라 드물게 유실)
+  let resendT = 0;
+  const sendRetry = (id, obj, times = 3, gap = 1100) => { clearInterval(resendT); let n = 0; sendTo(id, obj); resendT = setInterval(() => { if (matched || ++n >= times) clearInterval(resendT); else sendTo(id, obj); }, gap); };
 
   function matchWith(id, role, info) {
     matched = true; peer = id; clearTimers(); clearInterval(refreshT);
@@ -37,9 +42,9 @@ export async function createMatcher() {
   function tryJoin(id) {
     if (matched || tried.has(id) || id === me) return false;
     tried.add(id); pending = id;
-    sendTo(id, { t: 'join', info: api.info });
+    sendRetry(id, { t: 'join', info: api.info });
     clearTimeout(joinT);
-    joinT = later(3500, () => { if (pending === id) pending = null; if (!matched) becomeWaiter(); });   // 응답 없음 → 이미 떠난 사람
+    joinT = later(4500, () => { if (pending === id) pending = null; if (!matched) becomeWaiter(); });   // 응답 없음 → 이미 떠난 사람
     onStatus && onStatus('joining');
     return true;
   }
@@ -61,20 +66,22 @@ export async function createMatcher() {
       let id = null; try { id = msg ? JSON.parse(msg).id : null; } catch {}
       if (mode === 'join' && !matched && id && id !== me && !tried.has(id)) {
         tried.add(id);
-        sendTo(id, { t: 'join', info: api.info, code: roomCode });
+        sendRetry(id, { t: 'join', info: api.info, code: roomCode });
         clearTimeout(joinT);
-        joinT = later(4000, () => { if (!matched) fail('방을 찾을 수 없어요'); });
+        joinT = later(5000, () => { if (!matched) fail('방을 찾을 수 없어요'); });
       }
       if (mode === 'host' && !matched && id && id !== me) roomTaken = true;
       return;
     }
-    if (peer && topic === `${NS}/gone/${peer}`) { if (msg) onPeerGone && onPeerGone(); return; }
+    if (peer && topic === `${NS}/gone/${peer}`) { if (msg) onPeerGone && onPeerGone('suspect'); return; }   // 브로커 하나만 끊겼을 수도 → 하트비트로 확인
     if (topic !== inbox) return;
     let m; try { m = JSON.parse(msg); } catch { return; }
     if (!m || !m.from) return;
     if (matched) {
       if (m.from !== peer) { if (m.t === 'join') sendTo(m.from, { t: 'busy' }); else if (m.t === 'welcome') sendTo(m.from, { t: 'bye' }); return; }
-      if (m.t === 'bye') { onPeerGone && onPeerGone(); return; }
+      if (m.t === 'join') { sendTo(peer, { t: 'welcome' }); return; }   // 내 welcome이 유실돼 다시 온 join
+      if (m.t === 'welcome') return;
+      if (m.t === 'bye') { onPeerGone && onPeerGone('bye'); return; }
       onPeerMsg && onPeerMsg(m);
       return;
     }
@@ -85,6 +92,7 @@ export async function createMatcher() {
       if (!ok) { sendTo(m.from, { t: 'busy' }); return; }
       sendTo(m.from, { t: 'welcome' });
       matchWith(m.from, 'host', m.info);
+      setTimeout(() => { if (peer === m.from) sendTo(m.from, { t: 'welcome' }); }, 700);   // 한 번 더 (유실 대비, 받는 쪽은 중복 무시)
     } else if (m.t === 'welcome') {
       if (mode === 'random' || mode === 'join') matchWith(m.from, 'guest', null);
     } else if (m.t === 'busy') {
@@ -130,7 +138,7 @@ export async function createMatcher() {
     },
     send(obj) { if (peer) sendTo(peer, obj); },
     cancel() {
-      clearTimers(); clearInterval(refreshT);
+      clearTimers(); clearInterval(refreshT); clearInterval(resendT);
       if (!matched) {
         if (mode === 'random') { if (lobbyNow === me) client.publish(`${NS}/lobby`, '', true); client.unsubscribe(`${NS}/lobby`); }
         if (mode === 'host' && roomCode) client.publish(`${NS}/room/${roomCode}`, '', true);
@@ -145,7 +153,6 @@ export async function createMatcher() {
       onPeerMsg = onPeerGone = null;
       setTimeout(() => client.end(), 150);
     },
-    onDisconnect(fn) { client.onClose(fn); },
   };
   return api;
 }
