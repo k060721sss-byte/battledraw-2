@@ -16,6 +16,7 @@ const SPREAD = { every: 0.25, chance: 0.04 };       // 불붙은 유닛에 닿�
 // 드래곤 불이 닿을 때마다 (0.1초 간격) 호출
 export function fireHit(o, f, src) {
   const m = o.def.fireMode;
+  o.fireScareT = o.world.clock + 4;   // 불에 놀라 도망치는 동안 빨리 뜀 (fireRush)
   if (m === 'immune' || !o.alive) return;
   if (m === 'sweat') {
     o.heat = Math.min(1.3, o.heat + HEAT_TICK.sweat); o.heatSrc = src;
@@ -42,18 +43,29 @@ export function ignite(o) {
   o.burnT = Math.max(o.burnT, b.time ?? BURN.time);
 }
 
+// 불에 타거나 불이 무서워 도망치는 유닛은 평소보다 빠르게 뜀 (World.update에서 유닛 update 직후 호출: 이번 프레임 이동량을 늘려 줌)
+const RUSH = 0.7;   // 이동량 +70%
+export function fireRush(u) {
+  const w = u.world;
+  if (!(u.burnT > 0 || (u.fleeing && u.fireScareT > w.clock)) || u.state === 'hit' || u.state === 'dying') return;
+  const mx = u.x - u.prevX, my = u.y - u.prevY;
+  if (!(mx || my) || !Number.isFinite(mx + my)) return;
+  const b = w.bounds;
+  u.x = clamp(u.x + mx * RUSH, b.x0, b.x1); u.y = clamp(u.y + my * RUSH, b.y0, b.y1);
+}
+
 // 매 프레임 (World.update): 불붙음 처리 + 열 게이지 식히기
 export function burnTick(u, dt) {
   const d = u.def, b = d.burn || BURN, w = u.world, P = w.particles, H = u.H || d.height;
   if (u.heat > 0) {
     const cool = d.fireMode === 'sweat' ? (u.coolT > 0 ? 0.4 : HEAT_DECAY) : 0.08;
     u.heat = Math.max(0, u.heat - cool * dt);
-    if (d.fireMode === 'sweat' && u.alive && u.heat > 0.08 && Math.random() < dt * (0.7 + 2.6 * Math.min(1, u.heat))) sweat(u, H);
+    if (d.fireMode === 'sweat' && u.alive && u.heat > 0.08 && Math.random() < dt * (0.5 + 1.6 * Math.min(1, u.heat))) sweat(u, H);
   }
   if (!(u.burnT > 0)) return;
   const alive = u.alive;
   u.burnT -= alive ? dt : dt * 2;
-  if (alive && d.sweatBurn) { u.sweatT = (u.sweatT ?? rnd(0, 0.4)) - dt; if (u.sweatT <= 0) { u.sweatT = rnd(0.5, 0.9); sweat(u, H); } }   // 타는 동안 땀 흘림 (고릴라)   // 죽은 뒤엔 금방 꺼짐
+  if (alive && d.sweatBurn) { u.sweatT = (u.sweatT ?? rnd(0, 0.4)) - dt; if (u.sweatT <= 0) { u.sweatT = rnd(0.55, 0.95); sweat(u, H); } }   // 타는 동안 땀 흘림 (고릴라)   // 죽은 뒤엔 금방 꺼짐
   const busy = P.count > 1000 ? 0.3 : P.count > 600 ? 0.6 : 1;   // 파티클이 많으면 불꽃을 솎음
 
   if (alive) {
@@ -74,6 +86,13 @@ export function burnTick(u, dt) {
       if (u.burnPT <= 0) { u.burnPT = rnd(0.25, 0.6); u.burnPA = Math.random() * Math.PI * 2; }
       const S = (d.runSpeed || d.speed * 2) * 0.8 * pn;
       u.kx += Math.cos(u.burnPA) * S * 7 * dt; u.ky += Math.sin(u.burnPA) * S * 7 * dt * 0.6;
+    }
+    // 불 끄려고 몸을 털고 두드림: 움찔 + 연기 한 줌 (불은 그대로 — 그냥 필사적인 몸짓)
+    u.patT = (u.patT ?? rnd(0.1, 0.4)) - dt;
+    if (u.patT <= 0 && u.state !== 'hit') {
+      u.patT = rnd(0.4, 0.75);
+      u.onLightHit?.(Math.random() < 0.5 ? -1 : 1, 0, 1.4);
+      if (busy > 0.5) FX.dust(P, u.x + rnd(-0.2, 0.2) * H, u.y, 2, 0.45);
     }
     // 옮겨붙기: 닿은 유닛에게 낮은 확률로
     u.spreadT = (u.spreadT || 0) - dt;
@@ -98,50 +117,58 @@ export function burnTick(u, dt) {
   }
 }
 
-// 땀 (코뿔소): 머리·목에서 크게 맺혀 튀어 떨어지는 물방울(광택·잔상) + 바닥에 튀는 물결 + 열이 높으면 등에서 김
+// 땀: 머리에서 물줄기가 부채꼴로 튀어 흩날림 (반투명 물빛 스프라이트 + 속도 방향 잔상, 큰 방울이 앞장서고 작은 방울이 따름),
+//     바닥에 닿으면 물결 + 튀는 물방울, 열이 높은 코뿔소는 등에서 김. 불 파티클처럼 윤곽선 없이 겹쳐 그림.
 function sweat(u, H) {
   const f = u.facing, P = u.world.particles, hot = Math.min(1, u.heat || 1);
   const at = u.def.sweatAt || { x: 0.9, z: 1.0 };
-  // 임팩트 있는 큰 땀방울 하나: 머리 옆에서 톡 튀어 올라 호를 그리며 떨어짐 (만화식)
-  P.spawn({ kind: 'custom', drawFn: drawSweat, x: u.x + f * at.x * H, y: u.y + 0.002, z: at.z * H,
-    vx: f * rnd(25, 60) + u.vx * 0.4, vy: rnd(-8, 8), vz: rnd(120, 175), gravity: 520, bounce: 0, drag: 0.4, land: undefined,
-    size: 0.16 * H * (0.9 + 0.2 * hot), maxLife: 1.6, layer: 'top' });
+  const n = 5 + (Math.random() * 4 | 0);
+  for (let i = 0; i < n; i++) {
+    const lead = i === 0, a = rnd(0.35, 1.25);   // 튀는 각도(라디안, 위쪽 기준 앞으로 쏠림)
+    const sp = lead ? rnd(150, 190) : rnd(90, 190);
+    P.spawn({ kind: 'custom', drawFn: drawSweat, x: u.x + f * at.x * H + rnd(-2, 2), y: u.y + 0.002 + rnd(-3, 3), z: at.z * H + rnd(-3, 3),
+      vx: f * Math.sin(a) * sp * rnd(0.7, 1.1) + u.vx * 0.4, vy: rnd(-22, 22), vz: Math.cos(a) * sp * rnd(0.8, 1.15), gravity: 520, bounce: 0, drag: 0.25, land: undefined,
+      size: (lead ? 0.085 : rnd(0.03, 0.06)) * H * (0.9 + 0.2 * hot), maxLife: 1.6, layer: 'top' });
+  }
   if (hot > 0.45 && u.def.fireMode === 'sweat' && Math.random() < 0.35) {
     P.spawn({ kind: 'custom', drawFn: drawSteam, x: u.x + rnd(-0.7, 0.5) * H, y: u.y + 0.002, z: rnd(0.75, 1.0) * H,
       vx: rnd(-6, 6), vy: rnd(-3, 3), vz: rnd(22, 40), gravity: 0, drag: 0.3, size: rnd(0.12, 0.18) * H, maxLife: rnd(0.9, 1.4), layer: 'top' });
   }
 }
-let STEAM = null;
+function blob(stops) {   // 가운데 밝고 가장자리 투명한 둥근 스프라이트
+  const c = document.createElement('canvas'); c.width = c.height = 48;
+  const g = c.getContext('2d'), gr = g.createRadialGradient(24, 24, 0, 24, 24, 24);
+  for (const [o, col] of stops) gr.addColorStop(o, col);
+  g.fillStyle = gr; g.fillRect(0, 0, 48, 48);
+  return c;
+}
+let STEAM = null, WATER = null;
 function drawSteam(ctx, p, x, y, t) {
-  if (!STEAM) {
-    STEAM = document.createElement('canvas'); STEAM.width = STEAM.height = 48;
-    const g = STEAM.getContext('2d'), gr = g.createRadialGradient(24, 24, 0, 24, 24, 24);
-    gr.addColorStop(0, 'rgba(255,255,255,.95)'); gr.addColorStop(0.5, 'rgba(236,244,250,.5)'); gr.addColorStop(1, 'rgba(236,244,250,0)');
-    g.fillStyle = gr; g.fillRect(0, 0, 48, 48);
-  }
+  STEAM ||= blob([[0, 'rgba(255,255,255,.95)'], [0.5, 'rgba(236,244,250,.5)'], [1, 'rgba(236,244,250,0)']]);
   const r = p.size * (0.7 + t * 1.8);
   ctx.globalAlpha = Math.sin(Math.min(1, t * 1.15) * Math.PI) * 0.7;
   ctx.drawImage(STEAM, x - r, y - r, r * 2, r * 2);
 }
 function drawSweat(ctx, p, x, y, t) {
-  if (p.z <= 0.5) {   // 바닥에 닿으면 작은 물결이 퍼지며 사라짐
+  WATER ||= blob([[0, 'rgba(255,255,255,1)'], [0.3, 'rgba(190,232,252,.95)'], [0.65, 'rgba(96,176,230,.6)'], [1, 'rgba(60,140,210,0)']]);
+  if (p.z <= 0.5) {   // 바닥에 닿으면: 납작한 물결 + 사방으로 튀는 짧은 물보라
     if (p.land === undefined) p.land = t;
-    const k = Math.max(0, (t - p.land) / 0.16);
+    const k = Math.max(0, (t - p.land) / 0.2);
     if (k >= 1) return;
-    ctx.globalAlpha = (1 - k) * 0.8; ctx.lineWidth = 1.2; ctx.strokeStyle = '#6aaed0';
-    ctx.beginPath(); ctx.ellipse(x, y, p.size * (0.5 + 1.6 * k), p.size * (0.5 + 1.6 * k) * 0.38, 0, 0, Math.PI * 2); ctx.stroke();
+    const rr = p.size * (1.2 + 3.2 * k);
+    ctx.globalAlpha = (1 - k) * 0.75; ctx.lineWidth = 1.1; ctx.strokeStyle = '#bfe6fa';
+    ctx.beginPath(); ctx.ellipse(x, y, rr, rr * 0.36, 0, 0, Math.PI * 2); ctx.stroke();
+    ctx.globalAlpha = (1 - k) * 0.9; ctx.fillStyle = '#e6f6ff';
+    for (let i = 0; i < 4; i++) { const an = i * 1.7 + p.size * 40, d = rr * (0.6 + 0.5 * k), h = p.size * 2.4 * Math.sin(Math.PI * k);
+      ctx.beginPath(); ctx.arc(x + Math.cos(an) * d, y + Math.sin(an) * d * 0.36 - h, Math.max(0.6, p.size * 0.28 * (1 - k)), 0, Math.PI * 2); ctx.fill(); }
     return;
   }
-  const pop = t < 0.06 ? 0.4 + 0.9 * (t / 0.06) : t < 0.12 ? 1.3 - 0.3 * ((t - 0.06) / 0.06) : 1;   // 톡 튀어나올 때 커졌다 자리잡음
-  const s = p.size * pop, sp = Math.hypot(p.vx, p.vz);
-  const ang = Math.atan2(-p.vz, p.vx) + Math.PI / 2;   // 물방울 뾰족한 쪽이 올라가는 방향을 향함
-  ctx.save(); ctx.translate(x, y); ctx.rotate(ang); ctx.scale(1, 1 + Math.min(0.45, sp / 700));
-  ctx.globalAlpha = t > 0.85 ? (1 - t) / 0.15 : 1;
-  ctx.beginPath(); ctx.moveTo(0, -s * 1.9); ctx.bezierCurveTo(s * 0.35, -s * 0.9, s * 1.05, -s * 0.2, s * 0.95, s * 0.45);
-  ctx.bezierCurveTo(s * 0.8, s * 1.25, -s * 0.8, s * 1.25, -s * 0.95, s * 0.45); ctx.bezierCurveTo(-s * 1.05, -s * 0.2, -s * 0.35, -s * 0.9, 0, -s * 1.9);
-  const g = ctx.createLinearGradient(0, -s * 1.5, 0, s * 1.2); g.addColorStop(0, '#d4f1ff'); g.addColorStop(1, '#5fb4e6');
-  ctx.fillStyle = g; ctx.fill(); ctx.lineWidth = Math.max(0.8, s * 0.16); ctx.strokeStyle = '#2f78a8'; ctx.stroke();
-  ctx.fillStyle = 'rgba(255,255,255,.9)'; ctx.beginPath(); ctx.ellipse(-s * 0.38, s * 0.1, s * 0.2, s * 0.38, 0.35, 0, Math.PI * 2); ctx.fill();   // 광택
+  const sp = Math.hypot(p.vx, p.vz), L = p.size * (1.1 + Math.min(3.2, sp / 55));   // 빠를수록 길게 늘어난 잔상
+  ctx.save(); ctx.translate(x, y); ctx.rotate(Math.atan2(-p.vz, p.vx));
+  ctx.globalAlpha = (t > 0.8 ? (1 - t) / 0.2 : 1) * 0.85;
+  ctx.drawImage(WATER, -L, -p.size * 1.15, L * 1.5, p.size * 2.3);
+  ctx.globalAlpha = (t > 0.8 ? (1 - t) / 0.2 : 1);
+  ctx.fillStyle = 'rgba(255,255,255,.95)'; ctx.beginPath(); ctx.arc(L * 0.3, 0, p.size * 0.42, 0, Math.PI * 2); ctx.fill();   // 앞쪽 하이라이트
   ctx.restore();
 }
 
