@@ -3,7 +3,7 @@ import { matchup } from '../core/Matchup.js';
 import { Spring } from '../anim/Spring.js';
 import { solve2 } from '../anim/IK.js';
 import { clamp, lerp } from '../anim/Ease.js';
-import { findTarget, separation, isFoe } from '../ai/Steering.js';
+import { findTarget, separation, isFoe, touchR, effR } from '../ai/Steering.js';
 import * as FX from '../fx/effects.js';
 import * as SFX from '../audio/Sfx.js';
 import { drawShield } from './Tanker.js';
@@ -64,6 +64,9 @@ export class Rhino extends Unit {
   }
   get attacking() { return this.state === 'windup' || this.state === 'strike' || this.state === 'recover'; }
   get charging() { return this.state === 'aim' || this.state === 'charge' || this.state === 'brake' || this.state === 'rest'; }
+  // 열 게이지가 차면: 하던 돌진·공격을 멈추고 식히러 감 (ai/Burn.js fireHit에서 호출)
+  startCool() { this.coolT = this.def.coolTime; this.hitSet?.clear(); if (this.charging) { this.vx *= 0.15; this.vy *= 0.15; }   // 돌진하다 열 차면 몸에 박힌 채 다리만 구르지 않게 속도 정리
+    if (this.charging || this.attacking) this.setState('idle'); }
   setStateKeep(s) { if (this.state !== s) this.setState(s); }
 
   update(dt) {
@@ -83,7 +86,22 @@ export class Rhino extends Unit {
     let dvx = 0, dvy = 0, acc = d.accel;
     const st = this.state;
 
-    if (st === 'charge') {
+    if (this.coolT > 0 && st !== 'hit') {
+      // 열이 차서 불에서 멀어짐: 불 쪽 반대로 걸어가 식힌 뒤 복귀
+      this.coolT -= dt;
+      if (this.coolT <= 0 && this.heat > 0.35) this.coolT = 0.3;
+      const src = this.heatSrc && this.heatSrc.alive ? this.heatSrc : t;
+      let ax = src ? this.x - src.x : -this.facing, ay = src ? (this.y - src.y) * 1.2 : 0;
+      const b = this.world.bounds, m = 2 * H;
+      if ((this.x < b.x0 + m && ax < 0) || (this.x > b.x1 - m && ax > 0)) ax = -ax * 0.3;   // 벽에 몰리면 덜 가고 옆으로
+      if ((this.y < b.y0 + m && ay < 0) || (this.y > b.y1 - m && ay > 0)) ay = -ay;
+      if (Math.abs(ay) < 0.2 * Math.abs(ax)) ay = (this.y < (b.y0 + b.y1) / 2 ? 1 : -1) * 0.3 * Math.abs(ax);
+      const l = Math.hypot(ax, ay) || 1;
+      dvx = (ax / l) * d.coolSpeed * vs; dvy = (ay / l) * d.coolSpeed * vs * 0.75; acc = d.accel * 1.5;
+      this.facing = Math.sign(dvx) || this.facing;
+      if (this.charging || this.attacking) this.setState('idle');
+      if (this.coolT <= 0) { this.heatSrc = null; this.cooldown = Math.max(this.cooldown, 0.6); }
+    } else if (st === 'charge') {
       // 직선 돌진: 목표 쪽으로 아주 천천히만 꺾임
       if (t && !this.hitSet.has(t)) {
         const want = Math.atan2((t.y - this.y) * 1.2, t.x - this.x);
@@ -140,9 +158,12 @@ export class Rhino extends Unit {
     } else if (st !== 'hit' && t) {
       const dx = t.x - this.x, dy = t.y - this.y;
       const dist = Math.hypot(dx, dy * 1.4), l = Math.hypot(dx, dy) || 1;
-      const reach = d.range * H + this.radius + t.radius;   // 몸 반경 + 상대 반경 + 뿔 거리
+      const reach = d.range * H + touchR(this, t);   // 몸 반경 + 상대 반경 + 뿔 거리
       this.facing = Math.sign(dx) || this.facing;
-      if (this.cooldown <= 0 && dist > d.chargeMin * H && dist < d.chargeRange * H) { this.chargeId = (this.chargeId || 0) + 1; this.setState('aim'); }
+      if (t.alt > 14) {   // 하늘에 뜬 목표(드래곤)엔 돌진·들이받기가 안 닿음: 멀뚱히 서지 말고 쫓아가서 내려앉을 자리 밑에서 기다림
+        if (Math.abs(dx) > 1.3 * H || Math.abs(dy) > 0.8 * H) { dvx = (dx / l) * d.speed * vs * 1.6; dvy = (dy / l) * d.speed * vs * 1.6; }
+      }
+      else if (this.cooldown <= 0 && dist > d.chargeMin * H && dist < d.chargeRange * H) { this.chargeId = (this.chargeId || 0) + 1; this.setState('aim'); }
       else if (dist > reach * 0.9) { dvx = (dx / l) * d.speed * vs; dvy = (dy / l) * d.speed * vs; }
       else if (this.cooldown <= 0) this.setState('windup');
     }
@@ -195,15 +216,16 @@ export class Rhino extends Unit {
     if (speed < d.chargeSpeed * 0.15) return;
     const pow = clamp(speed / d.chargeSpeed, 0.4, 1);
     const tip = Math.max(0.6 * H, this.P.th(1.36, -0.42)[0]);
-    let stopped = false, horn = 0, side = 0;
+    let stopped = false, horn = 0, side = 0, heavy = null;
     // 몸 주변(뿔끝·옆구리 판정 범위 + 여유)만 검사
     for (const o of w.near(this.x, this.y, Math.max(tip, 0.9 * H) + 1.2 * H, NEAR)) {
-      if (o === this || !o.alive || !isFoe(this, o) || this.hitSet.has(o)) continue;
+      if (o === this || !o.alive || !isFoe(this, o) || this.hitSet.has(o) || o.alt > 14) continue;   // 공중(드래곤)은 안 닿음
       const ax = (o.x - this.x) * f, dy = o.y - this.y, al = Math.abs(dy);
-      const hw = d.hornW * H + o.radius * 0.3, sw = d.sideW * H + o.radius * 0.3;
+      const hw = d.hornW * H + o.radius * ((o.def.stretchX || 1) > 1 ? 0.9 : 0.3), sw = d.sideW * H + o.radius * ((o.def.stretchX || 1) > 1 ? 0.9 : 0.3);
       // 뿔끝이 상대 몸에 닿았나 / 몸통이 스치나(뿔 지난 뒤 몸 옆구리)
-      const inHorn = al < hw && ax > 0.55 * H && ax < tip + o.radius * 0.5;
-      const inSide = al < sw && ax > -0.9 * H && ax < tip + o.radius * 0.5;
+      const ex = (o.def.stretchX || 1) > 1 ? effR(this, o) * 0.7 : o.radius * 0.5;   // 몸이 긴 상대(드래곤)는 충돌 타원 끝에서 막히므로 뿔 닿는 범위를 그만큼 늘림
+      const inHorn = al < hw && ax > 0.55 * H && ax < tip + ex;
+      const inSide = al < sw && ax > -0.9 * H && ax < tip + ex;
       if (!inHorn && !inSide) continue;
       const lat = dy;
       this.hitSet.add(o);
@@ -218,15 +240,17 @@ export class Rhino extends Unit {
         horn++;
         const kx = c - s * sd * 0.35, ky = s + c * sd * 0.35;
         if (o.type === 'tanker') {
-          if (o.shieldOn) this.flingShield(o, sd);
-          if (Math.random() < d.tankerKill) o.takeHit(o.hp + 999, kx, ky * 2, d.chargeKnock * pow);
+          const had = o.shieldOn;
+          if (had) this.flingShield(o, sd);
+          if (!had || Math.random() < d.tankerKill) o.takeHit(o.hp + 999, kx, ky * 2, d.chargeKillKnock * pow);   // 즉사: 크게 날아감
           else { o.takeHit(d.sideDamage, kx, ky * 2, d.chargeKnock * pow * 0.6); if (o.alive) o.stun?.(d.tankerStun); }
         } else if (human) {
-          o.takeHit(o.hp + 999, kx, ky * 2, d.chargeKnock * pow);
+          o.takeHit(o.hp + 999, kx, ky * 2, d.chargeKillKnock * pow);   // 즉사: 크게 날아감
         } else {
           o.takeHit(d.chargeDamage * matchup('rhino', o.type) * pow * rnd(0.9, 1.1), kx, ky * 2, d.chargeKnock * pow);
           if (o.alive && o.type !== 'ape') o.stun?.(d.chargeStun);
           if ((o.def.mass ?? 1) >= d.stopMass) stopped = true;
+          if ((o.def.mass ?? 1) >= 10) { heavy = o; o.freeze = 7; }
         }
       } else {
         // 몸통 옆: 옆으로 튕겨냄
@@ -239,15 +263,22 @@ export class Rhino extends Unit {
       }
     }
     if (!horn && !side) return;
+    const big = heavy && horn;   // 드래곤처럼 아주 무거운 상대를 정면으로 받음: 묵직한 타격감
     this.hornCount = (this.hornCount || 0) + horn;
     const bx = this.x + this.facing * 1.25 * H;
     if (horn) FX.impact(w.particles, bx, this.y + 0.002, 0.35 * H, H / 30);
     FX.dust(w.particles, bx, this.y, 3 + horn * 2, 1.1);
-    w.camera.shake(stopped ? 6 : horn ? 4 : 2);
+    w.camera.shake(big ? 11 : stopped ? 6 : horn ? 4 : 2);
     SFX.rhinoRam(bx, true);
+    if (big) {   // 쾅: 큰 섬광 2겹 + 먼지 + 양쪽 멈칫 + 드래곤 몸이 출렁
+      FX.impact(w.particles, bx, this.y + 0.002, 0.5 * H, H / 14); FX.impact(w.particles, bx, this.y + 0.002, 0.3 * H, H / 22);
+      FX.dust(w.particles, bx, this.y, 10, 1.8); FX.dust(w.particles, heavy.x - this.facing * 0.2 * H, heavy.y, 6, 1.2);
+      SFX.rhinoRam(bx, true);
+      this.freeze = 7; heavy.sBob?.impulse(0.9); heavy.sHead?.impulse(-this.facing * 14);
+    }
     if (horn) { this.freeze = 2; this.sPitch.impulse(-1.5); this.sHead.impulse(-5); }
     // 기세 소모
-    const k = d.hornSlow ** horn * d.sideSlow ** side;
+    const k = Math.pow(d.hornSlow, horn) * Math.pow(d.sideSlow, side);
     this.vx *= k; this.vy *= k;
     // 최소 minHorn명을 뿔로 받기 전엔 기세가 꺾이지 않음 (속도 하한 유지)
     if (this.hornCount < d.minHorn) {
@@ -278,9 +309,9 @@ export class Rhino extends Unit {
     const f = this.facing;
     let hit = 0;
     for (const o of w.units) {
-      if (o === this || !o.alive || !isFoe(this, o)) continue;
+      if (o === this || !o.alive || !isFoe(this, o) || o.alt > 14) continue;   // 공중(드래곤)은 안 닿음
       const ax = (o.x - this.x) * f, ay = Math.abs(o.y - this.y) * 1.6;
-      if (ax > -0.1 * H - o.radius && ax < (d.range + 1.1) * H + o.radius && ay < 0.7 * H + o.radius) {
+      if (ax > -0.1 * H - o.radius && ax < (d.range + 1.1) * H + touchR(this, o) - this.radius && ay < 0.7 * H + o.radius) {
         const zone = ax < 0 ? d.goreBack : ay > 0.35 * H ? d.goreSide : d.damage;   // 뒤 25 / 옆 30 / 정면 40
         o.takeHit(zone * matchup('rhino', o.type) * rnd(0.9, 1.0), f, (o.y - this.y) * 0.02, d.knock);
         if (o.alive && !o.blocked && o.type !== 'ape') o.stun?.(0.4);

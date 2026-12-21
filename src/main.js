@@ -6,6 +6,11 @@ import { createHud } from './ui/Counter.js';
 import { tr, applyStaticLang } from './lang.js';
 applyStaticLang();   // index.html의 고정 글자를 현재 언어로
 import * as SFX from './audio/Sfx.js';
+import { createCost } from './mode/cost.js';
+import { createResult } from './mode/result.js';
+import { linkFor, readHash, shareLink, toast } from './mode/share.js';
+import { createOnline } from './mode/online.js';
+import { simRun } from './core/rng.js';
 
 const canvas = document.getElementById('game');
 const ctx = canvas.getContext('2d');
@@ -17,18 +22,28 @@ let quality = 1;   // 1 = 원래 해상도, 낮을수록 가벼움 (배율 1 아
 // 화면 배율: 유닛을 작게 보이게 (월드 좌표 = 화면 좌표 / ZOOM)
 const ZOOM = 0.6;
 let SW = 0, SH = 0;
+// 화면에서 전투 영역이 시작하는 위치(월드 단위). 온라인 대전은 두 기기가 같은 크기의 영역(arena)을 쓰고 화면 가운데에 놓음
+const view = { x: 0, y: 0 };
+let arena = null, natural = { x0: 0, y0: 0, x1: 800, y1: 600 };
 
 function resize() {
   dpr = Math.max(1, DPR_MAX * quality);
   SW = window.innerWidth; SH = window.innerHeight;
   canvas.width = SW * dpr; canvas.height = SH * dpr;
   W = SW / ZOOM; H = SH / ZOOM;
-  world.midX = W / 2;
   // 노치/다이내믹 아일랜드/홈바 안전영역만큼 전투 영역을 안쪽으로 (모바일은 카운터 줄도 상단에 있음)
   const si = safeInsets();
   const mobile = window.matchMedia('(max-width: 700px), (max-height: 500px)').matches;
   const top = (mobile ? 135 : 110) + si.top, bottom = 90 + si.bottom;
-  world.bounds = { x0: (30 + si.left) / ZOOM, y0: top / ZOOM, x1: W - (30 + si.right) / ZOOM, y1: H - bottom / ZOOM };
+  natural = { x0: (30 + si.left) / ZOOM, y0: top / ZOOM, x1: W - (30 + si.right) / ZOOM, y1: H - bottom / ZOOM };
+  applyArena();
+}
+function applyArena() {
+  if (!arena) { world.bounds = natural; world.midX = W / 2; view.x = view.y = 0; return; }
+  world.bounds = { x0: 0, y0: 0, x1: arena.w, y1: arena.h };
+  world.midX = arena.w / 2;
+  view.x = (natural.x0 + natural.x1 - arena.w) / 2;
+  view.y = (natural.y0 + natural.y1 - arena.h) / 2;
 }
 function safeInsets() {
   const d = document.createElement('div');
@@ -68,6 +83,7 @@ let tool = 'soldier', prevTool = 'soldier', eraseBtn = null, palEl = null;
 createPalette(document.getElementById('palette'), [
   { label: tr('사람'), items: [{ id: 'soldier', label: tr('솔져'), icon: unitIcon('soldier', 40) }, { id: 'tanker', label: tr('방패병'), icon: unitIcon('tanker', 40) }, { id: 'viking', label: tr('바이킹'), icon: unitIcon('viking', 40) }] },
   { label: tr('동물'), items: [{ id: 'ape', label: tr('고릴라'), icon: unitIcon('ape', 40) }, { id: 'rhino', label: tr('코뿔소'), icon: unitIcon('rhino', 40) }, { id: 'dog', label: tr('들개'), icon: unitIcon('dog', 40) }, { id: 'chicken', label: tr('닭'), icon: unitIcon('chicken', 40) }] },
+  { label: tr('신화'), items: [{ id: 'dragon', label: tr('드래곤'), icon: unitIcon('dragon', 40) }] },
   ...(DEV ? [{ label: tr('도구'), items: [{ id: 'dummy', label: tr('허수아비') }, { id: 'hit', label: tr('때리기') }] }] : []),
 ], (id) => { tool = id; prevTool = id; setErase(false); });
 
@@ -98,7 +114,10 @@ function setErase(on) {
   tool = on ? 'erase' : prevTool;
 }
 eraseBtn.onclick = () => setErase(tool !== 'erase');
-clearBtn.onclick = () => { world.clear(); };
+clearBtn.onclick = () => {
+  if (online.active) { if (online.canEdit(online.myTeam === 0 ? world.bounds.x0 : world.bounds.x1)) for (const u of world.units) if (u.team === online.myTeam) u.remove = true; return; }
+  world.clear();
+};
 
 const dbg = document.getElementById('debug');
 if (!DEV) { dbg.style.display = 'none'; document.getElementById('help').style.display = 'none'; }
@@ -109,7 +128,7 @@ dbg.innerHTML = `
   <label>스프링 f <span id="v-f"></span><input type="range" id="o-f" min="0.5" max="6" step="0.1"></label>
   <label>스프링 z <span id="v-z"></span><input type="range" id="o-z" min="0.1" max="1.5" step="0.05"></label>
   <label>팔꿈치 한계 <span id="v-e"></span><input type="range" id="o-e" min="5" max="120" step="5"></label>
-  <div class="row"><button id="b-1">1:3 테스트</button><button id="b-s">고릴라 vs 솔져</button><button id="b-20">20 vs 20</button><button id="b-100">100마리</button><button id="b-t">탱커 vs 솔져</button><button id="b-ta">탱커 vs 고릴라</button><button id="b-v">바이킹 vs 솔져</button><button id="b-vt">바이킹 vs 탱커</button><button id="b-va">바이킹 vs 고릴라</button><button id="b-r">코뿔소 vs 솔져</button><button id="b-rt">코뿔소 vs 탱커</button><button id="b-ra">코뿔소 vs 고릴라</button><button id="b-clr">지우기</button></div>`;
+  <div class="row"><button id="b-1">1:3 테스트</button><button id="b-s">고릴라 vs 솔져</button><button id="b-20">20 vs 20</button><button id="b-100">100마리</button><button id="b-t">탱커 vs 솔져</button><button id="b-ta">탱커 vs 고릴라</button><button id="b-v">바이킹 vs 솔져</button><button id="b-vt">바이킹 vs 탱커</button><button id="b-va">바이킹 vs 고릴라</button><button id="b-r">코뿔소 vs 솔져</button><button id="b-rt">코뿔소 vs 탱커</button><button id="b-ra">코뿔소 vs 고릴라</button><button id="b-d">드래곤 vs 솔져</button><button id="b-da">드래곤 vs 고릴라</button><button id="b-clr">지우기</button></div>`;
 const $ = (id) => document.getElementById(id);
 const sp = DEFS.ape.spring;
 $('o-f').value = sp.f; $('o-z').value = sp.z;
@@ -133,6 +152,8 @@ $('b-va').onclick = () => sceneVs('viking', 6, 'ape', 1);
 $('b-r').onclick = () => sceneVs('rhino', 2, 'soldier', 12);
 $('b-rt').onclick = () => sceneVs('rhino', 2, 'tanker', 4);
 $('b-ra').onclick = () => sceneVs('rhino', 1, 'ape', 2);
+$('b-d').onclick = () => sceneVs('dragon', 1, 'soldier', 14);
+$('b-da').onclick = () => sceneVs('dragon', 1, 'ape', 2);
 $('b-clr').onclick = () => world.clear();
 
 // 일시정지 / 속도 (스페이스바 = 일시정지 토글)
@@ -160,13 +181,19 @@ window.addEventListener('keydown', (e) => {
 // 전투 타이머 + 팀전 시작 버튼
 const startBtn = $('b-start');
 world.autoStart = DEV;
-startBtn.onclick = () => { world.start(); };
+startBtn.onclick = () => { if (online.active) { online.ready(); return; } world.start(); result.onStart(); };
 let timerSig = '';
 const fmt = (t) => `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, '0')}`;
 function updateTimer() {
-  const t = fmt(world.time);
-  if (t !== timerSig) { timerSig = t; timerEl.textContent = t; }
-  startBtn.classList.toggle('show', world.canStart);
+  const prep = online.prepLeft();   // 온라인: 배치 남은 시간
+  const left = prep != null ? prep : result.timeLeft();   // 잉크 모드: 남은 시간(3분)으로 표시
+  const t = left == null ? fmt(world.time) : fmt(Math.ceil(left));
+  const hurry = left != null && left <= 10 && (prep != null || world.phase !== 'prep');
+  if (t !== timerSig || hurry !== timerEl.classList.contains('hurry')) { timerSig = t; timerEl.textContent = t; timerEl.classList.toggle('hurry', hurry); }
+  const showStart = online.active ? online.showReady() : world.canStart;
+  startBtn.classList.toggle('show', showStart);
+  const label = online.active ? 'Ready' : 'Start';
+  if (startBtn.textContent !== label) startBtn.textContent = label;
 }
 
 window.addEventListener('keydown', (e) => {
@@ -215,10 +242,14 @@ function sceneN(nApe, nDummy) {
 let down = false, lastPlace = { x: -999, y: 0 };
 function act(x, y, first) {
   const b = world.bounds;
+  if (online.active && !online.canEdit(x)) return;   // 온라인: 배치 중 + 내 진영만
   if (tool === 'erase') {
+    if (cost.locked()) return;
     for (const u of world.units) {
       if (u.remove) continue;
-      if ((u.x - x) ** 2 + (u.y - u.H * 0.5 - y) ** 2 < 46 * 46) u.remove = true;
+      // 큰 유닛(드래곤 등)은 판정을 몸 크기에 맞게 키움: 가로로 긴 타원
+      const sx = u.def.stretchX || 1, R = Math.max(46, u.radius * 1.4);
+      if (((u.x - x) / sx) ** 2 + (u.y - (u.H || 0) * 0.5 - (u.alt || 0) - y) ** 2 < R * R) u.remove = true;
     }
     return;
   }
@@ -242,20 +273,95 @@ function act(x, y, first) {
   const td = DEFS[tool], gap = td && td.personal ? 2.2 * td.height : td && td.radius ? Math.max(28, 2 * td.radius * td.height) : 28;
   if (!first && Math.hypot(x - lastPlace.x, (y - lastPlace.y) * 1.2) < gap) return;
   lastPlace = { x, y };
-  world.place(tool, x, y);
+  if (!cost.canPlace(tool, x)) return;
+  cost.tag(world.place(tool, x, y), tool);
   SFX.place(tool, x);
 }
-canvas.addEventListener('pointerdown', (e) => { SFX.unlock(e); down = true; act(e.clientX / ZOOM, e.clientY / ZOOM, true); });
-canvas.addEventListener('pointermove', (e) => { if (down) act(e.clientX / ZOOM, e.clientY / ZOOM, false); });
+canvas.addEventListener('pointerdown', (e) => { SFX.unlock(e); down = true; act(e.clientX / ZOOM - view.x, e.clientY / ZOOM - view.y, true); });
+canvas.addEventListener('pointermove', (e) => { if (down) act(e.clientX / ZOOM - view.x, e.clientY / ZOOM - view.y, false); });
 window.addEventListener('pointerup', () => (down = false));
 
 // --- 팀전 토글 (오른쪽 아래) ---
 const teamEl = $('o-team');
 teamEl.checked = world.teamMode;
-teamEl.onchange = () => world.setTeamMode(teamEl.checked);
+teamEl.onchange = () => { if (teamEl.checked) cost.setOn(false); world.setTeamMode(teamEl.checked); syncMode(); };
+// Mode 버튼: 누르면 Team / Cost 토글이 펼쳐짐, 바깥을 누르면 접힘
+const modeEl = $('mode');
+modeEl.querySelector('.mbtn').onclick = () => modeEl.classList.toggle('open');
+document.addEventListener('pointerdown', (e) => { if (!modeEl.contains(e.target)) modeEl.classList.remove('open'); });
+function syncMode() { $('mode-now').textContent = cost.on ? 'Cost' : world.teamMode ? 'Team' : 'Free'; }
+
+// --- 잉크 모드 (팀마다 잉크 100) ---
+const cost = createCost(world, {
+  toggleEl: $('o-cost'), barEl: $('cost'), paletteEl: palEl, teams: TEAMS,
+  onToggle: (on) => {
+    world.autoStart = DEV && !on;   // 코스트 모드는 개발 중에도 Start 버튼으로 시작
+    queueMicrotask(syncMode);
+    // 코스트 모드는 팀전을 내포: Team 토글은 꺼진 채 비활성화
+    teamEl.disabled = on; $('team').classList.toggle('disabled', on);
+    if (!on) { teamEl.checked = false; world.setTeamMode(false); return; }
+    teamEl.checked = false;
+    if (!world.teamMode) world.setTeamMode(true);
+    world.clear();
+  },
+});
+const result = createResult(world, {
+  el: $('result'), teams: TEAMS, isOn: () => cost.on,
+  onReplay: (snap) => { world.clear(); result.restore(snap); world.start(); result.onStart(); },
+  onEdit: (snap) => { world.clear(); result.restore(snap); },
+  onNew: () => world.clear(),
+  onShare: (snap) => shareLink(linkFor(snap)),
+  online: () => (online.active ? { myTeam: online.myTeam, peerGone: online.peerGone } : null),
+  onNext: () => online.next(),
+  onLeave: () => online.leave(),
+});
+
+// --- 온라인 대전 (코스트 모드) ---
+const online = createOnline({
+  world, cost, result, teams: TEAMS,
+  nativeArena: () => ({ w: natural.x1 - natural.x0, h: natural.y1 - natural.y0 }),
+  setArena: (a) => { arena = a; applyArena(); },
+  onEnter: () => {
+    cost.setOn(true); world.autoStart = false;
+    modeEl.classList.remove('open'); document.body.classList.add('online');
+    setPaused(false); setErase(false);
+  },
+  onExit: () => { document.body.classList.remove('online'); world.autoStart = DEV && !cost.on; },
+});
+const onlBtn = document.createElement('button'); onlBtn.type = 'button'; onlBtn.className = 'pill onl-open'; onlBtn.innerHTML = 'Online <span class="live"></span>';
+onlBtn.onclick = () => { modeEl.classList.remove('open'); online.open(); };
+modeEl.querySelector('.opts').appendChild(onlBtn);
+{ const m = /[#&]room=(\d{4})/.exec(location.hash); if (m) { history.replaceState(null, '', location.pathname + location.search); setTimeout(() => online.joinCode(m[1]), 300); } }
+// 공유 버튼 (코스트 모드에서만 보임): 지금 배치를 링크로
+const shareBtn = document.createElement('button'); shareBtn.className = 'share-b';
+shareBtn.innerHTML = '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 15V3.5M7.5 8 12 3.5 16.5 8"/><path d="M5 12.5v6a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-6"/></svg>';
+shareBtn.dataset.tip = tr('대결 공유'); shareBtn.setAttribute('aria-label', tr('대결 공유'));
+shareBtn.onclick = () => {
+  const snap = world.phase === 'prep' ? result.capture() : (result.snapshot || result.capture());
+  if (!snap.some((s) => s.team === 0) || !snap.some((s) => s.team === 1)) { toast('양쪽에 유닛을 놓아주세요'); return; }
+  shareLink(linkFor(snap));
+};
+tools2.insertBefore(shareBtn, sndBtn);
+
+// 공유 링크로 들어오면: 코스트 모드로 그 편성을 놓고 Start 대기
+const shared = readHash();
+if (shared) {
+  cost.setOn(true);
+  const b = world.bounds, w = b.x1 - b.x0, h = b.y1 - b.y0;
+  for (const g of shared) {
+    let x = b.x0 + g.nx * w;
+    x = g.team === 0 ? Math.min(x, world.midX - 2) : Math.max(x, world.midX + 2);
+    cost.tag(world.place(g.type, x, b.y0 + g.ny * h), g.type);
+  }
+  history.replaceState(null, '', location.pathname + location.search);
+  window.gtag?.('event', 'open_shared_battle');
+  setTimeout(() => toast('공유받은 대결이에요 · Start를 눌러보세요'), 2600);
+}
+
+
 
 window.addEventListener('keydown', (e) => SFX.unlock(e));
-SFX.setPan((x) => ((x * ZOOM) / SW) * 1.4 - 0.7);
+SFX.setPan((x) => (((x + view.x) * ZOOM) / SW) * 1.4 - 0.7);
 
 // --- 루프: 60Hz 고정 업데이트 + 렌더 보간 ---
 const hud = createHud(world, DEV);
@@ -279,16 +385,22 @@ function adaptQuality(real) {
   const nd = Math.max(1, DPR_MAX * q);
   if (Math.abs(nd - dpr) > 0.01) { resize(); buildPaper(); }
 }
+let errN = 0;
 function frame(now) {
+  requestAnimationFrame(frame);   // 먼저 예약: 한 프레임에서 예외가 나도 게임이 멈추지 않게
+  try { step(now); } catch (e) { if (errN++ < 5) console.error(e); }
+}
+function step(now) {
   const real = Math.min(0.25, (now - last) / 1000);
   last = now;
   fpsAcc += real; fpsN++;
   if (fpsAcc > 0.5) { fps = Math.round(fpsN / fpsAcc); fpsAcc = 0; fpsN = 0; }
-  if (!paused) {
+  if (!paused && !result.frozen) {
     acc += real * speed * (opts.slow ? 0.25 : 1);
     // 한 프레임에 따라잡는 로직 횟수 제한: 느려진 프레임에서 업데이트가 몰려 더 느려지는 악순환(렉 폭주) 방지 → 대신 잠깐 슬로모션처럼 됨
     acc = Math.min(acc, STEP * (speed > 1 ? 5 : 3));
-    while (acc >= STEP) { world.update(STEP); acc -= STEP; }
+    // 결과 판정(result.tick)도 스텝마다: 시간 종료 순간에 멈춰야 온라인 양쪽 결과가 같음
+    while (acc >= STEP && !result.frozen) { simRun(() => world.update(STEP)); acc -= STEP; result.tick(); online.onStep(); }
   }
   adaptQuality(real);
 
@@ -296,15 +408,19 @@ function frame(now) {
   ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over';
   ctx.fillStyle = '#f4f0e6'; ctx.fillRect(0, 0, SW, SH);   // 바닥 이미지가 비어도 매 프레임 지워지게
   ctx.drawImage(paper, 0, 0, SW, SH);
-  ctx.setTransform(dpr * ZOOM, 0, 0, dpr * ZOOM, 0, 0);
+  ctx.setTransform(dpr * ZOOM, 0, 0, dpr * ZOOM, view.x * ZOOM * dpr, view.y * ZOOM * dpr);
   world.render(ctx, acc / STEP, opts.debug);
+  online.drawOverlay(ctx);
+  result.draw(ctx);
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   if (hudT++ % 10 === 0) hud(fps);
   updateTimer();
-  requestAnimationFrame(frame);
+  cost.update();
+  online.update();
+  if (!paused) result.update(real);
 }
 if (DEV) scene1();
-window.__world = world; window.__scenes = { scene1, sceneSoldier, sceneN, sceneTanker }; window.__zoom = ZOOM;
+window.__world = world; window.__online = online; window.__scenes = { scene1, sceneSoldier, sceneN, sceneTanker }; window.__zoom = ZOOM;
 requestAnimationFrame(frame);
 
 // 모바일 확대 방지 (iOS 핀치/더블탭)

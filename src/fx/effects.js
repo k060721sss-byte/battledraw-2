@@ -1,9 +1,10 @@
+import { nativeRandom } from '../core/rng.js';   // 그림·소리 전용 난수 (온라인 대전 결과에 영향 X)
 // 먼지, 충격 링, 별, 유령, 소품, 지푸라기 — 생성 + 그리기
-const R = (a, b) => a + Math.random() * (b - a);
+const R = (a, b) => a + nativeRandom() * (b - a);
 
 export function dust(P, x, y, n = 6, power = 1) {
   for (let i = 0; i < n; i++) {
-    const a = Math.random() * Math.PI * 2;
+    const a = nativeRandom() * Math.PI * 2;
     const s = R(30, 90) * power;
     P.spawn({ kind: 'dust', x: x + R(-6, 6), y: y + R(-3, 3), z: R(0, 4), vx: Math.cos(a) * s, vy: Math.sin(a) * s * 0.4,
       vz: R(10, 40) * power, drag: 4, size: R(4, 8) * power, sizeVel: R(6, 14), maxLife: R(0.35, 0.6), color: '#cdbfa8' });
@@ -41,7 +42,7 @@ export function stars(P, unit, height) {
   }
 }
 export function ghost(P, x, y, z, color, scale = 1) {
-  P.spawn({ kind: 'ghost', x, y, z, vz: 38, vx: R(-4, 4), size: 16 * scale, maxLife: 1.1, color, rot: Math.random() * 6 });
+  P.spawn({ kind: 'ghost', x, y, z, vz: 38, vx: R(-4, 4), size: 16 * scale, maxLife: 1.1, color, rot: nativeRandom() * 6 });
 }
 export function hatProp(P, x, y, z, vx, color) {
   return P.spawn({ kind: 'hat', x, y, z, vx, vy: R(-20, 20), vz: R(160, 220), gravity: 900, bounce: 0.35,
@@ -50,7 +51,7 @@ export function hatProp(P, x, y, z, vx, color) {
 export function straw(P, x, y, z, n = 6) {
   for (let i = 0; i < n; i++) {
     P.spawn({ kind: 'straw', x, y, z, vx: R(-90, 90), vy: R(-30, 30), vz: R(60, 200), gravity: 800, bounce: 0.2,
-      rot: Math.random() * 6, rotVel: R(-15, 15), size: R(5, 9), maxLife: R(1.5, 2.5), color: '#d6b25a' });
+      rot: nativeRandom() * 6, rotVel: R(-15, 15), size: R(5, 9), maxLife: R(1.5, 2.5), color: '#d6b25a' });
   }
 }
 
@@ -58,7 +59,7 @@ export function straw(P, x, y, z, n = 6) {
 export function feathers(P, x, y, z, n = 6, color = '#f4f0e6', color2 = null) {
   for (let i = 0; i < n; i++) {
     P.spawn({ kind: 'custom', x, y, z: z + R(0, 6), vx: R(-70, 70), vy: R(-25, 25), vz: R(40, 120), gravity: 140, bounce: 0, drag: 2.2,
-      rot: Math.random() * 6, rotVel: R(-9, 9), size: R(3.5, 5.5), maxLife: R(1.3, 2.2), color: i % 3 === 2 && color2 ? color2 : color, layer: 'ground', drawFn: drawFeather });
+      rot: nativeRandom() * 6, rotVel: R(-9, 9), size: R(3.5, 5.5), maxLife: R(1.3, 2.2), color: i % 3 === 2 && color2 ? color2 : color, layer: 'ground', drawFn: drawFeather });
   }
 }
 function drawFeather(ctx, p, x, y, t) {
@@ -72,19 +73,19 @@ function drawFeather(ctx, p, x, y, t) {
 
 // --- 솔져(소총) 효과 ---
 export function muzzleFlash(P, x, y, z, dir, scale = 1) {
-  P.spawn({ kind: 'flash', x, y: y + 0.01, z, size: 7 * scale, maxLife: 0.07, rot: Math.random() * 6, dir });
+  P.spawn({ kind: 'flash', x, y: y + 0.01, z, size: 7 * scale, maxLife: 0.07, rot: nativeRandom() * 6, dir });
   for (let i = 0; i < 2; i++) {
     P.spawn({ kind: 'dust', x, y, z, vx: dir * R(40, 90), vy: R(-6, 6), vz: R(5, 25), drag: 5, size: R(2, 3.5) * scale, sizeVel: R(8, 14),
       maxLife: R(0.3, 0.5), color: '#ddd8cf' });
   }
 }
 export function impact(P, x, y, z, scale = 1) {
-  P.spawn({ kind: 'flash', x, y, z, size: 5.5 * scale, maxLife: 0.06, rot: Math.random() * 6, dir: 1 });
+  P.spawn({ kind: 'flash', x, y, z, size: 5.5 * scale, maxLife: 0.06, rot: nativeRandom() * 6, dir: 1 });
 }
 // 탄피: 옆/뒤로 튀어 바닥에서 통통
 export function shell(P, x, y, z, dir) {
   P.spawn({ kind: 'shell', x, y: y + 0.01, z, vx: dir * R(30, 70), vy: R(-10, 10), vz: R(90, 140), gravity: 700, bounce: 0.4,
-    rot: Math.random() * 6, rotVel: R(-20, 20), size: 1, maxLife: R(1.2, 1.8), layer: 'ground' });
+    rot: nativeRandom() * 6, rotVel: R(-20, 20), size: 1, maxLife: R(1.2, 1.8), layer: 'ground' });
 }
 // 죽은 솔져의 헬멧 (바닥에 남음)
 export function helmetProp(P, x, y, z, vx, color, scale = 1) {

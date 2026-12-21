@@ -1,6 +1,11 @@
 // 유닛별 스탯과 공격 타이밍 (초)
 export const DEFS = {
   ape: {
+    burn: { time: 4.5, pct: 0.025, charTime: 5, panic: 0, look: 'bare' },   // 타도 계속 싸움, 털이 벗겨져 맨살이 드러남
+    sweatBurn: true,     // 불붙은 동안 땀 흘림
+    sweatAt: { x: 0.42, z: 0.95 },   // 땀방울이 튀는 머리 위치 (×H)
+    fireResist: 0.35,
+    fireKnock: 0.1,      // 불에 밀리지 않음 (불 맞으며 돌진 가능)     // 불 피해 배율 (두꺼운 털·덩치: 드래곤 불에 덜 녹음)
     name: '고릴라',
     bigUnit: { y: 1.08, w: 0.62 },   // 빅유닛: 피격 시 머리 위 체력바 (y 높이·w 폭, ×H)
     height: 84,          // 기준 몸높이 H (px)
@@ -35,6 +40,7 @@ export const DEFS = {
     colors: { body: '#3f3e45', far: '#2e2d33', plate: '#a89c8c', silver: '#5d5b66' },
   },
   soldier: {
+    fireResist: 0.4,     // 드래곤 불 직접 피해 배수 (나머지는 불붙은 지속 피해로 탐)
     name: '솔져',
     height: 60,          // 사람 = 1 기준. 고릴라(84)가 보이는 키로 약 1.5배
     hp: 60,
@@ -43,7 +49,7 @@ export const DEFS = {
     accel: 260,
     decel: 380,
     radius: 0.3,         // ×H
-    range: 11.2,         // ×H, 사격 사거리 (4.8의 약 2.3배, 2026-12-14 8.64에서 1.3배)
+    range: 12.32,        // ×H, 사격 사거리 (4.8의 약 2.3배, 2026-12-14 8.64에서 1.3배, 2026-12-21 +10% 11.2→12.32)
     damage: 12,
     knock: 70,
     accuracy: 0.8,       // 명중 확률
@@ -66,6 +72,7 @@ export const DEFS = {
     },
   },
   tanker: {
+    fireMode: 'shield',  // 불이 날아오는 쪽 방패가 막고 방패만 달궈짐 → 너무 뜨거우면 버리고 도망 (열 게이지는 안 보임)
     name: '방패병',
     height: 60,          // 솔져와 같은 키, 폭은 약 1.8배
     hp: 170,
@@ -98,6 +105,7 @@ export const DEFS = {
     nakedSpeed: 50,      // px/s 방패 없이 도망
     brawlR: 6,           // ×H, 방패 없을 때 들개가 이 안이면 도망 대신 맨손으로 맞섬
     nakedDamage: 14,     // 맨손 타격 피해
+    nakedTaken: 4.5,     // 방패 없을 때 받는 근접 피해 배수 (체력 170 → 약 38, 솔져 60보다 물렁, 사용자 지정)
     panicSpeed: 145,     // px/s 방패 잃은 직후 전력 질주 (고릴라 질주 160보다 조금 느림, 사용자 지정)
     panicTime: 3,        // 초, 전력 질주 시간
     panicAccel: 600,     // 전력 질주 중 가속 (바로 튀어나가게)
@@ -118,6 +126,7 @@ export const DEFS = {
     },
   },
   viking: {
+    fireResist: 0.4,
     name: '바이킹',
     height: 70,          // 솔져(60)보다 조금 크고 고릴라(84)보다 작게 (사용자 지정)
     hp: 120,
@@ -150,6 +159,10 @@ export const DEFS = {
     },
   },
   rhino: {
+    fireMode: 'sweat',   // 가죽이 두꺼워 안 탐: 땀이 나다가 열 차면 도망가서 식히고 복귀
+    coolTime: 2.5,       // 초, 식히며 도망가는 최소 시간
+    coolSpeed: 150,      // px/s
+    sweatAt: { x: 0.95, z: 1.0 },
     name: '코뿔소',
     bigUnit: { y: 1.3, w: 0.9 },   // 빅유닛: 피격 시 머리 위 체력바 (y 높이·w 폭, ×H)
     height: 57,          // 어깨 높이 (사람 키 60의 95%, 사용자 지정), 몸길이 약 2.3H
@@ -183,6 +196,7 @@ export const DEFS = {
     cooldown: 0.9,       // 다음 돌진까지
     chargeDamage: 70,    // 사람 외(고릴라 등)에게 뿔 정면 피해 (최고 속도 기준)
     chargeKnock: 520,
+    chargeKillKnock: 1400, // 뿔에 받쳐 즉사할 때 날아가는 힘 (일반 520의 약 2.7배)
     chargeStun: 1.2,
     hornW: 0.2,          // ×H, 뿔 정면 판정 반폭 (여기 걸린 사람: 솔져·바이킹 즉사, 탱커 규칙)
     sideW: 0.28,         // ×H, 몸통 옆 판정 반폭 (스치면 옆으로 튕김)
@@ -201,6 +215,8 @@ export const DEFS = {
     colors: { body: '#8e8a86', far: '#6f6b68', horn: '#d8cfbe' },
   },
   dog: {
+    fireResist: 0.25,
+    burn: { time: 4.5, pct: 0.09, charTime: 1.5, panic: 1, look: 'soot' },   // 털은 안 벗기고 그을림+연기, 미친 듯이 뛰어다님
     name: '들개',
     swarm: true,         // 수가 많은 약한 유닛: 고릴라 처치 회복 약화
     height: 31,          // 어깨 높이 (시안 34에서 9% 축소, 사용자 지정). 한 번 배치에 3마리
@@ -220,6 +236,10 @@ export const DEFS = {
     recover: 0.3,
     cooldown: 0.55,
     leapSpeed: 260,
+    retreatSpeed: 110,   // px/s, 물고 나서 뒤로 빠지는 속도
+    kiteGap: 0.9,        // ×H, 쿨다운 동안 벌리는 최대 거리 (공격 시각엔 사거리로 복귀)
+    kiteApproach: 70,   // px/s, 다시 다가오는 속도
+    apeSurvive: 0.25,    // 풀피 들개는 고릴라 한 방에 안 죽고 최대체력의 이만큼 남음
     dodge: 0.2,          // 총알 회피 확률 (사용자 요청으로 0.35→0.2)
     dodgeKick: 140,
     packR: 4,            // ×H, 무리로 보는 반경
@@ -246,6 +266,8 @@ export const DEFS = {
     ],
   },
   chicken: {
+    fireResist: 0.03,     // 한 방에 죽지 않고 잠깐 타면서 깃털이 빠짐
+    burn: { time: 4.5, pct: 0.12, charTime: 1.2, panic: 1, look: 'raw' },    // 깃털이 빠지며 생닭 모습
     name: '닭',
     swarm: true,
     look: 2,             // 외형 시안 번호 (1 = 날렵, 2 = 통통)
@@ -271,6 +293,42 @@ export const DEFS = {
       { body: '#b9723f', far: '#8f5329', wing: '#9a5a2e', comb: '#d8433a', beak: '#eaa83a', leg: '#e0a030', legFar: '#b98424' },   // 갈색 닭
       { body: '#5e554d', far: '#3f3832', wing: '#463f38', comb: '#d8433a', beak: '#eaa83a', leg: '#e0a030', legFar: '#b98424' },   // 검은 닭
     ],
+  },
+  dragon: {
+    fireMode: 'immune',
+    name: '드래곤',
+    bigUnit: { y: 1.95, w: 1.2 },   // 빅유닛: 피격 시 머리 위 체력바
+    height: 62,          // 기준 길이 R (사용자: 78에서 20% 축소). 등 높이 약 0.9R, 몸길이(꼬리 끝~머리) 약 4.5R
+    hp: 1070,
+    stretchX: 2.2,       // 충돌 타원의 가로 배율 (몸이 길어서 다른 유닛이 몸 밑에 겹치지 않게)
+    mass: 25,            // 아주 무거움: 다른 유닛에 밀리지 않고, 맞아도 거의 안 밀림
+    speed: 66,           // px/s 걷기 (날지 않음)
+    lightArmor: 0.25,   // 총알 등 가벼운 공격 피해 배수 (비늘)
+    armor: 0.65,         // 그 밖의 공격 피해 배수 (방어력)
+    accel: 130,
+    decel: 230,
+    radius: 0.62,        // ×H
+    cooldown: 0.6,       // 공격 사이 쉬는 시간
+    biteRange: 1.75,     // ×H, 몸 중심에서 입까지 닿는 거리
+    fireMin: 2.1,        // ×H, 이보다 가까우면 불 대신 물기
+    fireMax: 6.5,        // ×H, 이 안이면 불을 뿜음
+    fireCooldown: 3.0,
+    tailR: 2.3,          // ×H, 꼬리 감지 반경 (엉덩이 기준)
+    fire: { windup: 0.5, strike: 3.0, recover: 0.4, len: 5.0, tick: 0.1, damage: 12, knock: 40, fear: 9, rate: 300 },   // 불: 초당 파티클 수 rate, len ×H
+    tail: { windup: 0.5, strike: 0.18, recover: 0.55, reach: 2.3, damage: 50, knock: 1300, stun: 0.8, cooldown: 1.3 },
+    bite: { windup: 0.4, strike: 0.12, recover: 0.5, damage: 82, knock: 220, stun: 0.5, cooldown: 0.66 },   // cooldown: 물기 뒤 쉬는 시간 (기본 0.6의 +10%)
+    flyDist: 5.5,          // ×H, 목표가 이보다 멀면 날아서 다가감
+    landDist: 3.6,       // ×H, 이 거리까지 다가가면 내려앉음
+    flySpeed: 300,       // px/s 비행 속도 (걷기 66의 약 5.7배, 이전 150의 2.5배)
+    flyAccel: 520,
+    land: { r: 2.3, damage: 40, knock: 700, stun: 0.7 },   // 착지 충격: 반경 ×H, 바깥으로 밀어냄
+    flyAlt: 1.5,         // ×H, 순항 높이
+    takeoffTime: 0.8,
+    flyMax: 4,          // 초, 한 번에 나는 최대 시간
+    flyCooldown: 4,      // 착지 후 다시 날기까지
+    iconScale: 0.4,
+    spring: { f: 1.6, z: 0.5 },
+    colors: { body: '#42424c', far: '#2b2b33', wing: '#b0293d', wingFar: '#6e1826', spike: '#15151a', horn: '#ece0bf', eye: '#c9c2ea' },
   },
   dummy: {
     name: '허수아비',

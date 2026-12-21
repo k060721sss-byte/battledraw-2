@@ -1,4 +1,5 @@
 import { Unit } from './Unit.js';
+import { charColors } from '../ai/Burn.js';
 import { Spring } from '../anim/Spring.js';
 import { solve2 } from '../anim/IK.js';
 import { clamp, lerp } from '../anim/Ease.js';
@@ -58,7 +59,7 @@ export class Chicken extends Unit {
     this.computePose(1 / 60);
   }
   get attacking() { return this.state === 'windup' || this.state === 'strike' || this.state === 'recover'; }
-  get colors() { return this.def.colors[this.colorIdx % this.def.colors.length]; }
+  get colors() { return charColors(this, this.def.colors[this.colorIdx % this.def.colors.length]); }
 
   update(dt) {
     this.prevX = this.x; this.prevY = this.y;
@@ -269,7 +270,7 @@ export class Chicken extends Unit {
     const k = clamp(this.popT / 0.28, 0, 1);
     if (k >= 1) return 1;
     const c1 = 2.2, c3 = c1 + 1, x = k - 1;
-    return 1 + c3 * x ** 3 + c1 * x ** 2;
+    return 1 + c3 * Math.pow(x, 3) + c1 * x ** 2;
   }
   draw(ctx, a) {
     const { ox, oy } = this.interp(a);
@@ -280,7 +281,7 @@ export class Chicken extends Unit {
     ctx.scale(ps * sq, ps / sq);
     // 닭이 많을 땐 몸통(외곽선 포함)을 미리 그린 이미지로 찍음 — 선 그리기가 렉의 대부분이라서. 다리·날개는 그대로 움직임
     let img = null;
-    if ((this.world.chickN || 0) >= CACHE_MIN && !this.deathK) {
+    if ((this.world.chickN || 0) >= CACHE_MIN && !this.deathK && !(this.char > 0.02)) {
       const tf = ctx.getTransform(), sf = Math.max(0.5, Math.ceil(Math.hypot(tf.a, tf.b) * 2) / 2);
       img = this.bodySprite(sf);
     }

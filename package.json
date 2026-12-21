@@ -6,9 +6,11 @@
   "scripts": {
     "dev": "vite",
     "build": "vite build",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "det-check": "node tools/det-check/run.mjs"
   },
   "devDependencies": {
+    "quickjs-emscripten": "^0.32.0",
     "vite": "^6.0.0"
   }
 }

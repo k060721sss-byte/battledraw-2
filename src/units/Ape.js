@@ -1,4 +1,5 @@
 import { Unit } from './Unit.js';
+import { charColors } from '../ai/Burn.js';
 import { Spring } from '../anim/Spring.js';
 import { solve2 } from '../anim/IK.js';
 import { Gait } from '../anim/Gait.js';
@@ -76,6 +77,29 @@ export class Ape extends Unit {
     return { x: this.x + f * lx, y: this.y + dy };
   }
 
+  // 불붙었을 때 도망 방향: 가까운 적(불 뿜는 드래곤은 가중치 큼)에서 멀어지는 쪽, 벽은 따라 미끄러짐. 구석에 몰려 갈 곳이 없으면 null(맞서 싸움)
+  burnFlee() {
+    const H = this.H, b = this.world.bounds; let tx = 0, ty = 0, near = 1e9;
+    for (const o of this.world.units) {
+      if (o === this || !o.alive || !isFoe(this, o)) continue;
+      const dx = this.x - o.x, dy = this.y - o.y, dd = Math.hypot(dx, dy) || 1;
+      if (dd > 10 * H) continue;
+      if (dd < near) near = dd;
+      const w = (o.type === 'dragon' ? 4 : 1) / (dd * dd);
+      tx += dx * w; ty += dy * w;
+    }
+    if (near > 1e8) return null;
+    let l = Math.hypot(tx, ty) || 1, fx = tx / l, fy = ty / l;
+    const wr = 1.5 * H, wall = (v) => (v < wr ? (wr - v) / wr : 0);
+    const wx = wall(this.x - b.x0) - wall(b.x1 - this.x), wy = wall(this.y - b.y0) - wall(b.y1 - this.y);
+    if ((wx > 0 && fx < 0) || (wx < 0 && fx > 0)) fx *= 1 - Math.abs(wx);
+    if ((wy > 0 && fy < 0) || (wy < 0 && fy > 0)) fy *= 1 - Math.abs(wy);
+    fx += wx * 0.6; fy += wy * 0.6;
+    l = Math.hypot(fx, fy);
+    if (l < 0.35 && near < 2 * H) return null;
+    return { x: fx / (l || 1), y: fy / (l || 1) };
+  }
+
   get attacking() { return this.state === 'windup' || this.state === 'strike' || this.state === 'recover'; }
 
   update(dt) {
@@ -100,13 +124,23 @@ export class Ape extends Unit {
     let dvx = 0, dvy = 0;
     if (!this.attacking && this.state !== 'hit') {
       const t = this.target;
-      if (t) {
+      const bf = this.burnT > 0 ? this.burnFlee() : null;   // 불붙으면 불을 뿜는 쪽(주로 드래곤)에서 멀리 도망
+      if (bf) {
+        const sp = d.runSpeed * this.variance.speed;
+        dvx = bf.x * sp; dvy = bf.y * sp; this.running = true; this.chargeLock = 0;
+      } else if (t) {
         // 접근 방향: 기본은 내가 있는 쪽. 그쪽 자리에 다른 고릴라가 있으면 반대쪽으로 (몰려서 못 때리는 것 방지)
         let side = Math.sign(this.x - t.x) || this.facing;
-        if (this.slotT !== t) { this.slotT = t; this.slotSide = 0; }
+        if (this.slotT !== t) { this.slotT = t; this.slotSide = 0; this.flankY = this.y >= t.y ? 1 : -1; }
+        const long = (t.def.stretchX || 1) > 1;   // 몸이 긴 상대(드래곤): 앞·뒤 끝에 서서 막히지 말고 옆구리로 붙어서 내려침
         if (this.slotSide) side = this.slotSide;
         else if (this.slotTaken(t, side) && !this.slotTaken(t, -side)) side = this.slotSide = -side;
-        const gx = t.x + side * d.range * H * 0.95, gy = t.y;
+        let gx = t.x + side * d.range * H * 0.95, gy = t.y;
+        if (long) {
+          const bd = this.world.bounds, gap = 0.85 * (this.radius + t.radius) / 1.6 + 2;
+          if ((this.flankY > 0 && t.y + gap > bd.y1 - 10) || (this.flankY < 0 && t.y - gap < bd.y0 + 10)) this.flankY = -this.flankY;
+          gy = t.y + this.flankY * gap;
+        }
         const dx = gx - this.x, dy = gy - this.y;
         const dist = Math.hypot(dx, dy);
         // 멀면 질주, 가까워지면 걷기로 (히스테리시스)
@@ -141,9 +175,9 @@ export class Ape extends Unit {
         // 내려찍는 순간 목표가 있을 자리를 예측해서 판정
         const lead = d.windup + d.strike;
         const px = t.x + (t.vx || 0) * lead, py = t.y + (t.vy || 0) * lead;
-        const inRange = Math.abs(px - this.x) < d.range * H * 1.15 + slide && Math.abs(py - this.y) * 1.8 < (d.aoe * H + t.radius) * 0.85;   // 착지 판정과 같은 높이 허용
+        const inRange = Math.abs(px - this.x) < d.range * H * 1.15 + slide && Math.abs(py - this.y) * (long ? 1.3 : 1.8) < (d.aoe * H + t.radius) * 0.85;   // 착지 판정과 같은 높이 허용
         if (this.chargeLock > 0) this.chargeLock -= dt;
-        if (inRange && this.cooldown <= 0 && !(this.chargeLock > 0)) this.startWindup();
+        if (inRange && this.cooldown <= 0 && !(this.chargeLock > 0) && !(t.alt > 14)) this.startWindup();   // 공중에 뜬 목표(드래곤)는 못 맞히니 내려치지 않음
         else if (dist < 0.5 * H) this.facing = -side;
       }
       separation(this, this.world.grid, sep);
@@ -195,7 +229,7 @@ export class Ape extends Unit {
       this.gait.plant('armF', this.slamHands.F.x, this.slamHands.F.y);
       this.cooldown = d.cooldown * this.variance.cooldown;
       this.setState('move');
-    } else if (st === 'hit' && t >= 0.25) this.setState('move');
+    } else if (st === 'hit' && t >= 0.12) this.setState('move');   // 맞은 뒤 굳는 시간 (0.25→0.12, 드래곤 꼬리에 맞고 오래 못 움직인다는 지적)
 
     // --- 걸음 ---
     const speed = Math.hypot(this.vx + this.kx, this.vy + this.ky);
@@ -302,7 +336,7 @@ export class Ape extends Unit {
       // 판정: 착지 지점 원 + 몸 앞~착지 지점 사이 (바로 코앞에 붙은 적도 맞게)
       const f = this.facing, ax = (o.x - this.x) * f, sx = (s.x - this.x) * f;
       const cx = this.x + f * clamp(ax, 0, sx);
-      const dx = o.x - (ax < sx ? cx : s.x), dy = (o.y - s.y) * 1.8;
+      const dx = o.x - (ax < sx ? cx : s.x), dy = (o.y - s.y) * (o.def.stretchX > 1 ? 1.3 : 1.8);   // 몸이 두꺼운 드래곤은 옆구리 판정 넉넉히
       const main = o === this.target ? 1.25 : 1;   // 노린 상대는 판정을 조금 넉넉하게
       if (dx * dx + dy * dy < (R * main + o.radius) ** 2) {
         let dmg = d.damage * (this.rageT > 0 ? d.rageMul : 1);
@@ -310,6 +344,7 @@ export class Ape extends Unit {
         const charge = this.chargeHit && o.type === 'soldier';
         const kill = charge && Math.random() < d.chargeKill;
         if (kill) dmg = Math.max(dmg, o.hp);
+        else if (o.def.apeSurvive && o.hp >= o.maxHp * 0.9) dmg = Math.min(dmg, o.hp - o.maxHp * o.def.apeSurvive);   // 멀쩡한 들개는 한 방엔 안 죽고 피가 조금 남음
         o.takeHit(dmg, o.x - this.x, o.y - this.y, d.knock * (o.fleeing ? 1.4 : 1));   // 도망치다 등에 맞으면 더 멀리
         if (charge && !kill && o.alive) o.stun?.(d.chargeStun);
         o.freeze = 3;
@@ -578,7 +613,7 @@ export class Ape extends Unit {
   draw(ctx, a) {
     const { ox, oy } = this.interp(a);
     const P = this.pose, H = this.H, f = this.facing;
-    const c = this.def.colors;
+    const c = charColors(this, this.def.colors);
     const white = this.flash > 0;
     const body = white ? '#fff' : c.body, far = white ? '#fff' : c.far, face = white ? '#fff' : c.plate;
     ctx.save();
