@@ -337,14 +337,12 @@ export function createOnline({ world, cost, result, teams, nativeArena, setArena
     const x0 = opp === 1 ? mid : mid - 1e4, x1 = opp === 1 ? mid + 1e4 : mid;
     ctx.save();
     ctx.translate(world.camera.ox, world.camera.oy);
-    ctx.fillStyle = 'rgba(232,226,212,.78)';
+    // 빗금 대신: 아주 옅은 안개 + 중앙선 점선만 (화면이 답답하지 않게)
+    ctx.fillStyle = 'rgba(232,226,212,.28)';
     ctx.fillRect(x0, -1e4, x1 - x0, 2e4);
-    ctx.beginPath(); ctx.rect(x0, -1e4, x1 - x0, 2e4); ctx.clip();
-    ctx.strokeStyle = 'rgba(0,0,0,.05)'; ctx.lineWidth = 10;
-    ctx.beginPath();
-    const span = b.y1 - b.y0 + 1000;
-    for (let x = b.x0 - span; x < b.x1 + span; x += 40) { ctx.moveTo(x, b.y1 + 500); ctx.lineTo(x + span, b.y0 - 500); }
-    ctx.stroke();
+    ctx.strokeStyle = 'rgba(0,0,0,.18)'; ctx.lineWidth = 2; ctx.setLineDash([10, 10]);
+    ctx.beginPath(); ctx.moveTo(mid, b.y0 - 40); ctx.lineTo(mid, b.y1 + 40); ctx.stroke();
+    ctx.setLineDash([]);
     const cx = opp === 1 ? (mid + b.x1) / 2 : (b.x0 + mid) / 2, cy = (b.y0 + b.y1) / 2;
     ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
     ctx.font = '800 30px Inter, system-ui, sans-serif';
