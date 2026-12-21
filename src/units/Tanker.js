@@ -13,6 +13,9 @@ const OUT = '#1a1a1a';
 const OW = 3.2;
 const rnd = (a, b) => a + Math.random() * (b - a);
 const sep = { x: 0, y: 0 };
+const GP = { x: 0, y: 0, threat: null, engage: false };
+const GUARD_FAR = 2.5;   // ×H, 호위가 솔져 무리 앞으로 나가 서는 최대 거리
+const GUARD_VS = { dog: 1, ape: 1, viking: 1, rhino: 1, dragon: 1, chicken: 1 };   // 호위가 막아서는 적 (근접)
 const randInt = (a, b) => a + Math.floor(Math.random() * (b - a + 1));
 
 // 방패 탱커: 평상시엔 방패 들고 느릿느릿, 적이 가까우면 무릎 굽혀 방패를 땅에 붙이고 아주 느리게 전진.
@@ -71,6 +74,7 @@ export class Tanker extends Unit {
     const d = this.def, H = this.H;
 
     // --- AI ---
+    if (this.role === undefined && this.team != null) this.assignRole();
     this.retarget -= dt;
     if (this.retarget <= 0 || (this.target && !this.target.alive)) {
       this.retarget = 0.4;
@@ -99,6 +103,26 @@ export class Tanker extends Unit {
       }
     } else if (!this.shieldOn) {
       if (this.state !== 'hit') { const v = this.nakedMove(dt); dvx = v.x; dvy = v.y; }
+    } else if (this.role === 'guard' && this.guardPlan(dt, GP) && this.state !== 'hit') {
+      // 호위: 솔져 곁을 지키며, 솔져에게 다가오는 근접 적의 길목(적과 솔져 사이)에 끼어들어 막음
+      const T = GP.threat;
+      if (T) this.target = T;
+      if (!this.attacking) {
+        if (T) this.facing = Math.sign(T.x - this.x) || this.facing;
+        if (GP.engage) {   // 붙은 적: 평소처럼 웅크리고 밀치기 (고릴라는 버티기만)
+          const dx = T.x - this.x, dy = T.y - this.y;
+          this.alert = true;
+          const inR = Math.hypot(dx, dy * 1.2) < d.range * H + (T.radius ? effR(this, T) : 0);
+          if (T.type === 'ape') { /* 버팀 */ }
+          else if (!inR) { const l = Math.hypot(dx, dy) || 1; dvx = (dx / l) * d.guardSpeed * this.variance.speed; dvy = (dy / l) * d.guardSpeed * this.variance.speed; }
+          else if (this.cooldown <= 0 && this.crouch > 0.6) this.setState('windup');
+        } else {
+          const gx = GP.x - this.x, gy = GP.y - this.y, gl = Math.hypot(gx, gy);
+          const near = T && Math.hypot(T.x - this.x, T.y - this.y) < d.alertR * H * 0.6;
+          this.alert = gl < 0.4 * H ? !!T : near;   // 자리에 닿으면 웅크려 방패를 세움, 가는 동안은 일어서서 빨리
+          if (gl > 0.25 * H) { const sp = (T ? (this.alert ? d.guardSpeed * 2 : d.guardRun) : d.speed) * this.variance.speed * Math.min(1, gl / (0.8 * H)); dvx = gx / gl * sp; dvy = gy / gl * sp; }
+        }
+      }
     } else if (t && this.state !== 'hit') {
       const dx = t.x - this.x, dy = t.y - this.y;
       const dist = Math.hypot(dx, dy * 1.2);
@@ -163,6 +187,78 @@ export class Tanker extends Unit {
       },
     });
     this.computePose(dt);
+  }
+
+  // 역할: 팀전 전투가 시작될 때 한 번. 솔져 곁(진영 방향 기준 솔져보다 앞이 아님)에 놓인 방패병은 호위, 나머지는 전선
+  //  기준 솔져: 반경 4H 안의 아군 솔져들의 무게중심 (멀리 떨어진 다른 솔져 무리는 안 봄). 난수 없음 (온라인 결정론)
+  assignRole() {
+    const H = this.H, dir = this.team === 0 ? 1 : -1;
+    let n = 0, cx = 0;
+    for (const o of this.world.ofType('soldier')) {
+      if (!o.alive || o.team !== this.team || Math.hypot(o.x - this.x, o.y - this.y) > 4 * H) continue;
+      n++; cx += o.x;
+    }
+    this.role = this.def.guard && n && (this.x - cx / n) * dir < 1.5 * H ? 'guard' : 'front';
+  }
+
+  // 호위 계획: 지킬 솔져들(반경 8H) 중 근접 적이 노리는 솔져를 골라, 적과 그 솔져 사이 자리를 out에 담음
+  //  - 적이 방패병을 돌아 들어와도(들개 저격조) 적의 지금 위치로 길목을 매 순간 다시 잡음
+  //  - 한 적에 호위 최대 2명, 고른 적은 최소 2초 유지 (우왕좌왕 방지), 내 자리에서 5H 넘게 떨어진 길목은 포기
+  //  - 지킬 솔져가 없으면 전선 역할로 바뀜 (false 반환 → 평소 방패병 행동)
+  guardPlan(dt, out) {
+    const H = this.H, w = this.world, dir = this.team === 0 ? 1 : -1;
+    this.guardT = (this.guardT || 0) - dt;
+    if (this.guardT <= 0) {
+      this.guardT = 0.2;
+      let n = 0, cx = 0, cy = 0;
+      for (const o of w.ofType('soldier')) {
+        if (!o.alive || o.team !== this.team || Math.hypot(o.x - this.x, o.y - this.y) > 8 * H) continue;
+        n++; cx += o.x; cy += o.y;
+      }
+      if (!n) { this.role = 'front'; this.gThreat = null; return false; }
+      this.gAx = cx / n; this.gAy = cy / n;
+      // 적 고르기: 근접 적 중 아군 솔져에게 가장 가까운 것 (솔져를 노리는 적은 더 위급)
+      const keep = this.gThreat && this.gThreat.alive && this.gHold > w.clock ? this.gThreat : null;
+      let best = keep, bs = keep ? -1e9 : 1e9, bw = keep ? this.gWard : null;
+      if (!keep) for (const o of w.units) {
+        if (!o.alive || !isFoe(this, o) || !GUARD_VS[o.type] || (o.alt || 0) > 10) continue;
+        if (o.type === 'rhino' && (o.state === 'aim' || o.state === 'charge')) continue;   // 돌진 길목엔 안 섬
+        let ward = null, wd = 7 * H;
+        for (const s of w.ofType('soldier')) {
+          if (!s.alive || s.team !== this.team || Math.hypot(s.x - this.gAx, s.y - this.gAy) > 8 * H) continue;
+          const dd = Math.hypot(o.x - s.x, o.y - s.y); if (dd < wd) { wd = dd; ward = s; }
+        }
+        if (!ward) continue;
+        let c = 0;   // 이 적을 이미 맡은 다른 호위
+        for (const g of w.ofType('tanker')) if (g !== this && g.alive && g.team === this.team && g.gThreat === o && g.shieldOn) c++;
+        if (c >= 2) continue;
+        const sc = wd * (o.target && o.target.type === 'soldier' ? 0.6 : 1) + Math.hypot(o.x - this.x, o.y - this.y) * 0.3;
+        if (sc < bs) { bs = sc; best = o; bw = ward; }
+      }
+      if (best !== this.gThreat) this.gHold = w.clock + 2;
+      this.gThreat = best; this.gWard = bw;
+    }
+    const T = this.gThreat && this.gThreat.alive ? this.gThreat : null, W = this.gWard && this.gWard.alive ? this.gWard : null;
+    out.threat = T; out.engage = false;
+    if (T && W) {
+      const dx = T.x - W.x, dy = T.y - W.y, l = Math.hypot(dx, dy) || 1;
+      // 길목: 솔져에게서 적 쪽으로, 적이 멀면 최대 GUARD_FAR만큼 나가서 일찍 맞음 (솔져 바로 옆에서 난전이 벌어지지 않게)
+      const k = clamp(l - 1.2 * H, W.radius + this.radius + 0.25 * H, GUARD_FAR * H);
+      out.x = W.x + dx / l * k; out.y = W.y + dy / l * k;
+      if (Math.hypot(out.x - this.x, out.y - this.y) > 5 * H) { this.gThreat = null; out.threat = null; }
+      else {
+        const td = Math.hypot(T.x - this.x, (T.y - this.y) * 1.2);
+        out.engage = td < this.def.range * H + (T.radius ? effR(this, T) : 0) + 0.6 * H && Math.hypot(this.x - W.x, this.y - W.y) < 3 * H;
+        return true;
+      }
+    }
+    // 적 없음: 솔져 무리 앞쪽(진영 방향) 가장자리에서 대기
+    out.threat = null;
+    out.x = this.gAx + dir * GUARD_FAR * H; out.y = clamp(this.y, this.gAy - 2.5 * H, this.gAy + 2.5 * H);
+    if (Math.hypot(out.x - this.x, out.y - this.y) < 1.2 * H) { out.x = this.x; out.y = this.y; }
+    const e = this.target;   // 가까이 온 적은 평소처럼 상대 (멀리 있는 적에게 걸어 나가지는 않음)
+    if (e && e.alive && Math.hypot(e.x - this.x, (e.y - this.y) * 1.2) < this.def.alertR * H * 0.7) { out.threat = e; out.engage = true; }
+    return true;
   }
 
   // 근처(packR) 방패 든 아군 방패병 수 (최대 packMax) — 뭉칠수록 단단·공격력 상승

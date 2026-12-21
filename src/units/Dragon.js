@@ -422,8 +422,8 @@ export class Dragon extends Unit {
       const sp = spM * rnd(0.8, 1.2), side = rnd(-35, 35) * sc * (this.air ? 1.8 : 1);
       const p = { x: mx + rnd(-3, 3) * sc, y: this.y + 0.001 + rnd(-1, 1), z: mz + rnd(-3, 3) * sc,
         vx: f * ca * sp + this.vx, vy: side + ca * sp * slope + this.vy, vz: -sa * sp, gravity: -rnd(25, 45) * sc, maxLife: rnd(0.5, 0.95), size: rnd(7, 11) * sc };
-      w.particles.spawn({ kind: 'custom', drawFn: drawFlame, k: 0, ...p, drag: FL_DRAG, bounce: 0, layer: 'top' });
-      p.life = 0; p.f = f; this.flames.push(p);
+      const q = w.particles.spawn({ kind: 'custom', drawFn: drawFlame, k: 0, ...p, drag: FL_DRAG, bounce: 0, layer: 'top' });
+      p.life = 0; p.f = f; p.blk = null; p.vis = q; if (q) q.src = p; this.flames.push(p);
     }
     if (Math.random() < dt * 24) {
       const sp = spM * rnd(0.75, 1.1);
@@ -439,6 +439,9 @@ export class Dragon extends Unit {
     if (!F.length) return;
     let n = 0, x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9;
     const fr = Math.exp(-FL_DRAG * dt), gr = Math.exp(-6 * dt);
+    // 방패 든 방패병: 앞에서 오는 불을 방패가 막음 → 불이 방패에 부딪혀 퍼지고 뒤로 못 넘어감 (뒤에 숨은 아군 보호)
+    let SHD = null;
+    for (const o of this.world.ofType('tanker')) if (o.alive && o.shieldOn && isFoe(this, o) && Math.abs(o.x - this.x) < 9 * this.H) (SHD ||= []).push(o);
     for (const p of F) {
       p.life += dt;
       if (p.life >= p.maxLife) continue;
@@ -446,6 +449,15 @@ export class Dragon extends Unit {
       p.x += p.vx * dt; p.y += p.vy * dt; p.z += p.vz * dt;
       p.vz -= p.gravity * dt;
       if (p.z < 0) { p.z = 0; p.vz = 0; p.vx *= 0.6; p.vy *= 0.6; }
+      if (SHD && !p.blk && p.life < p.maxLife * FL_SHOW) for (const o of SHD) {
+        const ax = (p.x - o.x) * o.facing;
+        if (p.vx * o.facing >= 0 || ax < -0.1 * o.H || ax > o.radius + 0.3 * o.H || Math.abs(p.y - o.y) > o.radius * 1.4 || p.z > o.H * 1.05) continue;
+        p.blk = o; p.x = o.x + o.facing * (o.radius + 0.25 * o.H);   // 방패 앞면에 붙어 위·옆으로 퍼짐
+        const sp = Math.hypot(p.vx, p.vy, p.vz) * 0.22;
+        p.vx = o.facing * sp * 0.25; p.vy = rnd(-1, 1) * sp; p.vz = Math.abs(p.vz) * 0.2 + sp * 0.5;
+        const q = p.vis; if (q && q.on && q.src === p) { q.x = p.x; q.y = p.y; q.z = p.z; q.vx = p.vx; q.vy = p.vy; q.vz = p.vz; }   // 그려지는 불도 똑같이
+        break;
+      }
       if (p.z === 0 && p.vz === 0) { p.vx *= gr; p.vy *= gr; }
       p.vx *= fr; p.vy *= fr; p.vz *= fr;
       if (p.life < p.maxLife * FL_SHOW) { x0 = Math.min(x0, p.x); x1 = Math.max(x1, p.x); y0 = Math.min(y0, p.y); y1 = Math.max(y1, p.y); }
@@ -461,7 +473,7 @@ export class Dragon extends Unit {
       const hw = o.radius * (o.def.stretchX || 1), hd = o.radius * 0.8, oh = (o.H || o.def.height * o.variance.scale) * (o.type === 'dragon' ? 1.6 : 1.05);
       let c = 0, f = 0;
       for (const p of F) {
-        if (p.life >= p.maxLife * FL_SHOW) continue;
+        if (p.life >= p.maxLife * FL_SHOW || (p.blk && p.blk !== o)) continue;   // 방패에 막힌 불은 그 방패병에게만
         const pr = p.size * 1.3;
         if (Math.abs(p.x - o.x) < hw + pr && Math.abs(p.y - o.y) < hd + pr && p.z < oh + pr) { f += p.f; if (++c >= 2) break; }
       }

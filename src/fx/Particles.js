@@ -61,5 +61,5 @@ export class Particles {
 const DEFAULTS = {
   x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, maxLife: 1, size: 4, sizeVel: 0,
   color: '#ccc', alpha: 1, rot: 0, rotVel: 0, kind: 'dust', gravity: 0, bounce: 0.35, drag: 0, layer: 'top',
-  owner: null,
+  owner: null, src: null,
 };
