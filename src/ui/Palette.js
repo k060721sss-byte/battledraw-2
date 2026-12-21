@@ -16,6 +16,7 @@ export function createPalette(el, groups, onSelect) {
       if (t.icon) { const im = new Image(); im.src = t.icon; b.appendChild(im); }
       if (!t.icon) b.appendChild(document.createTextNode(t.label));
       b.dataset.tip = t.label;
+      b.dataset.id = t.id;
       b.setAttribute('aria-label', t.label);
       b.classList.toggle('on', t.id === current);
       b.onclick = () => pick(gi, t.id);
