@@ -131,10 +131,16 @@ export class Ape extends Unit {
       } else if (t) {
         // 접근 방향: 기본은 내가 있는 쪽. 그쪽 자리에 다른 고릴라가 있으면 반대쪽으로 (몰려서 못 때리는 것 방지)
         let side = Math.sign(this.x - t.x) || this.facing;
-        if (this.slotT !== t) { this.slotT = t; this.slotSide = 0; }
+        if (this.slotT !== t) { this.slotT = t; this.slotSide = 0; this.flankY = this.y >= t.y ? 1 : -1; }
+        const long = (t.def.stretchX || 1) > 1;   // 몸이 긴 상대(드래곤): 앞·뒤 끝에 서서 막히지 말고 옆구리로 붙어서 내려침
         if (this.slotSide) side = this.slotSide;
         else if (this.slotTaken(t, side) && !this.slotTaken(t, -side)) side = this.slotSide = -side;
-        const gx = t.x + side * d.range * H * 0.95, gy = t.y;
+        let gx = t.x + side * d.range * H * 0.95, gy = t.y;
+        if (long) {
+          const bd = this.world.bounds, gap = 0.85 * (this.radius + t.radius) / 1.6 + 2;
+          if ((this.flankY > 0 && t.y + gap > bd.y1 - 10) || (this.flankY < 0 && t.y - gap < bd.y0 + 10)) this.flankY = -this.flankY;
+          gy = t.y + this.flankY * gap;
+        }
         const dx = gx - this.x, dy = gy - this.y;
         const dist = Math.hypot(dx, dy);
         // 멀면 질주, 가까워지면 걷기로 (히스테리시스)
@@ -169,7 +175,7 @@ export class Ape extends Unit {
         // 내려찍는 순간 목표가 있을 자리를 예측해서 판정
         const lead = d.windup + d.strike;
         const px = t.x + (t.vx || 0) * lead, py = t.y + (t.vy || 0) * lead;
-        const inRange = Math.abs(px - this.x) < d.range * H * 1.15 + slide && Math.abs(py - this.y) * 1.8 < (d.aoe * H + t.radius) * 0.85;   // 착지 판정과 같은 높이 허용
+        const inRange = Math.abs(px - this.x) < d.range * H * 1.15 + slide && Math.abs(py - this.y) * (long ? 1.3 : 1.8) < (d.aoe * H + t.radius) * 0.85;   // 착지 판정과 같은 높이 허용
         if (this.chargeLock > 0) this.chargeLock -= dt;
         if (inRange && this.cooldown <= 0 && !(this.chargeLock > 0) && !(t.alt > 14)) this.startWindup();   // 공중에 뜬 목표(드래곤)는 못 맞히니 내려치지 않음
         else if (dist < 0.5 * H) this.facing = -side;
@@ -330,7 +336,7 @@ export class Ape extends Unit {
       // 판정: 착지 지점 원 + 몸 앞~착지 지점 사이 (바로 코앞에 붙은 적도 맞게)
       const f = this.facing, ax = (o.x - this.x) * f, sx = (s.x - this.x) * f;
       const cx = this.x + f * clamp(ax, 0, sx);
-      const dx = o.x - (ax < sx ? cx : s.x), dy = (o.y - s.y) * 1.8;
+      const dx = o.x - (ax < sx ? cx : s.x), dy = (o.y - s.y) * (o.def.stretchX > 1 ? 1.3 : 1.8);   // 몸이 두꺼운 드래곤은 옆구리 판정 넉넉히
       const main = o === this.target ? 1.25 : 1;   // 노린 상대는 판정을 조금 넉넉하게
       if (dx * dx + dy * dy < (R * main + o.radius) ** 2) {
         let dmg = d.damage * (this.rageT > 0 ? d.rageMul : 1);

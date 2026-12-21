@@ -65,7 +65,8 @@ export class Rhino extends Unit {
   get attacking() { return this.state === 'windup' || this.state === 'strike' || this.state === 'recover'; }
   get charging() { return this.state === 'aim' || this.state === 'charge' || this.state === 'brake' || this.state === 'rest'; }
   // 열 게이지가 차면: 하던 돌진·공격을 멈추고 식히러 감 (ai/Burn.js fireHit에서 호출)
-  startCool() { this.coolT = this.def.coolTime; this.hitSet?.clear(); if (this.charging || this.attacking) this.setState('idle'); }
+  startCool() { this.coolT = this.def.coolTime; this.hitSet?.clear(); if (this.charging) { this.vx *= 0.15; this.vy *= 0.15; }   // 돌진하다 열 차면 몸에 박힌 채 다리만 구르지 않게 속도 정리
+    if (this.charging || this.attacking) this.setState('idle'); }
   setStateKeep(s) { if (this.state !== s) this.setState(s); }
 
   update(dt) {
@@ -159,7 +160,8 @@ export class Rhino extends Unit {
       const dist = Math.hypot(dx, dy * 1.4), l = Math.hypot(dx, dy) || 1;
       const reach = d.range * H + touchR(this, t);   // 몸 반경 + 상대 반경 + 뿔 거리
       this.facing = Math.sign(dx) || this.facing;
-      if (this.cooldown <= 0 && dist > d.chargeMin * H && dist < d.chargeRange * H) { this.chargeId = (this.chargeId || 0) + 1; this.setState('aim'); }
+      if (t.alt > 14) { /* 하늘에 뜬 목표(드래곤)는 닿지 않음: 밑에서 헛걸음·헛돌진 말고 서서 지켜봄 */ }
+      else if (this.cooldown <= 0 && dist > d.chargeMin * H && dist < d.chargeRange * H) { this.chargeId = (this.chargeId || 0) + 1; this.setState('aim'); }
       else if (dist > reach * 0.9) { dvx = (dx / l) * d.speed * vs; dvy = (dy / l) * d.speed * vs; }
       else if (this.cooldown <= 0) this.setState('windup');
     }

@@ -48,11 +48,12 @@ export function burnTick(u, dt) {
   if (u.heat > 0) {
     const cool = d.fireMode === 'sweat' ? (u.coolT > 0 ? 0.4 : HEAT_DECAY) : 0.08;
     u.heat = Math.max(0, u.heat - cool * dt);
-    if (d.fireMode === 'sweat' && u.alive && u.heat > 0.08 && Math.random() < dt * (4 + 20 * Math.min(1, u.heat))) sweat(u, H);
+    if (d.fireMode === 'sweat' && u.alive && u.heat > 0.08 && Math.random() < dt * (0.7 + 2.6 * Math.min(1, u.heat))) sweat(u, H);
   }
   if (!(u.burnT > 0)) return;
   const alive = u.alive;
-  u.burnT -= alive ? dt : dt * 2;   // 죽은 뒤엔 금방 꺼짐
+  u.burnT -= alive ? dt : dt * 2;
+  if (alive && d.sweatBurn) { u.sweatT = (u.sweatT ?? rnd(0, 0.4)) - dt; if (u.sweatT <= 0) { u.sweatT = rnd(0.5, 0.9); sweat(u, H); } }   // 타는 동안 땀 흘림 (고릴라)   // 죽은 뒤엔 금방 꺼짐
   const busy = P.count > 1000 ? 0.3 : P.count > 600 ? 0.6 : 1;   // 파티클이 많으면 불꽃을 솎음
 
   if (alive) {
@@ -99,12 +100,13 @@ export function burnTick(u, dt) {
 
 // 땀 (코뿔소): 머리·목에서 크게 맺혀 튀어 떨어지는 물방울(광택·잔상) + 바닥에 튀는 물결 + 열이 높으면 등에서 김
 function sweat(u, H) {
-  const f = u.facing, P = u.world.particles, hot = Math.min(1, u.heat);
-  const big = Math.random() < 0.3;   // 가끔 고개를 털듯 큰 물방울이 멀리 튐
-  P.spawn({ kind: 'custom', drawFn: drawSweat, x: u.x + f * rnd(0.45, 1.25) * H, y: u.y + 0.002, z: rnd(0.8, 1.25) * H,
-    vx: f * (big ? rnd(30, 80) : rnd(-15, 35)) + u.vx * 0.4, vy: rnd(-10, 10), vz: big ? rnd(90, 160) : rnd(40, 110),
-    gravity: 560, bounce: 0, drag: 0.4, land: undefined, size: (big ? 0.1 : 0.07) * H * (0.9 + 0.3 * hot), maxLife: 1.5, layer: 'top' });
-  if (hot > 0.45 && Math.random() < 0.5) {
+  const f = u.facing, P = u.world.particles, hot = Math.min(1, u.heat || 1);
+  const at = u.def.sweatAt || { x: 0.9, z: 1.0 };
+  // 임팩트 있는 큰 땀방울 하나: 머리 옆에서 톡 튀어 올라 호를 그리며 떨어짐 (만화식)
+  P.spawn({ kind: 'custom', drawFn: drawSweat, x: u.x + f * at.x * H, y: u.y + 0.002, z: at.z * H,
+    vx: f * rnd(25, 60) + u.vx * 0.4, vy: rnd(-8, 8), vz: rnd(120, 175), gravity: 520, bounce: 0, drag: 0.4, land: undefined,
+    size: 0.16 * H * (0.9 + 0.2 * hot), maxLife: 1.6, layer: 'top' });
+  if (hot > 0.45 && u.def.fireMode === 'sweat' && Math.random() < 0.35) {
     P.spawn({ kind: 'custom', drawFn: drawSteam, x: u.x + rnd(-0.7, 0.5) * H, y: u.y + 0.002, z: rnd(0.75, 1.0) * H,
       vx: rnd(-6, 6), vy: rnd(-3, 3), vz: rnd(22, 40), gravity: 0, drag: 0.3, size: rnd(0.12, 0.18) * H, maxLife: rnd(0.9, 1.4), layer: 'top' });
   }
@@ -130,7 +132,8 @@ function drawSweat(ctx, p, x, y, t) {
     ctx.beginPath(); ctx.ellipse(x, y, p.size * (0.5 + 1.6 * k), p.size * (0.5 + 1.6 * k) * 0.38, 0, 0, Math.PI * 2); ctx.stroke();
     return;
   }
-  const s = p.size, sp = Math.hypot(p.vx, p.vz);
+  const pop = t < 0.06 ? 0.4 + 0.9 * (t / 0.06) : t < 0.12 ? 1.3 - 0.3 * ((t - 0.06) / 0.06) : 1;   // 톡 튀어나올 때 커졌다 자리잡음
+  const s = p.size * pop, sp = Math.hypot(p.vx, p.vz);
   const ang = Math.atan2(-p.vz, p.vx) + Math.PI / 2;   // 물방울 뾰족한 쪽이 올라가는 방향을 향함
   ctx.save(); ctx.translate(x, y); ctx.rotate(ang); ctx.scale(1, 1 + Math.min(0.45, sp / 700));
   ctx.globalAlpha = t > 0.85 ? (1 - t) / 0.15 : 1;

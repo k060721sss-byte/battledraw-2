@@ -2,6 +2,8 @@
 export const DEFS = {
   ape: {
     burn: { time: 4.5, pct: 0.025, charTime: 5, panic: 0, look: 'bare' },   // 타도 계속 싸움, 털이 벗겨져 맨살이 드러남
+    sweatBurn: true,     // 불붙은 동안 땀 흘림
+    sweatAt: { x: 0.42, z: 0.95 },   // 땀방울이 튀는 머리 위치 (×H)
     fireResist: 0.35,
     fireKnock: 0.1,      // 불에 밀리지 않음 (불 맞으며 돌진 가능)     // 불 피해 배율 (두꺼운 털·덩치: 드래곤 불에 덜 녹음)
     name: '고릴라',
@@ -160,6 +162,7 @@ export const DEFS = {
     fireMode: 'sweat',   // 가죽이 두꺼워 안 탐: 땀이 나다가 열 차면 도망가서 식히고 복귀
     coolTime: 2.5,       // 초, 식히며 도망가는 최소 시간
     coolSpeed: 150,      // px/s
+    sweatAt: { x: 0.95, z: 1.0 },
     name: '코뿔소',
     bigUnit: { y: 1.3, w: 0.9 },   // 빅유닛: 피격 시 머리 위 체력바 (y 높이·w 폭, ×H)
     height: 57,          // 어깨 높이 (사람 키 60의 95%, 사용자 지정), 몸길이 약 2.3H
