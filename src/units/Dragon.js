@@ -25,7 +25,9 @@ const LEGS = {   // 뿌리(몸 기준), 발목 기준 위치, 뼈 길이, 굵기
   HN: { root: [-.78, -.78], home: -.65, l1: .38, l2: .34, r: .26, front: false, near: true },
   HF: { root: [-.6, -.78], home: -.4, l1: .38, l2: .34, r: .23, front: false, near: false },
 };
-const FAR_DX = 0.16;   // 먼 쪽 다리는 살짝 앞으로 밀어 그림 (깊이감)
+const FAR_DX = 0.16;
+const MOUTH_X = 1.65;   // 몸 중심에서 입까지 앞쪽 거리 (×R, 불 뿜는 자세)
+const FL_DRAG = 1.4, FL_HIT = 0.22, FL_SHOW = 0.62;   // 불: 공기 저항 / 땅에 닿기까지 시간(초) / 수명 중 불꽃으로 보이는 비율 (뒤는 연기)   // 먼 쪽 다리는 살짝 앞으로 밀어 그림 (깊이감)
 
 // ---- 자세 목표 (각도: 도). 마디별 굽힘 값은 시안 그대로 ----
 const IDLE = { neck: [-62, 22, 22, 12], head: -5, jaw: 6, tail: [-8, -5, 5, 8, 5, -4, -8], cdy: 0, hdy: 0, open: 0 };
@@ -71,6 +73,7 @@ export class Dragon extends Unit {
     this.alt = 0;                     // 날 때 지면에서 뜬 높이(px)
     this.flyCD = rnd(0, 2);
     this.fireAcc = 0; this.tickT = 0;
+    this.flames = [];                 // 판정용 불덩이 (그려지는 불 파티클과 같은 궤적, 시뮬레이션 쪽에서 따로 굴림)
     this.deathK = 0; this.ghosted = false; this.landed = false;
     this.P = {};
     this.atk = null;
@@ -80,6 +83,7 @@ export class Dragon extends Unit {
 
   update(dt) {
     this.prevX = this.x; this.prevY = this.y;
+    this.flameStep(dt);
     if (this.freeze > 0) { this.freeze--; return; }
     if (this.flash > 0) this.flash--;
     this.time += dt; this.stateTime += dt;
@@ -116,10 +120,11 @@ export class Dragon extends Unit {
         }
       }
       if (this.atk === 'fire' && t && st !== 'recover') {   // 불은 목표 쪽으로 비스듬히
-        const lead = st === 'windup' ? 0.45 + (this.def.fire.windup - this.stateTime) : 0.45;   // 불이 닿을 때쯤 목표가 있을 곳을 겨냥
+        const lead = st === 'windup' ? 0.3 + Math.max(0, this.def.fire.windup - this.stateTime) : 0.3;   // 불이 닿을 때쯤 목표가 있을 곳을 겨냥
         const py = t.y + (t.vy + t.ky) * lead, px = t.x + (t.vx + t.kx) * lead;
         const close = Math.abs(px - this.x) < 2.6 * H;   // 바짝 붙은 적: 불이 좌우로 휘청이지 않게 각도를 좁히고 천천히 따라감
-        const want = clamp((py - this.y) / Math.max(1.8 * H, (px - this.x) * this.facing), close ? -0.3 : -0.8, close ? 0.3 : 0.8);
+        const want = clamp((py - this.y) / Math.max(1.0 * H, (px - this.x) * this.facing - MOUTH_X * H), close ? -0.45 : -0.8, close ? 0.45 : 0.8);   // 불줄기는 입에서 시작 → 입 기준 기울기
+        this.aimX = px; this.aimY = py;
         this.fireBase = lerp(this.fireBase || 0, want, Math.min(1, dt * (close ? 3 : st === 'windup' ? 8 : 10)));
         // 여러 대상: 고개를 좌우로(깊이 방향 ±약 30°) 돌려 훑으며 갈김. 대상이 하나면 거의 고정
         if (st === 'strike') {
@@ -128,11 +133,21 @@ export class Dragon extends Unit {
             this.world.grid.query(this.x + this.facing * fmx * 0.5, this.y, fmx * 0.6, (o) => {
               if (o === this || !o.alive || !isFoe(this, o)) return;
               const ax = (o.x - this.x) * this.facing; if (ax < -0.5 * H) return;
-              const sl = clamp((o.y - this.y) / Math.max(1.8 * H, ax + 1.1 * H), -0.8, 0.8); lo = Math.min(lo, sl); hi = Math.max(hi, sl); n++;
+              const sl = clamp((o.y - this.y) / Math.max(1.0 * H, ax - MOUTH_X * H), -0.8, 0.8); lo = Math.min(lo, sl); hi = Math.max(hi, sl); n++;
             });
             this.fireMid = n ? (lo + hi) / 2 : 0; this.fireAmp = n >= 2 ? clamp((hi - lo) / 2 + 0.1, 0.12, 0.6) : 0.1;
           }
           this.fireSlope = (this.fireMid || 0) + Math.sin(clamp(this.stateTime / this.fireDur(), 0, 1) * Math.PI * 2 - Math.PI / 2 + Math.PI / 2) * this.fireAmp;
+          if (this.fireAmp > 0.1) {   // 여러 적을 훑을 때: 지금 불줄기 방향에 가장 가까운 적까지의 거리로 겨눔
+            let best = null, bd = 0.25; const fmx = this.def.fireMax * H;
+            this.world.grid.query(this.x + this.facing * fmx * 0.5, this.y, fmx * 0.6, (o) => {
+              if (o === this || !o.alive || !isFoe(this, o)) return;
+              const ax = (o.x - this.x) * this.facing; if (ax < 0.5 * H) return;
+              const e = Math.abs((o.y - this.y) / Math.max(1.0 * H, ax - MOUTH_X * H) - this.fireSlope);
+              if (e < bd) { bd = e; best = o; }
+            });
+            if (best) { this.aimX = best.x; this.aimY = best.y; }
+          }
         } else { this.fireSlope = this.fireBase; this.fireAmp = undefined; }
       }
       if (st === 'strike' && this.atk === 'fire') {
@@ -390,38 +405,68 @@ export class Dragon extends Unit {
     else if (this.atk === 'bite') this.biteHit();
   }
 
-  // 불 뿜기: 입에서 파티클 불, 앞쪽 부채꼴에 일정 간격으로 피해
+  // 불 뿜기: 입에서 파티클 불. 겨냥한 땅 지점까지 날아가 닿도록 속도를 맞춤 (멀면 빠르게)
   fireTick(dt) {
-    const d = this.def, H = this.H, f = this.facing, w = this.world, P = this.P;
+    const H = this.H, f = this.facing, w = this.world, P = this.P;
     const m = P.mouth, ha = P.headAng * D;
     const k = clamp(this.stateTime / this.fireDur(), 0, 1);
     const fade = k > 0.85 ? Math.max(0, (1 - k) / 0.15) : 1;   // 끝에서 잦아듦
     this.fireAcc += (this.def.fire.rate * fade) * dt;
     const mx = this.x + f * m[0] * H, mz = -m[1] * H + this.alt;   // 날 때는 뜬 높이만큼 입이 위에 있음
-    const sc = H / 100;
+    const sc = H / 100, ca = Math.cos(ha), sa = Math.sin(ha), slope = this.fireSlope || 0;   // 불은 드래곤 몸의 속도도 이어받음 (날면서 뿜어도 뒤로 처지지 않게)
+    // 입에서 땅에 닿는 곳까지 거리 → 약 0.22초에 닿는 속도 (공기 저항 drag 1.4 고려)
+    const reach = mz / Math.max(0.05, sa) * Math.sqrt(1 + slope * slope * ca * ca);
+    const spM = clamp(reach * FL_DRAG / (1 - Math.exp(-FL_DRAG * FL_HIT)), 700 * sc, 2400 * sc);
     while (this.fireAcc >= 1) {
       this.fireAcc -= 1;
-      const sp = rnd(560, 880) * sc, side = rnd(-35, 35) * sc * (this.air ? 1.8 : 1), ca = Math.cos(ha), sa = Math.sin(ha);
-      w.particles.spawn({ kind: 'custom', drawFn: drawFlame, k: 0, x: mx + rnd(-3, 3) * sc, y: this.y + 0.001 + rnd(-1, 1), z: mz + rnd(-3, 3) * sc,
-        vx: f * ca * sp, vy: side + ca * sp * (this.fireSlope || 0), vz: -sa * sp, drag: 1.4, gravity: -rnd(25, 45) * sc, bounce: 0, maxLife: rnd(0.5, 0.95), size: rnd(7, 11) * sc, layer: 'top' });
+      const sp = spM * rnd(0.8, 1.2), side = rnd(-35, 35) * sc * (this.air ? 1.8 : 1);
+      const p = { x: mx + rnd(-3, 3) * sc, y: this.y + 0.001 + rnd(-1, 1), z: mz + rnd(-3, 3) * sc,
+        vx: f * ca * sp + this.vx, vy: side + ca * sp * slope + this.vy, vz: -sa * sp, gravity: -rnd(25, 45) * sc, maxLife: rnd(0.5, 0.95), size: rnd(7, 11) * sc };
+      w.particles.spawn({ kind: 'custom', drawFn: drawFlame, k: 0, ...p, drag: FL_DRAG, bounce: 0, layer: 'top' });
+      p.life = 0; p.f = f; this.flames.push(p);
     }
     if (Math.random() < dt * 24) {
-      const sp = rnd(500, 780) * sc, ca = Math.cos(ha), sa = Math.sin(ha);
-      w.particles.spawn({ kind: 'custom', drawFn: drawFlame, k: 1, x: mx, y: this.y + 0.001, z: mz, vx: f * ca * sp + rnd(-70, 70) * sc, vy: rnd(-40, 40) * sc + ca * sp * (this.fireSlope || 0), vz: -sa * sp + rnd(-30, 90) * sc,
+      const sp = spM * rnd(0.75, 1.1);
+      w.particles.spawn({ kind: 'custom', drawFn: drawFlame, k: 1, x: mx, y: this.y + 0.001, z: mz, vx: f * ca * sp + rnd(-70, 70) * sc, vy: rnd(-40, 40) * sc + ca * sp * slope, vz: -sa * sp + rnd(-30, 90) * sc,
         drag: 1.2, gravity: -rnd(150, 250) * sc, bounce: 0, maxLife: rnd(0.5, 1.0), size: 2.2 * Math.max(0.7, sc * 1.3), layer: 'top' });
     }
-    // 피해 판정 (0.1초 간격): 입 앞에서 멀어질수록 넓어지는 부채꼴 (바닥 기준)
+  }
+
+  // 판정용 불덩이: 그려지는 불 파티클(fx/Particles.js)과 똑같이 움직이고, 불꽃으로 보이는 동안(수명 62%까지) 닿은 적만 태움
+  // → 불이 실제로 지나간 곳에만 피해 (불을 뿜고 난 뒤에도 날아가던 불은 계속 태움)
+  flameStep(dt) {
+    const F = this.flames;
+    if (!F.length) return;
+    let n = 0, x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9;
+    const fr = Math.exp(-FL_DRAG * dt), gr = Math.exp(-6 * dt);
+    for (const p of F) {
+      p.life += dt;
+      if (p.life >= p.maxLife) continue;
+      F[n++] = p;
+      p.x += p.vx * dt; p.y += p.vy * dt; p.z += p.vz * dt;
+      p.vz -= p.gravity * dt;
+      if (p.z < 0) { p.z = 0; p.vz = 0; p.vx *= 0.6; p.vy *= 0.6; }
+      if (p.z === 0 && p.vz === 0) { p.vx *= gr; p.vy *= gr; }
+      p.vx *= fr; p.vy *= fr; p.vz *= fr;
+      if (p.life < p.maxLife * FL_SHOW) { x0 = Math.min(x0, p.x); x1 = Math.max(x1, p.x); y0 = Math.min(y0, p.y); y1 = Math.max(y1, p.y); }
+    }
+    F.length = n;
     this.tickT -= dt;
-    if (this.tickT > 0) return;
+    if (this.tickT > 0 || x0 > x1) return;
+    const d = this.def, w = this.world;
     this.tickT = d.fire.tick;
-    const x0 = this.x + f * 1.1 * H, len = d.fire.len * H, slope = this.fireSlope || 0;
     let hit = 0;
-    w.grid.query(this.x + f * (1.1 + d.fire.len / 2) * H, this.y, len / 2 + 2 * H, (o) => {
+    w.grid.query((x0 + x1) / 2, (y0 + y1) / 2, Math.hypot(x1 - x0, y1 - y0) / 2 + 2 * this.H, (o) => {
       if (o === this || !o.alive || !isFoe(this, o)) return;
-      const ax = (o.x - x0) * f;
-      if (ax < -1.7 * H - o.radius || ax > len + o.radius) return;   // 입 뒤(몸 밑·몸통 옆에 붙은 적)도 포함
-      const half = (ax < 0 ? 0.85 : 0.36 + 0.5 * clamp(ax / len, 0, 1)) * H + o.radius;
-      if (Math.abs(o.y - this.y - (ax + 1.1 * H) * slope) * 1.5 > half) return;   // 비스듬히 뿜은 불줄기 기준
+      const hw = o.radius * (o.def.stretchX || 1), hd = o.radius * 0.8, oh = (o.H || o.def.height * o.variance.scale) * (o.type === 'dragon' ? 1.6 : 1.05);
+      let c = 0, f = 0;
+      for (const p of F) {
+        if (p.life >= p.maxLife * FL_SHOW) continue;
+        const pr = p.size * 1.3;
+        if (Math.abs(p.x - o.x) < hw + pr && Math.abs(p.y - o.y) < hd + pr && p.z < oh + pr) { f += p.f; if (++c >= 2) break; }
+      }
+      if (c < 2) return;
+      f = f > 0 ? 1 : -1;
       o.fireDmg = true;   // (방패병: 방패 없을 때 한 방 사망 규칙을 불에는 적용 안 함)
       o.takeHit(d.fire.damage * (o.def.fireResist ?? 1) * rnd(0.9, 1.1), f, (o.y - this.y) * 0.01, d.fire.knock * (o.def.fireKnock ?? 1), true);
       o.fireDmg = false;
@@ -492,6 +537,7 @@ export class Dragon extends Unit {
 
   updateDying(dt) {
     const t = this.stateTime, H = this.H;
+    if (this.remove) this.flames.length = 0;
     this.vx *= Math.exp(-4 * dt); this.vy *= Math.exp(-4 * dt);
     this.integrate(dt);
     if (this.alt > 0) { this.fallV = (this.fallV || 0) + 900 * dt; this.alt = Math.max(0, this.alt - this.fallV * dt); if (this.alt === 0) { this.world.camera.shake(5); FX.dust(this.world.particles, this.x, this.y, 12, 1.3); } }
@@ -620,11 +666,14 @@ export class Dragon extends Unit {
       j.push({ x: o.ex + .2, y: o.ey, r: L.r * .4 });
       P.legs[id] = j;
     }
-    // 불 겨냥 각도: 목표까지 거리로 정함 (멀수록 수평에 가깝게)
+    // 불 겨냥 각도: 입 높이와 겨냥점(땅)까지 거리로 정함. 불줄기는 거의 직선으로 날아가 그 지점에 떨어짐
     const t = this.target;
-    if ((st === 'windup' || st === 'strike') && a === 'fire' && t) {   // 뿜는 동안에도 계속 목표 쪽으로 고개를 겨눔 (지나가며 훑음)
-      const dist = Math.max(1.1 * H, Math.abs(t.x - this.x) - 1.3 * H);
-      const aim = clamp(Math.atan2(0.95 * H + this.alt, dist) / D - 4, 2, 50);
+    if ((st === 'windup' || st === 'strike') && a === 'fire' && t) {   // 뿜는 동안에도 계속 겨냥점 쪽으로 고개를 겨눔 (지나가며 훑음)
+      const f = this.facing, mz = -P.mouth[1] * H + this.alt;
+      const drift = (1 - Math.exp(-FL_DRAG * FL_HIT)) / FL_DRAG;   // 이어받은 몸 속도로 불이 밀려가는 거리(초 단위 환산)
+      const gx = ((this.aimX ?? t.x) - this.vx * drift - this.x) * f - P.mouth[0] * H, gy = (this.aimY ?? t.y) - this.vy * drift - this.y;
+      const dist = Math.max(0.6 * H, Math.hypot(Math.max(0, gx), gy));
+      const aim = clamp(Math.atan2(mz, dist) / D, 4, 72);
       this.fireAim = this.fireAim === undefined || st === 'windup' ? aim : this.fireAim + (aim - this.fireAim) * Math.min(1, dt * 6);
     } else if (this.fireAim === undefined) this.fireAim = 14;
   }
