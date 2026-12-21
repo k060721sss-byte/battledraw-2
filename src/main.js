@@ -4,7 +4,7 @@ import { createPalette } from './ui/Palette.js';
 import { unitIcon } from './ui/icons.js';
 import { createHud } from './ui/Counter.js';
 import * as SFX from './audio/Sfx.js';
-import { createInk } from './mode/ink.js';
+import { createCost } from './mode/cost.js';
 import { createResult } from './mode/result.js';
 
 const canvas = document.getElementById('game');
@@ -217,7 +217,7 @@ let down = false, lastPlace = { x: -999, y: 0 };
 function act(x, y, first) {
   const b = world.bounds;
   if (tool === 'erase') {
-    if (ink.locked()) return;
+    if (cost.locked()) return;
     for (const u of world.units) {
       if (u.remove) continue;
       if ((u.x - x) ** 2 + (u.y - u.H * 0.5 - y) ** 2 < 46 * 46) u.remove = true;
@@ -244,8 +244,8 @@ function act(x, y, first) {
   const td = DEFS[tool], gap = td && td.personal ? 2.2 * td.height : td && td.radius ? Math.max(28, 2 * td.radius * td.height) : 28;
   if (!first && Math.hypot(x - lastPlace.x, (y - lastPlace.y) * 1.2) < gap) return;
   lastPlace = { x, y };
-  if (!ink.canPlace(tool, x)) return;
-  ink.tag(world.place(tool, x, y), tool);
+  if (!cost.canPlace(tool, x)) return;
+  cost.tag(world.place(tool, x, y), tool);
   SFX.place(tool, x);
 }
 canvas.addEventListener('pointerdown', (e) => { SFX.unlock(e); down = true; act(e.clientX / ZOOM, e.clientY / ZOOM, true); });
@@ -255,11 +255,11 @@ window.addEventListener('pointerup', () => (down = false));
 // --- 팀전 토글 (오른쪽 아래) ---
 const teamEl = $('o-team');
 teamEl.checked = world.teamMode;
-teamEl.onchange = () => { world.setTeamMode(teamEl.checked); if (!teamEl.checked) ink.setOn(false); };
+teamEl.onchange = () => { world.setTeamMode(teamEl.checked); if (!teamEl.checked) cost.setOn(false); };
 
 // --- 잉크 모드 (팀마다 잉크 100) ---
-const ink = createInk(world, {
-  toggleEl: $('o-ink'), barEl: $('ink'), paletteEl: palEl, teams: TEAMS,
+const cost = createCost(world, {
+  toggleEl: $('o-cost'), barEl: $('cost'), paletteEl: palEl, teams: TEAMS,
   onToggle: (on) => {
     world.autoStart = DEV && !on;   // 잉크 모드는 개발 중에도 Start 버튼으로 시작
     if (!on) return;
@@ -268,7 +268,7 @@ const ink = createInk(world, {
   },
 });
 const result = createResult(world, {
-  el: $('result'), teams: TEAMS, isOn: () => ink.on,
+  el: $('result'), teams: TEAMS, isOn: () => cost.on,
   onReplay: (snap) => { world.clear(); result.restore(snap); world.start(); result.onStart(); },
   onEdit: (snap) => { world.clear(); result.restore(snap); },
   onNew: () => world.clear(),
@@ -323,7 +323,7 @@ function frame(now) {
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   if (hudT++ % 10 === 0) hud(fps);
   updateTimer();
-  ink.update();
+  cost.update();
   if (!paused) result.update(real);
   requestAnimationFrame(frame);
 }

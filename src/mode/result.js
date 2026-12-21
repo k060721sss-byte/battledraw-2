@@ -10,7 +10,7 @@ export function createResult(world, { el, teams, isOn, onReplay, onEdit, onNew }
   let state = 'idle';            // idle → fight → (wipe | count) → card
   let wait = 0, endKind = '';
   // 시간 종료 카운트
-  let queues = [[], []], counted = [[], []], nums = [0, 0], stepT = 0, stepI = 0, interval = 0.1;
+  let queues = [[], []], counted = [[], []], nums = [0, 0], stepT = 0, stepI = 0, interval = 0.1, minI = 0.05;
   let badge = new Map();         // 유닛 → { n, t(등장 시각) }
   let clock = 0;
   const icons = {};
@@ -19,7 +19,7 @@ export function createResult(world, { el, teams, isOn, onReplay, onEdit, onNew }
   res.onStart = () => {
     const b = world.bounds, w = b.x1 - b.x0, h = b.y1 - b.y0;
     res.snapshot = world.units.filter((u) => u.alive && u.team != null).map((u) => ({
-      type: u.type, team: u.team, nx: (u.x - b.x0) / w, ny: (u.y - b.y0) / h, g: u.inkGroup, ink: u.ink,
+      type: u.type, team: u.team, nx: (u.x - b.x0) / w, ny: (u.y - b.y0) / h, g: u.costGroup, cost: u.cost,
     }));
     state = 'fight';
   };
@@ -29,7 +29,7 @@ export function createResult(world, { el, teams, isOn, onReplay, onEdit, onNew }
     const b = world.bounds, w = b.x1 - b.x0, h = b.y1 - b.y0;
     for (const s of snap) {
       const u = world.spawn(s.type, b.x0 + s.nx * w, b.y0 + s.ny * h, s.team);
-      u.inkGroup = s.g; u.ink = s.ink;
+      u.costGroup = s.g; u.cost = s.cost;
     }
   };
 
@@ -38,9 +38,13 @@ export function createResult(world, { el, teams, isOn, onReplay, onEdit, onNew }
 
   // 카운트 숫자판 (화면 위쪽 가운데)
   const countEl = document.createElement('div'); countEl.id = 'count';
-  countEl.innerHTML = teams.map((t, i) => `<b class="c${i}" style="--c:${t.color}">0</b>`).join('<span>시간 종료</span>');
+  const side = (t, i) => `<div class="side s${i}"><b class="dot" style="background:${t.color}"></b><span class="num"><i>0</i></span></div>`;
+  countEl.innerHTML = side(teams[0], 0) + '<div class="mid">시간 종료<small>남은 유닛</small></div>' + side(teams[1], 1);
   document.body.appendChild(countEl);
-  const countNums = [...countEl.querySelectorAll('b')];
+  const countSides = [...countEl.querySelectorAll('.side')];
+  const countNums = countSides.map((e) => e.querySelector('.num'));
+  // 숫자가 아래에서 밀려 올라오며 바뀜
+  const setNum = (e, n) => { e.innerHTML = `<i class="in">${n}</i>`; };
 
   function finishWipe() {
     const a = world.teamCount(0), b = world.teamCount(1);
@@ -48,12 +52,14 @@ export function createResult(world, { el, teams, isOn, onReplay, onEdit, onNew }
   }
   function startCount() {
     state = 'count'; res.frozen = true; clock = 0;
-    // 가운데 선에 가까운(앞줄) 유닛부터
-    queues = [0, 1].map((t) => world.units.filter((u) => u.alive && u.team === t).sort((p, q) => Math.abs(p.x - world.midX) - Math.abs(q.x - world.midX)));
-    nums = [0, 0]; counted = [[], []]; stepI = 0; stepT = -0.6;
+    // 위에서 아래로 차례차례 (눈으로 따라가기 쉽게)
+    queues = [0, 1].map((t) => world.units.filter((u) => u.alive && u.team === t).sort((p, q) => p.y - q.y));
+    nums = [0, 0]; counted = [[], []]; stepI = 0; stepT = -0.8;
     const n = Math.max(queues[0].length, queues[1].length, 1);
-    interval = Math.min(0.16, 2.4 / n);   // 많아도 2.5초 안쪽으로
-    countNums.forEach((e) => { e.textContent = '0'; e.classList.remove('win'); });
+    minI = Math.min(0.06, 1.6 / n);   // 처음엔 천천히 하나, 둘… 점점 빨라짐 (많아도 4초 남짓)
+    interval = 0.26;
+    countNums.forEach((e) => setNum(e, 0));
+    countSides.forEach((e) => e.classList.remove('win', 'lose'));
     countEl.classList.add('show');
   }
   function tickCount(dt) {
@@ -66,15 +72,15 @@ export function createResult(world, { el, teams, isOn, onReplay, onEdit, onNew }
         if (!u) continue;
         any = true; nums[t]++;
         badge.set(u, { n: nums[t], t: clock, team: t });
-        const e = countNums[t]; e.textContent = nums[t];
-        e.classList.remove('pop'); void e.offsetWidth; e.classList.add('pop');
+        setNum(countNums[t], nums[t]);
       }
       if (any) SFX.countTick?.(stepI);
       stepI++;
+      interval = Math.max(minI, interval * 0.92);
       if (!any) {
         state = 'countDone'; wait = 0.9;
         const w = nums[0] > nums[1] ? 0 : nums[1] > nums[0] ? 1 : -1;
-        if (w >= 0) countNums[w].classList.add('win');
+        if (w >= 0) { countSides[w].classList.add('win'); countSides[1 - w].classList.add('lose'); }
         endKind = w;
       }
     }
@@ -91,8 +97,8 @@ export function createResult(world, { el, teams, isOn, onReplay, onEdit, onNew }
       return `<div class="row"><b style="background:${teams[ti].color}"></b>${chips || '<em>전멸</em>'}</div>`;
     }).join('');
     el.innerHTML = `
-      <div class="card" style="--c:${t ? t.color : '#55555e'}">
-        <div class="win">${t ? `${t.name} 승리` : '무승부'}</div>
+      <div class="card">
+        <div class="win">${t ? `<b style="background:${t.color}"></b>${t.name} 승리` : '무승부'}</div>
         <div class="sub">${why} · ${fmt(world.time)}</div>
         <div class="left">남은 유닛</div>${rows}
         <div class="btns"><button data-a="replay">다시 보기</button><button data-a="edit" class="ghost">편성 수정</button><button data-a="new" class="ghost">새로 그리기</button></div>
@@ -128,15 +134,19 @@ export function createResult(world, { el, teams, isOn, onReplay, onEdit, onNew }
     ctx.translate(world.camera.ox, world.camera.oy);
     ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
     for (const [u, bd] of badge) {
-      const age = clock - bd.t, s = age < 0.15 ? 0.6 + (age / 0.15) * 0.7 : Math.max(1, 1.3 - (age - 0.15) * 2);
+      // 톡 튀어나오며(0→1.25→1) 살짝 떠오름
+      const age = clock - bd.t, k = Math.min(1, age / 0.28);
+      const s = k < 0.6 ? (k / 0.6) * 1.25 : 1.25 - ((k - 0.6) / 0.4) * 0.25;
       const H = u.def.height * u.variance.scale;
-      const x = u.x, y = u.y - H * (u.def.bigUnit?.y ?? 1.05) - 14;
-      ctx.beginPath(); ctx.arc(x, y, 15 * s, 0, Math.PI * 2);
-      ctx.fillStyle = teams[bd.team].color; ctx.fill();
-      ctx.lineWidth = 3; ctx.strokeStyle = '#fff'; ctx.stroke();
-      ctx.fillStyle = '#fff'; ctx.font = `800 ${Math.round(17 * s)}px Inter, system-ui, sans-serif`;
+      const x = u.x, y = u.y - H * (u.def.bigUnit?.y ?? 1.05) - 16 - (1 - k) * 10;
+      ctx.globalAlpha = Math.min(1, k * 3);
+      ctx.beginPath(); ctx.arc(x, y, 14 * s, 0, Math.PI * 2);
+      ctx.fillStyle = '#fff'; ctx.fill();
+      ctx.lineWidth = 3 * s; ctx.strokeStyle = teams[bd.team].color; ctx.stroke();
+      ctx.fillStyle = '#1c1c1f'; ctx.font = `800 ${Math.max(1, Math.round(16 * s))}px Inter, system-ui, sans-serif`;
       ctx.fillText(bd.n, x, y + 1);
     }
+    ctx.globalAlpha = 1;
     ctx.restore();
   };
   return res;

@@ -103,37 +103,46 @@ document.getElementById('vp').setAttribute('content','width=device-width, initia
   .pill .sw::after { content: ''; position: absolute; left: 2px; top: 2px; width: 12px; height: 12px; border-radius: 50%; background: #fff; transition: transform .2s; }
   .pill input:checked + .sw { background: #1c1c1f; }
   .pill input:checked + .sw::after { transform: translateX(12px); }
-  #inkt { bottom: 52px; }
-  #inkt .d { width: 9px; height: 12px; fill: #2b2b33; margin-right: -3px; }
-  /* 잉크 게이지: 타이머 아래, 파랑 왼쪽 / 빨강 오른쪽 */
-  #ink { position: fixed; left: 50%; top: calc(54px + env(safe-area-inset-top, 0px)); transform: translateX(-50%); z-index: 5; display: none; gap: 60px; pointer-events: none; font-family: "Inter", system-ui, sans-serif; }
-  body.ink #ink { display: flex; }
-  #ink .g { display: flex; align-items: center; gap: 5px; padding: 4px 8px; border-radius: 999px; background: rgba(255,255,255,.7); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); box-shadow: 0 2px 10px rgba(60,50,30,.08); }
-  #ink .g1 { flex-direction: row-reverse; }
-  #ink .g1 .segs { flex-direction: row-reverse; }
-  #ink .d svg { width: 11px; height: 15px; fill: var(--c); display: block; }
-  #ink .segs { display: flex; gap: 2px; }
-  #ink .segs i { width: 8px; height: 10px; border-radius: 2px; background: linear-gradient(to top, var(--c) calc(var(--f, 1) * 100%), rgba(0,0,0,.08) 0); transition: background .15s; }
-  #ink b { font-size: 14px; font-weight: 800; min-width: 26px; text-align: center; font-variant-numeric: tabular-nums; color: #1c1c1f; }
-  #ink .g.no { animation: inkno .4s; }
-  @keyframes inkno { 0%,100% { transform: translateX(0); } 20% { transform: translateX(-5px); background: #ffe3e3; } 40% { transform: translateX(5px); } 60% { transform: translateX(-3px); } 80% { transform: translateX(2px); } }
-  /* 팔레트 아이콘 오른쪽 위 가격 배지 */
-  #palette.ink .units button::before { position: absolute; right: 2px; top: 0; z-index: 1; font: 800 10px/1 "Inter", system-ui, sans-serif; color: #fff; background: #2b2b33; padding: 2px 4px; border-radius: 999px; pointer-events: none; }
+  #costt { bottom: 52px; }
+  /* 코스트: 타이머 아래 흰 알약 두 개 (팀 점 · 얇은 검정 막대 · 남은 숫자) */
+  #cost { position: fixed; left: 50%; top: calc(56px + env(safe-area-inset-top, 0px)); transform: translateX(-50%); z-index: 5; display: none; gap: 56px; pointer-events: none; font-family: "Inter", system-ui, sans-serif; }
+  body.cost #cost { display: flex; }
+  #cost .g { display: flex; align-items: center; gap: 7px; padding: 4px 10px; border-radius: 999px; background: #fff; border: 1px solid #e6e6e9; box-shadow: 0 2px 12px rgba(0,0,0,.06); }
+  #cost .g1 { flex-direction: row-reverse; }
+  #cost .dot { width: 7px; height: 7px; border-radius: 50%; flex: none; }
+  #cost .bar { width: 64px; height: 4px; border-radius: 999px; background: #ececef; overflow: hidden; }
+  #cost .bar i { display: block; height: 100%; background: #1c1c1f; border-radius: 999px; transform-origin: left; transition: transform .25s cubic-bezier(.2,.8,.3,1); }
+  #cost .g1 .bar i { transform-origin: right; }
+  #cost .n { font: 700 13px "Inter", system-ui, sans-serif; min-width: 24px; text-align: center; font-variant-numeric: tabular-nums; color: #1c1c1f; }
+  #cost .g.no { animation: costno .4s; }
+  #cost .g.no .n { color: #f03e3e; }
+  @keyframes costno { 0%,100% { transform: translateX(0); } 20% { transform: translateX(-5px); } 40% { transform: translateX(5px); } 60% { transform: translateX(-3px); } 80% { transform: translateX(2px); } }
+  /* 팔레트 아이콘 오른쪽 위 가격 */
+  #palette.cost .units button::before { position: absolute; right: 2px; top: 0; z-index: 1; font: 700 10px/1 "Inter", system-ui, sans-serif; color: #fff; background: #1c1c1f; padding: 2px 5px; border-radius: 999px; pointer-events: none; }
   /* 잉크 모드 결과 */
   #c-time.hurry { color: #f03e3e; animation: hurry 1s infinite; }
   @keyframes hurry { 50% { transform: scale(1.15); } }
-  #count { position: fixed; left: 50%; top: 22%; transform: translate(-50%, -8px); z-index: 15; display: flex; align-items: center; gap: 22px; opacity: 0; pointer-events: none; transition: opacity .25s, transform .25s; font-family: "Inter", system-ui, sans-serif; }
+  /* 시간 종료 카운트: 흰 카드 + 검정 큰 숫자 (숫자는 아래에서 밀려 올라옴) */
+  #count { position: fixed; left: 50%; top: 20%; transform: translate(-50%, -8px); z-index: 15; display: flex; align-items: center; gap: 4px; padding: 8px 10px; border-radius: 20px; background: #fff; border: 1px solid #e6e6e9; box-shadow: 0 6px 24px rgba(0,0,0,.1); opacity: 0; pointer-events: none; transition: opacity .25s, transform .25s; font-family: "Inter", system-ui, sans-serif; }
   #count.show { opacity: 1; transform: translate(-50%, 0); }
-  #count span { font: 800 15px "Inter", system-ui, sans-serif; color: #1c1c1f; background: #fff; padding: 6px 14px; border-radius: 999px; box-shadow: 0 4px 14px rgba(0,0,0,.12); }
-  #count b { font: 900 64px/1 "Inter", system-ui, sans-serif; color: var(--c); min-width: 90px; text-align: center; font-variant-numeric: tabular-nums; text-shadow: 0 3px 0 #fff, 0 6px 16px rgba(0,0,0,.12); transition: transform .2s; }
-  #count b.pop { animation: cpop .18s; }
-  @keyframes cpop { 40% { transform: scale(1.22); } }
-  #count b.win { transform: scale(1.35); }
+  #count .mid { display: flex; flex-direction: column; align-items: center; font: 700 12px "Inter", system-ui, sans-serif; color: #1c1c1f; padding: 0 10px; white-space: nowrap; }
+  #count .mid small { font-size: 10.5px; font-weight: 500; color: #a0a0a8; margin-top: 2px; }
+  #count .side { display: flex; align-items: center; gap: 8px; padding: 4px 14px; border-radius: 14px; transition: background .25s, color .25s, opacity .25s; color: #1c1c1f; }
+  #count .s1 { flex-direction: row-reverse; }
+  #count .dot { width: 9px; height: 9px; border-radius: 50%; flex: none; }
+  #count .num { display: block; height: 48px; overflow: hidden; min-width: 56px; text-align: center; font: 900 44px/48px "Inter", system-ui, sans-serif; letter-spacing: -.03em; font-variant-numeric: tabular-nums; }
+  #count .num i { display: block; font-style: normal; }
+  #count .num i.in { animation: numin .16s cubic-bezier(.2,.9,.3,1.2); }
+  @keyframes numin { from { transform: translateY(70%); opacity: 0; } }
+  #count .side.win { background: #1c1c1f; color: #fff; animation: cpop .3s; }
+  #count .side.lose { opacity: .35; }
+  @keyframes cpop { 50% { transform: scale(1.12); } }
   #result { position: fixed; inset: 0; z-index: 16; display: flex; align-items: center; justify-content: center; pointer-events: none; opacity: 0; transition: opacity .25s; }
   #result.show { opacity: 1; }
-  #result .card { pointer-events: auto; min-width: 260px; max-width: calc(100vw - 32px); background: #fff; border-radius: 20px; padding: 20px 22px 16px; box-shadow: 0 10px 40px rgba(60,50,30,.22); font-family: "Inter", system-ui, sans-serif; text-align: center; border-top: 6px solid var(--c); animation: cardin .35s cubic-bezier(.2,1.4,.4,1); }
+  #result .card { pointer-events: auto; min-width: 260px; max-width: calc(100vw - 32px); background: #fff; border-radius: 20px; padding: 20px 22px 16px; box-shadow: 0 10px 40px rgba(0,0,0,.14); border: 1px solid #e6e6e9; font-family: "Inter", system-ui, sans-serif; text-align: center; animation: cardin .35s cubic-bezier(.2,1.4,.4,1); }
   @keyframes cardin { from { transform: scale(.85) translateY(12px); opacity: 0; } }
-  #result .win { font: 900 30px/1.1 "Inter", system-ui, sans-serif; color: var(--c); letter-spacing: -.02em; }
+  #result .win { display: flex; align-items: center; justify-content: center; gap: 9px; font: 900 28px/1.1 "Inter", system-ui, sans-serif; color: #1c1c1f; letter-spacing: -.03em; }
+  #result .win b { width: 12px; height: 12px; border-radius: 50%; }
   #result .sub { font-size: 13px; color: #6b6b74; margin: 6px 0 14px; }
   #result .left { font-size: 11px; color: #a0a0a8; text-align: left; margin-bottom: 4px; }
   #result .row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; min-height: 30px; padding: 2px 0; font-weight: 700; font-size: 14px; color: #1c1c1f; }
@@ -184,14 +193,15 @@ document.getElementById('vp').setAttribute('content','width=device-width, initia
     #palette button img { width: 28px; height: 28px; }
     #palette .tools2 svg { width: 16px; height: 16px; }
     .pill { bottom: auto; top: calc(14px + env(safe-area-inset-top, 0px)); right: calc(8px + env(safe-area-inset-right, 0px)); font-size: 11px; padding: 4px 6px 4px 9px; gap: 6px; }
-    #count b { font-size: 46px; min-width: 64px; }
+    #count .num { height: 38px; font-size: 34px; line-height: 38px; min-width: 40px; }
+    #count .side { padding: 4px 10px; }
     #result .btns button { padding: 9px 6px; font-size: 12px; }
-    #inkt { bottom: auto; top: calc(46px + env(safe-area-inset-top, 0px)); }
-    body.ink #hud { top: calc(116px + env(safe-area-inset-top, 0px)); }
-    #ink { top: calc(82px + env(safe-area-inset-top, 0px)); gap: 40px; }
-    #ink .g { padding: 3px 6px; gap: 4px; }
-    #ink b { font-size: 12px; min-width: 20px; }
-    #ink .segs i { width: 6px; }
+    #costt { bottom: auto; top: calc(46px + env(safe-area-inset-top, 0px)); }
+    body.cost #hud { top: calc(116px + env(safe-area-inset-top, 0px)); }
+    #cost { top: calc(84px + env(safe-area-inset-top, 0px)); gap: 36px; }
+    #cost .g { padding: 3px 8px; gap: 5px; }
+    #cost .bar { width: 48px; }
+    #cost .n { font-size: 12px; min-width: 20px; }
     #hud { bottom: auto; top: calc(58px + env(safe-area-inset-top, 0px)); left: calc(8px + env(safe-area-inset-left, 0px)); padding: 4px 9px; }
   }
 </style>
@@ -226,9 +236,9 @@ t.animate([
 <button id="b-start">Start</button>
 <div id="palette"></div>
 <div id="debug"></div>
-<div id="ink"></div>
+<div id="cost"></div>
 <div id="result"></div>
-<label id="inkt" class="pill"><svg class="d" viewBox="0 0 12 16"><path d="M6 .8C4.6 3.4 1.2 7 1.2 10.2a4.8 4.8 0 0 0 9.6 0C10.8 7 7.4 3.4 6 .8z"/></svg>잉크 100<input type="checkbox" id="o-ink"><span class="sw"></span></label>
+<label id="costt" class="pill">코스트 100<input type="checkbox" id="o-cost"><span class="sw"></span></label>
 <label id="team" class="pill">팀전<input type="checkbox" id="o-team"><span class="sw"></span></label>
 <script type="module" src="/src/main.js"></script>
 </body>
