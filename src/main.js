@@ -256,13 +256,19 @@ window.addEventListener('pointerup', () => (down = false));
 // --- 팀전 토글 (오른쪽 아래) ---
 const teamEl = $('o-team');
 teamEl.checked = world.teamMode;
-teamEl.onchange = () => { world.setTeamMode(teamEl.checked); if (!teamEl.checked) cost.setOn(false); };
+teamEl.onchange = () => { world.setTeamMode(teamEl.checked); if (!teamEl.checked) cost.setOn(false); syncMode(); };
+// Mode 버튼: 누르면 Team / Cost 토글이 펼쳐짐, 바깥을 누르면 접힘
+const modeEl = $('mode');
+modeEl.querySelector('.mbtn').onclick = () => modeEl.classList.toggle('open');
+document.addEventListener('pointerdown', (e) => { if (!modeEl.contains(e.target)) modeEl.classList.remove('open'); });
+function syncMode() { $('mode-now').textContent = cost.on ? 'Cost' : world.teamMode ? 'Team' : 'Free'; }
 
 // --- 잉크 모드 (팀마다 잉크 100) ---
 const cost = createCost(world, {
   toggleEl: $('o-cost'), barEl: $('cost'), paletteEl: palEl, teams: TEAMS,
   onToggle: (on) => {
-    world.autoStart = DEV && !on;   // 잉크 모드는 개발 중에도 Start 버튼으로 시작
+    world.autoStart = DEV && !on;   // 코스트 모드는 개발 중에도 Start 버튼으로 시작
+    queueMicrotask(syncMode);
     if (!on) return;
     if (!world.teamMode) { teamEl.checked = true; world.setTeamMode(true); }
     world.clear();

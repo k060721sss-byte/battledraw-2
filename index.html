@@ -95,7 +95,15 @@ document.getElementById('vp').setAttribute('content','width=device-width, initia
   #debug .row { display: flex; gap: 6px; flex-wrap: wrap; }
   #debug b { font-size: 14px; }
   #help { position: fixed; left: 12px; top: 12px; font-size: 12px; color: #555; line-height: 1.5; }
-  .pill { position: fixed; right: 14px; bottom: 14px; display: flex; align-items: center; gap: 8px; cursor: pointer; user-select: none;
+  /* Mode: 누르면 펼쳐지며 Team / Cost 토글 */
+  #mode { position: fixed; right: 14px; bottom: 14px; z-index: 7; display: flex; flex-direction: column-reverse; align-items: flex-end; gap: 6px; font-family: "Inter", system-ui, sans-serif; }
+  #mode .mbtn { display: flex; align-items: center; gap: 6px; font: 600 12px "Inter", system-ui, sans-serif; color: #1c1c1f; background: #fff; border: 1px solid #e6e6e9; border-radius: 999px; padding: 6px 10px 6px 12px; box-shadow: 0 2px 12px rgba(0,0,0,.06); cursor: pointer; }
+  #mode .mbtn em { font-style: normal; font-weight: 500; color: #a0a0a8; }
+  #mode .mbtn svg { width: 10px; height: 10px; transition: transform .2s; }
+  #mode.open .mbtn svg { transform: rotate(180deg); }
+  #mode .opts { display: flex; flex-direction: column-reverse; align-items: flex-end; gap: 6px; opacity: 0; transform: translateY(6px); pointer-events: none; transition: opacity .18s, transform .18s; }
+  #mode.open .opts { opacity: 1; transform: none; pointer-events: auto; }
+  .pill { display: flex; align-items: center; gap: 8px; cursor: pointer; user-select: none;
     font: 500 12px "Inter", system-ui, sans-serif; color: #55555e; background: #fff; border: 1px solid #e6e6e9; border-radius: 999px;
     padding: 6px 8px 6px 12px; box-shadow: 0 2px 12px rgba(0,0,0,.06); }
   .pill input { display: none; }
@@ -103,7 +111,6 @@ document.getElementById('vp').setAttribute('content','width=device-width, initia
   .pill .sw::after { content: ''; position: absolute; left: 2px; top: 2px; width: 12px; height: 12px; border-radius: 50%; background: #fff; transition: transform .2s; }
   .pill input:checked + .sw { background: #1c1c1f; }
   .pill input:checked + .sw::after { transform: translateX(12px); }
-  #costt { bottom: 52px; }
   /* 코스트: 타이머 아래 흰 알약 두 개 (팀 점 · 얇은 검정 막대 · 남은 숫자) */
   #cost { position: fixed; left: 50%; top: calc(56px + env(safe-area-inset-top, 0px)); transform: translateX(-50%); z-index: 5; display: none; gap: 56px; pointer-events: none; font-family: "Inter", system-ui, sans-serif; }
   body.cost #cost { display: flex; }
@@ -122,21 +129,21 @@ document.getElementById('vp').setAttribute('content','width=device-width, initia
   /* 잉크 모드 결과 */
   #c-time.hurry { color: #f03e3e; animation: hurry 1s infinite; }
   @keyframes hurry { 50% { transform: scale(1.15); } }
-  /* 시간 종료 카운트: 흰 카드 + 검정 큰 숫자 (숫자는 아래에서 밀려 올라옴) */
-  #count { position: fixed; left: 50%; top: 20%; transform: translate(-50%, -8px); z-index: 15; display: flex; align-items: center; gap: 4px; padding: 8px 10px; border-radius: 20px; background: #fff; border: 1px solid #e6e6e9; box-shadow: 0 6px 24px rgba(0,0,0,.1); opacity: 0; pointer-events: none; transition: opacity .25s, transform .25s; font-family: "Inter", system-ui, sans-serif; }
+  /* 시간 종료 카운트: 바탕 없이 큰 숫자만 좌라락 */
+  #count { position: fixed; left: 50%; top: 19%; transform: translate(-50%, -8px); z-index: 15; display: flex; align-items: center; gap: 34px; opacity: 0; pointer-events: none; transition: opacity .2s, transform .2s; font-family: "Inter", system-ui, sans-serif; }
   #count.show { opacity: 1; transform: translate(-50%, 0); }
-  #count .mid { display: flex; flex-direction: column; align-items: center; font: 700 12px "Inter", system-ui, sans-serif; color: #1c1c1f; padding: 0 10px; white-space: nowrap; }
-  #count .mid small { font-size: 10.5px; font-weight: 500; color: #a0a0a8; margin-top: 2px; }
-  #count .side { display: flex; align-items: center; gap: 8px; padding: 4px 14px; border-radius: 14px; transition: background .25s, color .25s, opacity .25s; color: #1c1c1f; }
+  #count .mid { font: 800 13px "Inter", system-ui, sans-serif; color: #1c1c1f; white-space: nowrap; text-shadow: 0 0 6px #f4f0e6, 0 0 3px #f4f0e6; letter-spacing: .02em; }
+  #count .mid small { display: none; }
+  #count .side { display: flex; align-items: center; gap: 8px; color: #1c1c1f; transition: opacity .25s, transform .3s cubic-bezier(.2,1.5,.4,1); }
   #count .s1 { flex-direction: row-reverse; }
-  #count .dot { width: 9px; height: 9px; border-radius: 50%; flex: none; }
-  #count .num { display: block; height: 48px; overflow: hidden; min-width: 56px; text-align: center; font: 900 44px/48px "Inter", system-ui, sans-serif; letter-spacing: -.03em; font-variant-numeric: tabular-nums; }
+  #count .dot { width: 10px; height: 10px; border-radius: 50%; flex: none; box-shadow: 0 0 0 2px #fff; }
+  #count .num { display: block; height: 80px; overflow: hidden; min-width: 100px; text-align: center; font: 900 76px/80px "Inter", system-ui, sans-serif; letter-spacing: -.04em; font-variant-numeric: tabular-nums;
+    -webkit-text-stroke: 6px #fff; paint-order: stroke fill; }
   #count .num i { display: block; font-style: normal; }
-  #count .num i.in { animation: numin .16s cubic-bezier(.2,.9,.3,1.2); }
-  @keyframes numin { from { transform: translateY(70%); opacity: 0; } }
-  #count .side.win { background: #1c1c1f; color: #fff; animation: cpop .3s; }
-  #count .side.lose { opacity: .35; }
-  @keyframes cpop { 50% { transform: scale(1.12); } }
+  #count .num i.in { animation: numin .07s ease-out; }
+  @keyframes numin { from { transform: translateY(45%); opacity: .2; } }
+  #count .side.win { transform: scale(1.3); }
+  #count .side.lose { opacity: .25; transform: scale(.9); }
   #result { position: fixed; inset: 0; z-index: 16; display: flex; align-items: center; justify-content: center; pointer-events: none; opacity: 0; transition: opacity .25s; }
   #result.show { opacity: 1; }
   #result .card { pointer-events: auto; min-width: 260px; max-width: calc(100vw - 32px); background: #fff; border-radius: 20px; padding: 20px 22px 16px; box-shadow: 0 10px 40px rgba(0,0,0,.14); border: 1px solid #e6e6e9; font-family: "Inter", system-ui, sans-serif; text-align: center; animation: cardin .35s cubic-bezier(.2,1.4,.4,1); }
@@ -198,13 +205,15 @@ document.getElementById('vp').setAttribute('content','width=device-width, initia
     #palette .tools2 button { padding: 5px; }
     #palette button img { width: 28px; height: 28px; }
     #palette .tools2 svg { width: 16px; height: 16px; }
-    .pill { bottom: auto; top: calc(14px + env(safe-area-inset-top, 0px)); right: calc(8px + env(safe-area-inset-right, 0px)); font-size: 11px; padding: 4px 6px 4px 9px; gap: 6px; }
-    #count .num { height: 38px; font-size: 34px; line-height: 38px; min-width: 40px; }
-    #count .side { padding: 4px 10px; }
+    #mode { bottom: auto; top: calc(14px + env(safe-area-inset-top, 0px)); right: calc(8px + env(safe-area-inset-right, 0px)); flex-direction: column; }
+    #mode .opts { flex-direction: column; transform: translateY(-6px); }
+    #mode .mbtn { font-size: 11px; padding: 5px 8px 5px 10px; }
+    .pill { font-size: 11px; padding: 4px 6px 4px 9px; gap: 6px; }
+    #count .num { height: 56px; font-size: 52px; line-height: 56px; min-width: 64px; -webkit-text-stroke-width: 5px; }
+    #count { gap: 20px; }
     #result .btns button { padding: 9px 6px; font-size: 12px; }
-    #costt { bottom: auto; top: calc(46px + env(safe-area-inset-top, 0px)); }
-    body.cost #hud { top: calc(116px + env(safe-area-inset-top, 0px)); }
-    #cost { top: calc(84px + env(safe-area-inset-top, 0px)); gap: 36px; }
+    body.cost #hud { top: calc(86px + env(safe-area-inset-top, 0px)); }
+    #cost { top: calc(52px + env(safe-area-inset-top, 0px)); gap: 36px; }
     #cost .g { padding: 3px 8px; gap: 5px; }
     #cost .bar { width: 48px; }
     #cost .n { font-size: 12px; min-width: 20px; }
@@ -244,8 +253,8 @@ t.animate([
 <div id="debug"></div>
 <div id="cost"></div>
 <div id="result"></div>
-<label id="costt" class="pill">코스트 100<input type="checkbox" id="o-cost"><span class="sw"></span></label>
-<label id="team" class="pill">팀전<input type="checkbox" id="o-team"><span class="sw"></span></label>
+<div id="mode"><button class="mbtn" type="button">Mode<em id="mode-now">Free</em><svg viewBox="0 0 10 10" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M2 6.5 5 3.5l3 3"/></svg></button>
+<div class="opts"><label id="team" class="pill">Team<input type="checkbox" id="o-team"><span class="sw"></span></label><label id="costt" class="pill">Cost 100<input type="checkbox" id="o-cost"><span class="sw"></span></label></div></div>
 <script type="module" src="/src/main.js"></script>
 </body>
 </html>

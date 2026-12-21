@@ -54,10 +54,10 @@ export function createResult(world, { el, teams, isOn, onReplay, onEdit, onNew, 
     state = 'count'; res.frozen = true; clock = 0;
     // 위에서 아래로 차례차례 (눈으로 따라가기 쉽게)
     queues = [0, 1].map((t) => world.units.filter((u) => u.alive && u.team === t).sort((p, q) => p.y - q.y));
-    nums = [0, 0]; counted = [[], []]; stepI = 0; stepT = -0.8;
+    nums = [0, 0]; counted = [[], []]; stepI = 0; stepT = -0.45;
     const n = Math.max(queues[0].length, queues[1].length, 1);
-    minI = Math.min(0.06, 1.6 / n);   // 처음엔 천천히 하나, 둘… 점점 빨라짐 (많아도 4초 남짓)
-    interval = 0.26;
+    minI = Math.min(0.035, 1.1 / n);   // 좌라락: 살짝 천천히 시작해서 금방 빨라짐 (많아도 2초 안쪽)
+    interval = 0.11;
     countNums.forEach((e) => setNum(e, 0));
     countSides.forEach((e) => e.classList.remove('win', 'lose'));
     countEl.classList.add('show');
@@ -76,9 +76,9 @@ export function createResult(world, { el, teams, isOn, onReplay, onEdit, onNew, 
       }
       if (any) SFX.countTick?.(stepI);
       stepI++;
-      interval = Math.max(minI, interval * 0.92);
+      interval = Math.max(minI, interval * 0.85);
       if (!any) {
-        state = 'countDone'; wait = 0.9;
+        state = 'countDone'; wait = 1.1;
         const w = nums[0] > nums[1] ? 0 : nums[1] > nums[0] ? 1 : -1;
         if (w >= 0) { countSides[w].classList.add('win'); countSides[1 - w].classList.add('lose'); }
         endKind = w;
@@ -137,16 +137,15 @@ export function createResult(world, { el, teams, isOn, onReplay, onEdit, onNew, 
     ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
     for (const [u, bd] of badge) {
       // 톡 튀어나오며(0→1.25→1) 살짝 떠오름
-      const age = clock - bd.t, k = Math.min(1, age / 0.28);
+      const age = clock - bd.t, k = Math.min(1, age / 0.18);
       const s = k < 0.6 ? (k / 0.6) * 1.25 : 1.25 - ((k - 0.6) / 0.4) * 0.25;
       const H = u.def.height * u.variance.scale;
       const x = u.x, y = u.y - H * (u.def.bigUnit?.y ?? 1.05) - 16 - (1 - k) * 10;
       ctx.globalAlpha = Math.min(1, k * 3);
-      ctx.beginPath(); ctx.arc(x, y, 14 * s, 0, Math.PI * 2);
-      ctx.fillStyle = '#fff'; ctx.fill();
-      ctx.lineWidth = 3 * s; ctx.strokeStyle = teams[bd.team].color; ctx.stroke();
-      ctx.fillStyle = '#1c1c1f'; ctx.font = `800 ${Math.max(1, Math.round(16 * s))}px Inter, system-ui, sans-serif`;
-      ctx.fillText(bd.n, x, y + 1);
+      ctx.font = `900 ${Math.max(1, Math.round(22 * s))}px Inter, system-ui, sans-serif`;
+      ctx.lineJoin = 'round'; ctx.lineWidth = 5; ctx.strokeStyle = '#fff';
+      ctx.strokeText(bd.n, x, y);
+      ctx.fillStyle = '#1c1c1f'; ctx.fillText(bd.n, x, y);
     }
     ctx.globalAlpha = 1;
     ctx.restore();
