@@ -219,7 +219,7 @@ export class Rhino extends Unit {
     let stopped = false, horn = 0, side = 0, heavy = null;
     // 몸 주변(뿔끝·옆구리 판정 범위 + 여유)만 검사
     for (const o of w.near(this.x, this.y, Math.max(tip, 0.9 * H) + 1.2 * H, NEAR)) {
-      if (o === this || !o.alive || !isFoe(this, o) || this.hitSet.has(o)) continue;
+      if (o === this || !o.alive || !isFoe(this, o) || this.hitSet.has(o) || o.alt > 14) continue;   // 공중(드래곤)은 안 닿음
       const ax = (o.x - this.x) * f, dy = o.y - this.y, al = Math.abs(dy);
       const hw = d.hornW * H + o.radius * ((o.def.stretchX || 1) > 1 ? 0.9 : 0.3), sw = d.sideW * H + o.radius * ((o.def.stretchX || 1) > 1 ? 0.9 : 0.3);
       // 뿔끝이 상대 몸에 닿았나 / 몸통이 스치나(뿔 지난 뒤 몸 옆구리)
@@ -309,7 +309,7 @@ export class Rhino extends Unit {
     const f = this.facing;
     let hit = 0;
     for (const o of w.units) {
-      if (o === this || !o.alive || !isFoe(this, o)) continue;
+      if (o === this || !o.alive || !isFoe(this, o) || o.alt > 14) continue;   // 공중(드래곤)은 안 닿음
       const ax = (o.x - this.x) * f, ay = Math.abs(o.y - this.y) * 1.6;
       if (ax > -0.1 * H - o.radius && ax < (d.range + 1.1) * H + touchR(this, o) - this.radius && ay < 0.7 * H + o.radius) {
         const zone = ax < 0 ? d.goreBack : ay > 0.35 * H ? d.goreSide : d.damage;   // 뒤 25 / 옆 30 / 정면 40
