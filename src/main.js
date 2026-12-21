@@ -261,7 +261,7 @@ window.addEventListener('pointerup', () => (down = false));
 // --- 팀전 토글 (오른쪽 아래) ---
 const teamEl = $('o-team');
 teamEl.checked = world.teamMode;
-teamEl.onchange = () => { world.setTeamMode(teamEl.checked); if (!teamEl.checked) cost.setOn(false); syncMode(); };
+teamEl.onchange = () => { if (teamEl.checked) cost.setOn(false); world.setTeamMode(teamEl.checked); syncMode(); };
 // Mode 버튼: 누르면 Team / Cost 토글이 펼쳐짐, 바깥을 누르면 접힘
 const modeEl = $('mode');
 modeEl.querySelector('.mbtn').onclick = () => modeEl.classList.toggle('open');
@@ -274,8 +274,11 @@ const cost = createCost(world, {
   onToggle: (on) => {
     world.autoStart = DEV && !on;   // 코스트 모드는 개발 중에도 Start 버튼으로 시작
     queueMicrotask(syncMode);
-    if (!on) return;
-    if (!world.teamMode) { teamEl.checked = true; world.setTeamMode(true); }
+    // 코스트 모드는 팀전을 내포: Team 토글은 꺼진 채 비활성화
+    teamEl.disabled = on; $('team').classList.toggle('disabled', on);
+    if (!on) { teamEl.checked = false; world.setTeamMode(false); return; }
+    teamEl.checked = false;
+    if (!world.teamMode) world.setTeamMode(true);
     world.clear();
   },
 });
