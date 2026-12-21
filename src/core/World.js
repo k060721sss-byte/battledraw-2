@@ -13,11 +13,12 @@ import { Chicken } from '../units/Chicken.js';
 import { Unit } from '../units/Unit.js';
 import { Bullets } from './Bullets.js';
 import { DEFS } from '../units/defs.js';
+import { tr } from '../lang.js';
 
 // 팀전: 0 = 파랑(왼쪽), 1 = 빨강(오른쪽)
 export const TEAMS = [
-  { name: '파랑팀', color: '#4c6ef5', ground: '#e3e9ff' },
-  { name: '빨강팀', color: '#f03e3e', ground: '#ffe3e3' },
+  { name: tr('파랑팀'), color: '#4c6ef5', ground: '#e3e9ff' },
+  { name: tr('빨강팀'), color: '#f03e3e', ground: '#ffe3e3' },
 ];
 
 const NONE = [];

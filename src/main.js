@@ -3,6 +3,8 @@ import { DEFS } from './units/defs.js';
 import { createPalette } from './ui/Palette.js';
 import { unitIcon } from './ui/icons.js';
 import { createHud } from './ui/Counter.js';
+import { tr, applyStaticLang } from './lang.js';
+applyStaticLang();   // index.html의 고정 글자를 현재 언어로
 import * as SFX from './audio/Sfx.js';
 
 const canvas = document.getElementById('game');
@@ -64,9 +66,9 @@ const DEV = import.meta.env.DEV || new URLSearchParams(location.search).has('deb
 const opts = { debug: false, slow: false };
 let tool = 'soldier', prevTool = 'soldier', eraseBtn = null, palEl = null;
 createPalette(document.getElementById('palette'), [
-  { label: '사람', items: [{ id: 'soldier', label: '솔져', icon: unitIcon('soldier', 40) }, { id: 'tanker', label: '방패병', icon: unitIcon('tanker', 40) }, { id: 'viking', label: '바이킹', icon: unitIcon('viking', 40) }] },
-  { label: '동물', items: [{ id: 'ape', label: '고릴라', icon: unitIcon('ape', 40) }, { id: 'rhino', label: '코뿔소', icon: unitIcon('rhino', 40) }, { id: 'dog', label: '들개', icon: unitIcon('dog', 40) }, { id: 'chicken', label: '닭', icon: unitIcon('chicken', 40) }] },
-  ...(DEV ? [{ label: '도구', items: [{ id: 'dummy', label: '허수아비' }, { id: 'hit', label: '때리기' }] }] : []),
+  { label: tr('사람'), items: [{ id: 'soldier', label: tr('솔져'), icon: unitIcon('soldier', 40) }, { id: 'tanker', label: tr('방패병'), icon: unitIcon('tanker', 40) }, { id: 'viking', label: tr('바이킹'), icon: unitIcon('viking', 40) }] },
+  { label: tr('동물'), items: [{ id: 'ape', label: tr('고릴라'), icon: unitIcon('ape', 40) }, { id: 'rhino', label: tr('코뿔소'), icon: unitIcon('rhino', 40) }, { id: 'dog', label: tr('들개'), icon: unitIcon('dog', 40) }, { id: 'chicken', label: tr('닭'), icon: unitIcon('chicken', 40) }] },
+  ...(DEV ? [{ label: tr('도구'), items: [{ id: 'dummy', label: tr('허수아비') }, { id: 'hit', label: tr('때리기') }] }] : []),
 ], (id) => { tool = id; prevTool = id; setErase(false); });
 
 // 지우개 / 전체 비우기 (작은 아이콘 버튼)
@@ -76,14 +78,14 @@ const ICON = {
   erase: '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M8.5 19.5 3.8 14.8a1.6 1.6 0 0 1 0-2.3l8.4-8.4a1.6 1.6 0 0 1 2.3 0l5.7 5.7a1.6 1.6 0 0 1 0 2.3L12 19.5"/><path d="M8.5 19.5H21M7 9l8 8"/></svg>',
   clear: '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 12.2a1.6 1.6 0 0 0 1.6 1.4h6.8a1.6 1.6 0 0 0 1.6-1.4L18 7M9 7V4.6A.6.6 0 0 1 9.6 4h4.8a.6.6 0 0 1 .6.6V7"/></svg>',
 };
-eraseBtn = document.createElement('button'); eraseBtn.innerHTML = ICON.erase; eraseBtn.dataset.tip = '지우개'; eraseBtn.setAttribute('aria-label', '지우개');
-const clearBtn = document.createElement('button'); clearBtn.innerHTML = ICON.clear; clearBtn.dataset.tip = '전체 비우기'; clearBtn.setAttribute('aria-label', '전체 비우기');
+eraseBtn = document.createElement('button'); eraseBtn.innerHTML = ICON.erase; eraseBtn.dataset.tip = tr('지우개'); eraseBtn.setAttribute('aria-label', tr('지우개'));
+const clearBtn = document.createElement('button'); clearBtn.innerHTML = ICON.clear; clearBtn.dataset.tip = tr('전체 비우기'); clearBtn.setAttribute('aria-label', tr('전체 비우기'));
 const sndBtn = document.createElement('button');
 const SND = {
   on: '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9.5v5h3.5L12 18.5v-13L7.5 9.5H4z"/><path d="M15.5 9a4 4 0 0 1 0 6M18 6.5a7.5 7.5 0 0 1 0 11"/></svg>',
   off: '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9.5v5h3.5L12 18.5v-13L7.5 9.5H4z"/><path d="M16 9.5l5 5M21 9.5l-5 5"/></svg>',
 };
-function syncSnd() { const m = SFX.isMuted(); sndBtn.innerHTML = m ? SND.off : SND.on; sndBtn.dataset.tip = m ? '소리 켜기' : '소리 끄기'; sndBtn.setAttribute('aria-label', sndBtn.dataset.tip); }
+function syncSnd() { const m = SFX.isMuted(); sndBtn.innerHTML = m ? SND.off : SND.on; sndBtn.dataset.tip = tr(m ? '소리 켜기' : '소리 끄기'); sndBtn.setAttribute('aria-label', sndBtn.dataset.tip); }
 sndBtn.onclick = (e) => { SFX.unlock(e); SFX.setMuted(!SFX.isMuted()); syncSnd(); };
 syncSnd();
 tools2.append(eraseBtn, clearBtn, sndBtn);
