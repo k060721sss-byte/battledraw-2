@@ -6,6 +6,7 @@ import { resetUnitIds } from '../units/Unit.js';
 import { resetDodgeIds } from '../ai/Dodge.js';
 import { COST_MAX, UNIT_COST } from './cost.js';
 import { toast } from './share.js';
+import { tr, trf } from '../lang.js';
 import { DEFS } from '../units/defs.js';
 import { TIME_LIMIT } from './result.js';
 
@@ -36,11 +37,11 @@ export function createOnline({ world, cost, result, teams, nativeArena, setArena
   const bar = document.createElement('div'); bar.id = 'onl-bar';
   bar.innerHTML = '<b class="dot"></b><span class="who"></span><button type="button" class="x" aria-label="Leave">Leave</button>';
   document.body.appendChild(bar);
-  bar.querySelector('.x').onclick = () => { if (S.state === 'fight' && !S.peerGone && !confirm('대전을 나갈까요?')) return; leave(); };
+  bar.querySelector('.x').onclick = () => { if (S.state === 'fight' && !S.peerGone && !confirm(tr('대전을 나갈까요?'))) return; leave(); };
   const status = document.createElement('div'); status.id = 'onl-status';
   document.body.appendChild(status);
   function syncBar() { bar.classList.toggle('off', S.links === 0); }
-  const setStatus = (t) => { status.textContent = t || ''; status.classList.toggle('show', !!t); };
+  const setStatus = (t) => { status.textContent = t ? tr(t) : ''; status.classList.toggle('show', !!t); };
 
   function show(html) { panel.innerHTML = `<div class="card">${html}</div>`; panel.classList.add('show'); }
   function hide() { panel.classList.remove('show'); panel.innerHTML = ''; }
@@ -49,12 +50,12 @@ export function createOnline({ world, cost, result, teams, nativeArena, setArena
     S.state = 'menu';
     show(`
       <div class="ttl">Online <em>Cost Battle</em></div>
-      <p class="desc">코스트 ${COST_MAX} · 서로 안 보이게 ${PREP_TIME}초 배치 후 전투</p>
-      <button data-a="random" class="pri">아무나 매칭</button>
-      <button data-a="host">방 만들기</button>
-      <form class="join"><input inputmode="numeric" pattern="[0-9]*" maxlength="4" placeholder="방 코드 4자리" aria-label="방 코드"><button>입장</button></form>
-      <p class="err">${err || ''}</p>
-      <button data-a="close" class="ghost">닫기</button>`);
+      <p class="desc">${trf('코스트 {n} · 서로 안 보이게 {s}초 배치 후 전투', { n: COST_MAX, s: PREP_TIME })}</p>
+      <button data-a="random" class="pri">${tr('아무나 매칭')}</button>
+      <button data-a="host">${tr('방 만들기')}</button>
+      <form class="join"><input inputmode="numeric" pattern="[0-9]*" maxlength="4" placeholder="${tr('방 코드 4자리')}" aria-label="${tr('방 코드')}"><button>${tr('입장')}</button></form>
+      <p class="err">${err ? tr(err) : ''}</p>
+      <button data-a="close" class="ghost">${tr('닫기')}</button>`);
     const q = (a) => panel.querySelector(`[data-a=${a}]`);
     q('random').onclick = () => start('random');
     q('host').onclick = () => start('host');
@@ -64,7 +65,7 @@ export function createOnline({ world, cost, result, teams, nativeArena, setArena
     f.onsubmit = (e) => { e.preventDefault(); if (inp.value.length === 4) start('join', inp.value); else inp.focus(); };
   }
   function waiting(title, sub, extra = '') {
-    show(`<div class="spin"></div><div class="ttl sm">${title}</div>${sub ? `<p class="desc">${sub}</p>` : ''}${extra}<button data-a="cancel" class="ghost">취소</button>`);
+    show(`<div class="spin"></div><div class="ttl sm">${tr(title)}</div>${sub ? `<p class="desc">${tr(sub)}</p>` : ''}${extra}<button data-a="cancel" class="ghost">${tr('취소')}</button>`);
     panel.querySelector('[data-a=cancel]').onclick = () => { closeMatcher(); menu(); };
   }
 
@@ -96,14 +97,14 @@ export function createOnline({ world, cost, result, teams, nativeArena, setArena
       const c = await m.host();
       if (!c || S.state !== 'searching') return;
       const link = `${location.origin}${location.pathname}#room=${c}`;
-      waiting('친구를 기다리는 중', '이 코드를 알려주세요', `<div class="code">${c}</div><button data-a="copy">초대 링크 복사</button>`);
+      waiting('친구를 기다리는 중', '이 코드를 알려주세요', `<div class="code">${c}</div><button data-a="copy">${tr('초대 링크 복사')}</button>`);
       panel.querySelector('[data-a=copy]').onclick = async () => {
-        if (navigator.share && matchMedia('(pointer: coarse)').matches) { try { await navigator.share({ title: 'What If Wars', text: `방 코드 ${c} · 같이 붙자!`, url: link }); return; } catch (e) { if (e && e.name === 'AbortError') return; } }
-        try { await navigator.clipboard.writeText(link); toast('링크를 복사했어요'); } catch { prompt('링크를 복사하세요', link); }
+        if (navigator.share && matchMedia('(pointer: coarse)').matches) { try { await navigator.share({ title: 'What If Wars', text: trf('방 코드 {c} · 같이 붙자!', { c }), url: link }); return; } catch (e) { if (e && e.name === 'AbortError') return; } }
+        try { await navigator.clipboard.writeText(link); toast('링크를 복사했어요'); } catch { prompt(tr('링크를 복사하세요'), link); }
       };
       window.gtag?.('event', 'online_host');
     } else {
-      waiting(`방 ${code} 들어가는 중…`);
+      waiting(trf('방 {c} 들어가는 중…', { c: code }));
       m.join(code);
       window.gtag?.('event', 'online_join');
     }
@@ -129,7 +130,7 @@ export function createOnline({ world, cost, result, teams, nativeArena, setArena
     S.active = true;
     installDeterminism();
     onEnter();
-    bar.querySelector('.who').innerHTML = `<span class="l">ONLINE · </span>${S.myTeam === 0 ? '나 = 파랑' : '나 = 빨강'}`;
+    bar.querySelector('.who').innerHTML = `<span class="l">ONLINE · </span>${tr(S.myTeam === 0 ? '나 = 파랑' : '나 = 빨강')}`;
     bar.querySelector('.dot').style.background = teams[S.myTeam].color;
     bar.classList.add('show');
     cost.hidden = 1 - S.myTeam;
@@ -350,7 +351,7 @@ export function createOnline({ world, cost, result, teams, nativeArena, setArena
     ctx.fillStyle = teams[opp].color;
     ctx.fillText(S.oppList ? 'READY' : '?', cx, cy - 18);
     ctx.font = '600 17px Inter, system-ui, sans-serif'; ctx.fillStyle = '#6b6b74';
-    ctx.fillText(S.oppList ? '상대 준비 완료' : '상대 배치 중…', cx, cy + 18);
+    ctx.fillText(tr(S.oppList ? '상대 준비 완료' : '상대 배치 중…'), cx, cy + 18);
     ctx.restore();
   }
 

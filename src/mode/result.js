@@ -1,5 +1,6 @@
 // 잉크 모드 결과: 전멸하면 바로, 3분이 지나면 남은 유닛을 하나씩 세서 많은 쪽 승리
 import { unitIcon } from '../ui/icons.js';
+import { tr } from '../lang.js';
 import * as SFX from '../audio/Sfx.js';
 
 export const TIME_LIMIT = 180;
@@ -39,7 +40,7 @@ export function createResult(world, { el, teams, isOn, onReplay, onEdit, onNew, 
   // 카운트 숫자판 (화면 위쪽 가운데)
   const countEl = document.createElement('div'); countEl.id = 'count';
   const side = (t, i) => `<div class="side s${i}"><b class="dot" style="background:${t.color}"></b><span class="num"><i>0</i></span></div>`;
-  countEl.innerHTML = side(teams[0], 0) + '<div class="mid">시간 종료<small>남은 유닛</small></div>' + side(teams[1], 1);
+  countEl.innerHTML = side(teams[0], 0) + `<div class="mid">${tr('시간 종료')}<small>${tr('남은 유닛')}</small></div>` + side(teams[1], 1);
   document.body.appendChild(countEl);
   const countSides = [...countEl.querySelectorAll('.side')];
   const countNums = countSides.map((e) => e.querySelector('.num'));

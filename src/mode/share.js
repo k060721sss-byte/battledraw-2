@@ -1,3 +1,4 @@
+import { tr } from '../lang.js';
 // 대결 공유 링크: 편성(배치 묶음마다 종류·팀·위치)을 주소 #b= 뒤에 짧게 담는다. 서버 없음.
 // 결과는 열 때마다 새로 싸우므로 같은 편성이라도 달라질 수 있음.
 // 형식 v1: [버전 1바이트] + 묶음마다 [종류(하위 7비트)|팀(최상위 비트), x(0~255), y(0~255)]
@@ -49,16 +50,16 @@ export function readHash() {
 export async function shareLink(url) {
   window.gtag?.('event', 'share_battle');
   if (navigator.share && matchMedia('(pointer: coarse)').matches) {
-    try { await navigator.share({ title: 'What If Wars', text: '이 대결, 누가 이길까?', url }); return; } catch (e) { if (e && e.name === 'AbortError') return; }
+    try { await navigator.share({ title: 'What If Wars', text: tr('이 대결, 누가 이길까?'), url }); return; } catch (e) { if (e && e.name === 'AbortError') return; }
   }
   try { await navigator.clipboard.writeText(url); toast('링크를 복사했어요'); }
-  catch { prompt('링크를 복사하세요', url); }
+  catch { prompt(tr('링크를 복사하세요'), url); }
 }
 
 let toastEl = null, toastT = 0;
 export function toast(msg) {
   if (!toastEl) { toastEl = document.createElement('div'); toastEl.id = 'toast'; document.body.appendChild(toastEl); }
-  toastEl.textContent = msg;
+  toastEl.textContent = tr(msg);
   toastEl.classList.add('show');
   clearTimeout(toastT);
   toastT = setTimeout(() => toastEl.classList.remove('show'), 2200);
