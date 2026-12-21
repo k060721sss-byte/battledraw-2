@@ -13,8 +13,8 @@ export function createCost(world, { toggleEl, barEl, paletteEl, teams, onToggle 
   css.textContent = Object.entries(UNIT_COST).map(([id, c]) => `#palette.cost .units button[data-id="${id}"]::before{content:"${c}"}`).join('\n');
   document.head.appendChild(css);
 
-  // 남은 코스트 = 잉크: 동그란 병 안 팀 색 잉크가 남은 만큼 차 있고, 가운데 숫자
-  barEl.innerHTML = teams.map((t, i) => `<div class="g g${i}" style="--c:${t.color}"><em class="lag"></em><i class="ink"></i><span class="n">${COST_MAX}</span></div>`).join('');
+  // 남은 코스트 = 잉크: 동그란 병 안 검은 잉크가 남은 만큼 차 있고, 가운데 숫자
+  barEl.innerHTML = teams.map((t, i) => `<div class="g g${i}"><em class="lag"></em><i class="ink"></i><span class="n">${COST_MAX}</span></div>`).join('');
   const gauges = [...barEl.children].map((g) => ({ el: g, fill: g.querySelector('.ink'), lag: g.querySelector('.lag'), num: g.querySelector('.n') }));
   // 흔들림 클래스는 애니메이션이 끝나면 떼어 냄 (안 떼면 숫자가 계속 빨갛게 남음)
   for (const g of gauges) g.el.addEventListener('animationend', (e) => { if (e.target === g.el) g.el.classList.remove('no', 'spend'); });
