@@ -121,7 +121,7 @@ document.getElementById('vp').setAttribute('content','width=device-width, initia
   #cost .ink::after { content: ""; position: absolute; inset: 0; background: linear-gradient(90deg, rgba(255,255,255,.12), transparent 40%, rgba(0,0,0,.2)); }
   @keyframes inkwave { to { -webkit-mask-position: 20px 0; mask-position: 20px 0; } }
   #cost .g::after { content: ""; position: absolute; left: 22%; top: 12%; width: 22%; height: 14%; border-radius: 50%; background: rgba(255,255,255,.55); transform: rotate(-30deg); }
-  #cost .n { display: inline-block; font: 800 14px "Inter", system-ui, sans-serif; font-variant-numeric: tabular-nums; color: #fff; text-shadow: 0 0 3px #1c1c1f, 0 0 3px #1c1c1f, 0 0 2px #1c1c1f; }
+  #cost .n { display: inline-block; font: 600 13px "Inter", system-ui, sans-serif; font-variant-numeric: tabular-nums; color: #fff; text-shadow: 0 0 2px #1c1c1f, 0 0 2px #1c1c1f; }
   #cost .g.spend { animation: costspend .42s cubic-bezier(.3,.7,.4,1); }
   #cost .g.spend .n { animation: costnum .42s; }
   @keyframes costspend { 0% { transform: scale(1); } 15% { transform: scale(1.18) rotate(-6deg); } 30% { transform: scale(1.15) rotate(6deg); } 45% { transform: scale(1.1) rotate(-4deg); } 60% { transform: scale(1.06) rotate(2deg); } 80% { transform: scale(1.02) rotate(-1deg); } 100% { transform: scale(1); } }
