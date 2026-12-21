@@ -118,9 +118,17 @@ document.getElementById('vp').setAttribute('content','width=device-width, initia
   #cost .g1 { flex-direction: row-reverse; }
   #cost .dot { width: 7px; height: 7px; border-radius: 50%; flex: none; }
   #cost .bar { width: 64px; height: 4px; border-radius: 999px; background: #ececef; overflow: hidden; }
-  #cost .bar i { display: block; height: 100%; background: #1c1c1f; border-radius: 999px; transform-origin: left; transition: transform .25s cubic-bezier(.2,.8,.3,1); }
+  #cost .bar { position: relative; }
+  #cost .bar em { position: absolute; inset: 0; background: #ff6b6b; border-radius: 999px; transform-origin: left; transition: transform .35s cubic-bezier(.4,0,.6,1) .28s; }
+  #cost .g1 .bar em { transform-origin: right; }
+  #cost .bar i { position: relative; display: block; height: 100%; background: #1c1c1f; border-radius: 999px; transform-origin: left; transition: transform .25s cubic-bezier(.2,.8,.3,1); }
   #cost .g1 .bar i { transform-origin: right; }
   #cost .n { font: 700 13px "Inter", system-ui, sans-serif; min-width: 24px; text-align: center; font-variant-numeric: tabular-nums; color: #1c1c1f; }
+  #cost .g.spend { animation: costspend .42s cubic-bezier(.3,.7,.4,1); }
+  #cost .g.spend .n { animation: costnum .42s; }
+  @keyframes costspend { 0% { transform: scale(1); } 15% { transform: scale(1.14) rotate(-2deg); } 30% { transform: scale(1.12) rotate(2deg) translateX(2px); } 45% { transform: scale(1.09) rotate(-1.5deg) translateX(-2px); } 60% { transform: scale(1.06) rotate(1deg); } 80% { transform: scale(1.02) rotate(-.5deg); } 100% { transform: scale(1); } }
+  @keyframes costnum { 0%,30% { color: #f03e3e; transform: scale(1.18); } 100% { color: #1c1c1f; transform: scale(1); } }
+  #cost .n { display: inline-block; }
   #cost .g.no { animation: costno .4s; }
   #cost .g.no .n { color: #f03e3e; }
   @keyframes costno { 0%,100% { transform: translateX(0); } 20% { transform: translateX(-5px); } 40% { transform: translateX(5px); } 60% { transform: translateX(-3px); } 80% { transform: translateX(2px); } }

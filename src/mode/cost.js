@@ -14,8 +14,8 @@ export function createCost(world, { toggleEl, barEl, paletteEl, teams, onToggle 
   document.head.appendChild(css);
 
   // 남은 코스트: 팀 점 + 얇은 막대 + 숫자 (파랑은 왼쪽, 빨강은 오른쪽으로 마주 봄)
-  barEl.innerHTML = teams.map((t, i) => `<div class="g g${i}"><b class="dot" style="background:${t.color}"></b><span class="bar"><i></i></span><span class="n">${COST_MAX}</span></div>`).join('');
-  const gauges = [...barEl.children].map((g) => ({ el: g, fill: g.querySelector('.bar i'), num: g.querySelector('.n') }));
+  barEl.innerHTML = teams.map((t, i) => `<div class="g g${i}"><b class="dot" style="background:${t.color}"></b><span class="bar"><em></em><i></i></span><span class="n">${COST_MAX}</span></div>`).join('');
+  const gauges = [...barEl.children].map((g) => ({ el: g, fill: g.querySelector('.bar i'), lag: g.querySelector('.bar em'), num: g.querySelector('.n') }));
 
   const price = (type) => UNIT_COST[type] ?? 0;
   const teamOf = (x) => (x < world.midX ? 0 : 1);
@@ -44,6 +44,12 @@ export function createCost(world, { toggleEl, barEl, paletteEl, teams, onToggle 
     for (const u of units) { u.costGroup = g; u.cost = price(type); }
   };
   let sig = '';
+  const last = [COST_MAX, COST_MAX];
+  // 코스트가 줄면: 칸이 살짝 커지며 떨리고, 줄어든 만큼 막대가 잠깐 붉게 남았다가 따라 닳음
+  function spend(g) {
+    const el = g.el;
+    el.classList.remove('spend'); void el.offsetWidth; el.classList.add('spend');
+  }
   mode.update = () => {
     if (!mode.on) return;
     if (world.phase === 'prep') measure();
@@ -53,7 +59,10 @@ export function createCost(world, { toggleEl, barEl, paletteEl, teams, onToggle 
     gauges.forEach((g, i) => {
       const left = mode.left(i), hide = mode.hidden === i;
       g.num.textContent = hide ? '?' : left;
-      g.fill.style.transform = `scaleX(${hide ? 1 : left / COST_MAX})`;
+      const k = `scaleX(${hide ? 1 : left / COST_MAX})`;
+      g.fill.style.transform = k; g.lag.style.transform = k;
+      if (!hide && left < last[i]) spend(g);
+      last[i] = left;
       g.el.style.opacity = hide ? '.45' : '';
     });
   };
