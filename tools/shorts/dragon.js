@@ -51,7 +51,7 @@ dragon.draw = (g, al) => {
 };
 function hpBar(z, alpha) {
   if (!dragon.alive) return;
-  const { ox, oy } = dragon.interp(alpha), k = Math.max(0, dragon.hp / dragon.maxHp);
+  const { ox, oy } = dragon.interp(alpha), k = Math.max(0.05, dragon.hp / dragon.maxHp);   // 살아 있으면 끝이 조금은 보이게
   const w = 260 / z, h = 26 / z, b = 5 / z, x = dragon.x + ox, y = dragon.y + oy - (dragon.alt || 0) - dragon.H * 3;
   ctx.fillStyle = '#fff'; ctx.strokeStyle = '#1c1c1f'; ctx.lineWidth = b;
   ctx.beginPath(); ctx.roundRect(x - w / 2, y - h / 2, w, h, h / 2); ctx.fill(); ctx.stroke();
