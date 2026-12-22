@@ -29,7 +29,7 @@ const LEGS = {   // 뿌리(몸 기준), 발목 기준 위치, 뼈 길이, 굵기
 const DEPTH = 0.72;     // 몸이 길어 앞뒤 깊이는 조금 덜 누름
 const FAR_DX = 0.16;
 const MOUTH_X = 1.65;   // 몸 중심에서 입까지 앞쪽 거리 (×R, 불 뿜는 자세)
-const FL_DRAG = 1.4, FL_HIT = 0.22, FL_SHOW = 0.62;   // 불: 공기 저항 / 땅에 닿기까지 시간(초) / 수명 중 불꽃으로 보이는 비율 (뒤는 연기)   // 먼 쪽 다리는 살짝 앞으로 밀어 그림 (깊이감)
+const FL_DRAG = 1.4, FL_HIT = 0.22, FL_SHOW = 0.62, FL_SPREAD = 0.07, FL_LAND = 0.85;   // + 옆 퍼짐 비율 / 땅에 닿은 뒤 남는 속도   // 불: 공기 저항 / 땅에 닿기까지 시간(초) / 수명 중 불꽃으로 보이는 비율 (뒤는 연기)   // 먼 쪽 다리는 살짝 앞으로 밀어 그림 (깊이감)
 
 // ---- 자세 목표 (각도: 도). 마디별 굽힘 값은 시안 그대로 ----
 const IDLE = { neck: [-62, 22, 22, 12], head: -5, jaw: 6, tail: [-8, -5, 5, 8, 5, -4, -8], cdy: 0, hdy: 0, open: 0 };
@@ -444,10 +444,10 @@ export class Dragon extends Unit {
     const drift = (1 - Math.exp(-FL_DRAG * FL_HIT)) / FL_DRAG, cvx = (f * m[0] - V.x) * H / drift, cvy = -V.y * H / drift;
     while (this.fireAcc >= 1) {
       this.fireAcc -= 1;
-      const sp = spM * rnd(0.8, 1.2), side = rnd(-35, 35) * sc * (this.air ? 1.8 : 1);
+      const sp = spM * rnd(0.8, 1.2), side = rnd(-1, 1) * (35 * sc + sp * FL_SPREAD) * (this.air ? 1.4 : 1);   // 멀리 갈수록 옆으로 퍼짐 (한 점에만 떨어지지 않게)
       const p = { x: mx + rnd(-3, 3) * sc, y: my + 0.001 + rnd(-1, 1), z: mz + rnd(-3, 3) * sc,
         vx: f * ca * sp + this.vx + cvx, vy: side + ca * sp * slope + this.vy + cvy, vz: -sa * sp, gravity: -rnd(25, 45) * sc, maxLife: rnd(0.5, 0.95), size: rnd(7, 11) * sc };
-      const q = w.particles.spawn({ kind: 'custom', drawFn: drawFlame, k: 0, ...p, drag: FL_DRAG, bounce: 0, layer: 'top' });
+      const q = w.particles.spawn({ kind: 'custom', drawFn: drawFlame, k: 0, ...p, drag: FL_DRAG, bounce: 0, landK: FL_LAND, layer: 'top' });
       p.life = 0; p.f = f; p.blk = null; p.vis = q; if (q) q.src = p; this.flames.push(p);
     }
     if (Math.random() < dt * 24) {
@@ -473,7 +473,7 @@ export class Dragon extends Unit {
       F[n++] = p;
       p.x += p.vx * dt; p.y += p.vy * dt; p.z += p.vz * dt;
       p.vz -= p.gravity * dt;
-      if (p.z < 0) { p.z = 0; p.vz = 0; p.vx *= 0.6; p.vy *= 0.6; }
+      if (p.z < 0) { p.z = 0; p.vz = 0; p.vx *= FL_LAND; p.vy *= FL_LAND; }
       if (SHD && !p.blk && p.life < p.maxLife * FL_SHOW) for (const o of SHD) {
         const ax = (p.x - o.x) * o.facing;
         if (p.vx * o.facing >= 0 || ax < -0.1 * o.H || ax > o.radius + 0.3 * o.H || Math.abs(p.y - o.y) > o.radius * 1.4 || p.z > o.H * 1.05) continue;
@@ -499,7 +499,7 @@ export class Dragon extends Unit {
       let c = 0, f = 0;
       for (const p of F) {
         if (p.life >= p.maxLife * FL_SHOW || (p.blk && p.blk !== o)) continue;   // 방패에 막힌 불은 그 방패병에게만
-        const pr = p.size * 1.3;
+        const pr = flameR(p);   // 그려지는 불꽃 크기 그대로 (작게 잡으면 불이 몸에 겹쳐 보이는데도 안 맞음)
         if (Math.abs(p.x - o.x) < hw + pr && Math.abs(p.y - o.y) < hd + pr && p.z < oh + pr) { f += p.f; if (++c >= 2) break; }
       }
       if (c < 2) return;
@@ -955,6 +955,11 @@ function sprite(rgb) {   // 가운데 진하고 가장자리 투명한 둥근 �
   gr.addColorStop(0, `rgba(${rgb},1)`); gr.addColorStop(0.55, `rgba(${rgb},.5)`); gr.addColorStop(1, `rgba(${rgb},0)`);
   g.fillStyle = gr; g.fillRect(0, 0, 48, 48);
   return c;
+}
+// 불꽃이 눈에 보이는 반경 (drawFlame의 크기 식과 같음, 가장자리 투명한 부분 제외 0.7)
+function flameR(p) {
+  const t = p.life / p.maxLife;
+  return p.size * (0.8 + Math.sin(Math.min(1, t * 1.4) * Math.PI) * 1.8) * (1.2 - t * 0.3) * 0.7;
 }
 export function drawFlame(ctx, p, x, y, t) {
   if (!SPR) SPR = { fire: RAMP.map(sprite), smoke: sprite([52, 40, 40]) };
