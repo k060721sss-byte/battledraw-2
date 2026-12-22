@@ -2,7 +2,7 @@
 export function isFoe(u, o) {
   return u.team != null && o.team != null ? u.team !== o.team : faction(u) !== faction(o);
 }
-// 개인전에서의 편: 종류별. 악령은 영혼술사 편
+// 개인전에서의 편: 종류별. 악령은 영혼 주술사 편
 export const faction = (u) => (u.wraith ? 'soulmage' : u.type);
 
 // 목표 찾기(다른 종류 중 가장 가까운), 분리 힘

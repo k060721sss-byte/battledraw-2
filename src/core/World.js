@@ -48,7 +48,7 @@ export class World {
     this.bullets = new Bullets(this);
     this.bolts = new Bolts(this);
     this.grenades = new Grenades(this);
-    this.souls = new Souls(this);   // 영혼술사: 날아가는 영혼·악령
+    this.souls = new Souls(this);   // 영혼 주술사: 날아가는 영혼·악령
     this.wraiths = [];
     this.midX = 400;          // 팀 경계선 (main에서 화면 가운데로 갱신)
     this.battle = false;      // 양팀 모두 살아있는 상태를 한 번이라도 거쳤는지
@@ -113,7 +113,7 @@ export class World {
   start() { this.phase = 'fight'; this.time = 0; }
   get canStart() { return this.teamMode && this.phase === 'prep' && this.teamCount(0) > 0 && this.teamCount(1) > 0; }
   clear() { this.battle = false; this.time = 0; if (this.teamMode && !this.autoStart) this.phase = 'prep'; this.units.length = 0; this.particles.clear(); this.bullets.clear(); this.bolts.clear(); this.grenades.clear(); this.souls.clear(); }
-  // 마릿수엔 악령을 넣지 않음 (주인 영혼술사가 죽으면 함께 사라지므로 승패는 본체로 판정)
+  // 마릿수엔 악령을 넣지 않음 (주인 영혼 주술사가 죽으면 함께 사라지므로 승패는 본체로 판정)
   teamCount(team, type) { let n = 0; for (const u of this.units) if (u.team === team && u.alive && !u.wraith && (!type || u.type === type)) n++; return n; }
   count(type) { let n = 0; for (const u of this.units) if (u.type === type && u.alive && !u.wraith) n++; return n; }
 

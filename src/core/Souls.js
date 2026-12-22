@@ -2,10 +2,10 @@ import { DEFS } from '../units/defs.js';
 import { drawSoul, soulSpark, spiritBurst } from '../fx/wraith.js';
 import * as SFX from '../audio/Sfx.js';
 
-// 영혼: 아군이 죽으면 영혼이 나와 영혼술사(units/Soulmage.js)에게 날아가고, 영혼술사가 악령으로 되살림.
+// 영혼: 아군이 죽으면 영혼이 나와 영혼 주술사(units/Soulmage.js)에게 날아가고, 영혼 주술사가 악령으로 되살림.
 //  - 팀전: 같은 팀의 영혼만 / 개인전: 편이 없으므로 죽은 유닛 모두의 영혼
 //  - 악령: 원래 유닛에 wraith 표시를 단 것. 약해진 체력, 정해진 시간 뒤 사라짐, 겁이 없고 불에 안 탐, 다시 죽으면 끝
-//  - 주인 영혼술사가 죽으면 그 악령도 모두 사라짐
+//  - 주인 영혼 주술사가 죽으면 그 악령도 모두 사라짐
 //  defs의 soul: 악령 하나에 필요한 영혼 수 (기본 1, 닭 2, 0이면 영혼이 안 나옴)
 const RISE = 0.45, V0 = 130, VMAX = 620, ACC = 900;
 const FADE = 0.65;   // 악령이 흩어지는 시간(초)
@@ -27,7 +27,7 @@ export class Souls {
     this.list.push({ type: u.type, team: u.team, to: m, x: u.x, y: u.y, z: 0.35 * H + (u.alt || 0), px: u.x, py: u.y, pz: 0.35 * H + (u.alt || 0), vx: 0, vy: -40, v: V0, t: -0.3, ph: (u.id % 7), lost: 0, s: Math.max(4.5, Math.min(12, H * 0.15)) });
     m.incoming++;
   }
-  // 받을 영혼술사: 밀린 영혼이 적은 쪽, 같으면 가까운 쪽
+  // 받을 영혼 주술사: 밀린 영혼이 적은 쪽, 같으면 가까운 쪽
   pick(o) {
     let best = null, bs = Infinity;
     for (const m of this.world.ofType('soulmage')) {
@@ -37,7 +37,7 @@ export class Souls {
     }
     return best;
   }
-  // 영혼술사가 죽음: 그 악령을 모두 흩어지게 함
+  // 영혼 주술사가 죽음: 그 악령을 모두 흩어지게 함
   release(m) { for (const u of this.world.units) if (u.wraith && u.owner === m && u.alive) u.setState('dying'); }
 
   update(dt) {

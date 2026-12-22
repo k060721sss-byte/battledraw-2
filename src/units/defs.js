@@ -412,7 +412,7 @@ export const DEFS = {
   soulmage: {
     soul: 0,
     fireResist: 0.4,
-    name: '영혼술사',
+    name: '영혼 주술사',
     ranged: true,        // 방패병 호위 대상
     height: 66,          // 발밑~머리뼈 (뿔은 이보다 위로 나옴). 솔져(60)보다 조금 큼
     hover: 0.045,        // ×H, 떠 있는 높이

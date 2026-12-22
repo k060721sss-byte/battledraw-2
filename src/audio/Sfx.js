@@ -322,7 +322,7 @@ export function grenadeBoom(x) {
   noise(d, { f0: 1500, f1: 140, dur: 0.38, gain: 0.75 });
 }
 
-// 영혼술사: 영혼이 빨려 듦(짧은 한숨) / 악령 되살리기(낮게 차오르는 울림) / 혼불 쏘기·맞음
+// 영혼 주술사: 영혼이 빨려 듦(짧은 한숨) / 악령 되살리기(낮게 차오르는 울림) / 혼불 쏘기·맞음
 export function soulAbsorb(x) {
   if (!gate('soulin', 2, 0.09)) return;
   if (sample('soul_absorb', x)) return;

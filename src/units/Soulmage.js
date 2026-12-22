@@ -33,7 +33,7 @@ const POSE = {
 };
 const LEN = 0.46, TAIL = 0.42;   // 손에서 지팡이 끝까지 위·아래 (×H)
 
-// 영혼술사: 사슴 머리뼈를 쓴 주술사. 아군 뒤에 떠다니며 죽은 아군의 영혼을 모아 악령으로 되살림 (영혼·악령은 core/Souls.js).
+// 영혼 주술사: 사슴 머리뼈를 쓴 주술사. 아군 뒤에 떠다니며 죽은 아군의 영혼을 모아 악령으로 되살림 (영혼·악령은 core/Souls.js).
 //  영혼이 없을 땐 약한 혼불을 쏨. 본체는 약하고 느려서 적이 붙으면 물러남
 export class Soulmage extends Unit {
   constructor(world, x, y) {
