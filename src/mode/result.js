@@ -4,7 +4,7 @@ import { tr } from '../lang.js';
 import * as SFX from '../audio/Sfx.js';
 
 export const TIME_LIMIT = 180;
-const KINDS = ['ape', 'rhino', 'viking', 'tanker', 'soldier', 'dog', 'chicken', 'dragon'];
+const KINDS = ['ape', 'rhino', 'viking', 'tanker', 'soldier', 'grenadier', 'ballista', 'dog', 'chicken', 'dragon'];
 
 export function createResult(world, { el, teams, isOn, onReplay, onEdit, onNew, onShare, online = () => null, onNext, onLeave }) {
   const res = { frozen: false, snapshot: null };

@@ -13,6 +13,7 @@ export const MORALE = {
   closeR: 2.5,      // ×H, 적이 이 안에 있으면
   close: 10,        // 초당 공포
   decay: 5,         // 초당 자연 감소
+  calm: 45,         // 초당, 적이 하나도 없을 때 (이긴 뒤에도 한참 도망 다니지 않게)
   recover: 30,      // 이 아래 + 위협과 safeR 이상 떨어지면 복귀
   safeR: 6,         // ×H
   threatR: 8,       // ×H, 위협으로 보는 거리
@@ -82,12 +83,12 @@ export function updateMorale(u, dt, out) {
   if (charger && u.chargeSeen !== charger) addFear(u, M.charged);
   u.chargeSeen = charger;
   if (!u.lowHpSeen && u.hp < u.maxHp * M.lowHpK) { u.lowHpSeen = true; addFear(u, M.lowHp); }
-  if (!u.fearImmune) {
+  if (!u.fearImmune && nearest < M.safeR * 2 * H) {   // 적이 없거나 아주 멀면 옮지 않음 (도망치던 아군끼리 서로 겁을 옮겨 영영 못 돌아오는 것 방지)
     let fl = false;
     u.world.grid.query(u.x, u.y, M.allyR * H, (o) => { if (o !== u && o.alive && o.fleeing) fl = true; });
     if (fl) addFear(u, M.contagion * dt);
   }
-  u.fear = Math.max(0, u.fear - M.decay * dt);
+  u.fear = Math.max(0, u.fear - (near2 === Infinity ? M.calm : M.decay) * dt);
 
   if (!u.fleeing) {
     if (!u.neverFlee && u.cornerCD <= 0 && u.fear > u.fearLimit && nearest < M.threatR * H) u.fleeing = true;

@@ -1,7 +1,7 @@
 // 코스트 모드: 팀마다 코스트 100 안에서 배치 (지우면 돌려받음, 전투 시작 후엔 잠금)
 // 가격은 한 번 배치(클릭) 기준. 들개(3마리)·닭(5마리)도 한 번에 한 값.
 export const COST_MAX = 100;
-export const UNIT_COST = { soldier: 2, chicken: 2, dog: 4, viking: 5, tanker: 3, ape: 10, rhino: 15, dragon: 90 };
+export const UNIT_COST = { soldier: 2, grenadier: 5, ballista: 10, chicken: 2, dog: 4, viking: 5, tanker: 3, ape: 10, rhino: 15, dragon: 90 };
 
 let gid = 0;
 
@@ -61,7 +61,8 @@ export function createCost(world, { toggleEl, barEl, paletteEl, teams, onToggle 
     gauges.forEach((g, i) => {
       const left = mode.left(i), hide = mode.hidden === i;
       g.num.textContent = hide ? '?' : left;
-      const k = `translateY(${hide ? 0 : (1 - left / COST_MAX) * 100}%)`;
+      // 다 썼으면(0) 윗면 물결(::before)까지 병 밖으로 완전히 내려보냄
+      const k = hide ? 'translateY(0)' : left <= 0 ? 'translateY(calc(100% + 12px))' : `translateY(${(1 - left / COST_MAX) * 100}%)`;
       g.fill.style.transform = k; g.lag.style.transform = k;
       if (!hide && left < last[i]) spend(g);
       last[i] = left;

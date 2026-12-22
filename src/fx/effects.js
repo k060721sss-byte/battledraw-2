@@ -72,10 +72,11 @@ function drawFeather(ctx, p, x, y, t) {
 }
 
 // --- 솔져(소총) 효과 ---
-export function muzzleFlash(P, x, y, z, dir, scale = 1) {
+// (dir, diry): 총구가 향한 화면 방향
+export function muzzleFlash(P, x, y, z, dir, scale = 1, diry = 0) {
   P.spawn({ kind: 'flash', x, y: y + 0.01, z, size: 7 * scale, maxLife: 0.07, rot: nativeRandom() * 6, dir });
   for (let i = 0; i < 2; i++) {
-    P.spawn({ kind: 'dust', x, y, z, vx: dir * R(40, 90), vy: R(-6, 6), vz: R(5, 25), drag: 5, size: R(2, 3.5) * scale, sizeVel: R(8, 14),
+    P.spawn({ kind: 'dust', x, y, z, vx: dir * R(40, 90), vy: diry * R(40, 90) + R(-6, 6), vz: R(5, 25), drag: 5, size: R(2, 3.5) * scale, sizeVel: R(8, 14),
       maxLife: R(0.3, 0.5), color: '#ddd8cf' });
   }
 }
@@ -91,6 +92,34 @@ export function shell(P, x, y, z, dir) {
 export function helmetProp(P, x, y, z, vx, color, scale = 1) {
   return P.spawn({ kind: 'helmet', x, y, z, vx, vy: R(-15, 15), vz: R(140, 200), gravity: 900, bounce: 0.35,
     rot: 0, rotVel: R(-10, 10), maxLife: 1e9, size: scale, color, layer: 'ground' });
+}
+
+// 수류탄 폭발 (r: 피해 반경): 번쩍 → 뭉게뭉게 불덩이가 연기로 → 바닥에 그을음
+export function explosion(P, x, y, r) {
+  P.spawn({ kind: 'custom', drawFn: drawScorch, x, y, size: r * 0.55, maxLife: 5, layer: 'ground' });
+  P.spawn({ kind: 'ring', x, y, size: r * 0.4, sizeVel: r * 2.4, maxLife: 0.25, layer: 'ground' });
+  for (let i = 0; i < 6; i++) {
+    const a = (i / 6) * Math.PI * 2 + R(-0.3, 0.3), s = r * R(0.9, 1.5);
+    P.spawn({ kind: 'custom', drawFn: drawBlast, x, y: y + 0.01, z: r * 0.12, vx: Math.cos(a) * s, vy: Math.sin(a) * s * 0.4, vz: r * R(0.5, 1.5),
+      drag: 4, size: r * R(0.2, 0.3), sizeVel: r * 0.18, maxLife: R(0.42, 0.62) });
+  }
+  P.spawn({ kind: 'flash', x, y: y + 0.02, z: r * 0.25, size: r * 0.62, maxLife: 0.09, rot: R(0, 6), dir: 1 });
+  for (let i = 0; i < 7; i++) {
+    P.spawn({ kind: 'pebble', x, y, z: 3, vx: R(-170, 170), vy: R(-60, 60), vz: R(110, 260), gravity: 700, bounce: 0.3,
+      size: R(1.6, 3), maxLife: R(0.5, 0.9), color: '#7d715c' });
+  }
+}
+// 불덩이 한 뭉치: 노랑 → 주황 → 회색 연기로 식으며 작아짐
+function drawBlast(ctx, p, x, y, t) {
+  const r = p.size * (t < 0.55 ? 1 : 1 - (t - 0.55) / 0.45);
+  if (r <= 0.3) return;
+  ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2);
+  ctx.fillStyle = t < 0.16 ? '#fff0a8' : t < 0.32 ? '#ffb43a' : t < 0.46 ? '#e8692c' : '#6d655d';
+  ctx.fill(); ctx.lineWidth = 2; ctx.strokeStyle = OUT; ctx.stroke();
+}
+function drawScorch(ctx, p, x, y, t) {
+  ctx.globalAlpha = 0.2 * (1 - t); ctx.fillStyle = '#2a211a';
+  ctx.beginPath(); ctx.ellipse(x, y, p.size, p.size * 0.42, 0, 0, Math.PI * 2); ctx.fill();
 }
 
 const OUT = '#1a1a1a';
@@ -210,14 +239,16 @@ export function drawStrawHat(ctx, x, y, s, color) {
 }
 
 // 헬멧: 반원 돔 + 챙 (s = 1이면 키 48 솔져 크기)
-export function drawHelmet(ctx, x, y, s, color) {
+// v(보는 방향)를 주면 챙이 그쪽으로 나옴: 정면이면 가운데가 살짝 내려오고, 뒷면이면 올라감
+export function drawHelmet(ctx, x, y, s, color, v = null) {
+  const c = v ? v.c : 1, n = v ? v.n : 0, R = (7.8 + 0.4 * c) * s, L = (7.8 - 0.4 * c) * s, sag = (n > 0 ? 2.2 : 0.9) * n * s;
   ctx.lineWidth = 2.4; ctx.strokeStyle = OUT; ctx.fillStyle = color; ctx.lineJoin = 'round';
   ctx.beginPath();
   ctx.moveTo(x - 6.4 * s, y + 0.5 * s);
   ctx.arc(x, y + 0.5 * s, 6.4 * s, Math.PI, 0);
-  ctx.lineTo(x + 8.2 * s, y + 1.2 * s);
-  ctx.lineTo(x + 8.2 * s, y + 2.4 * s);
-  ctx.lineTo(x - 7.4 * s, y + 2.4 * s);
+  ctx.lineTo(x + R, y + 1.2 * s);
+  ctx.lineTo(x + R, y + 2.4 * s);
+  ctx.quadraticCurveTo(x, y + 2.4 * s + sag * 1.6, x - L, y + 2.4 * s);
   ctx.closePath(); ctx.fill(); ctx.stroke();
 }
 

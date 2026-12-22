@@ -1,7 +1,8 @@
 import { Unit } from './Unit.js';
 import { charColors } from '../ai/Burn.js';
 import { Spring } from '../anim/Spring.js';
-import { solve2 } from '../anim/IK.js';
+import { View, PoseMix, legIK, armIK, reachDown, nearFoot } from '../anim/View.js';
+import { OUT, OW, seg, limb, hand, boot, backHair } from './parts.js';
 import { Gait } from '../anim/Gait.js';
 import { clamp, lerp } from '../anim/Ease.js';
 import { dodge } from '../ai/Dodge.js';
@@ -10,11 +11,22 @@ import { findTarget, separation, isFoe, effR } from '../ai/Steering.js';
 import * as FX from '../fx/effects.js';
 import * as SFX from '../audio/Sfx.js';
 
-const OUT = '#1a1a1a';
-const OW = 3.2;
 const AX = 1.35;               // 도끼날 크기 (시안 v3 확정)
 const rnd = (a, b) => a + Math.random() * (b - a);
 const sep = { x: 0, y: 0 };
+// 상태별 자세 (단위 H, 어깨 기준). x·y·s = 아래쪽 손(앞·아래·오른쪽), a = 도끼 자루 기울기(-π/2 = 위), side = 자루가 바깥으로 비낀 정도,
+//  ab·sb = 등을 보일 때의 a·side (도끼가 몸에 가리지 않게), lean = 상체 숙임, hip = 무릎 굽힘, head = 고개, st = 앞뒤로 벌린 발
+const POSE = {
+  carry: { x: 0.11, y: 0.18, s: 0.05, a: -2.2, side: 0.5, lean: 0, hip: 0, head: 0, st: 0 },         // 어깨에 멤
+  run: { x: 0.12, y: 0.15, s: 0.05, a: -2.4, side: 0.5, lean: 0.3, hip: 0.03, head: -0.1, st: 0 },
+  guard: { x: 0.13, y: 0.17, s: 0.03, a: -1.0, side: 0.25, lean: 0.12, hip: 0.035, head: 0.05, st: 0.8 },   // 틈 보기: 도끼를 앞에 세워 잡음
+  raised: { x: -0.03, y: -0.25, s: 0.02, a: -2.75, side: 0.2, ab: -1.95, sb: 0.3, lean: -0.14, hip: 0.02, head: -0.1, st: 1 },  // 머리 위로 치켜듦
+  down: { x: 0.24, y: 0.1, s: 0.0, a: 0.55, side: 0.12, ab: 0.3, sb: 0.6, lean: 0.44, hip: 0.07, head: 0.05, st: 1.3 },       // 내려찍어 박힘
+  hit: { x: 0.08, y: 0.17, s: 0.05, a: -1.8, side: 0.5, lean: -0.2, hip: 0.03, head: -0.2, st: 0.8 },
+  stun: { x: 0.13, y: 0.25, s: 0.05, a: 0.95, side: 0.2, lean: 0.24, hip: 0.07, head: 0.4, st: 0.5 },       // 도끼를 땅에 늘어뜨리고 비틀
+};
+for (const k in POSE) { const p = POSE[k]; p.ab ??= p.a; p.sb ??= p.side; }
+const mixP = (p, q, k, o) => { for (const i in q) o[i] = lerp(p[i], q[i], k); return o; };
 const ease = (k) => 0.5 - 0.5 * Math.cos(Math.PI * clamp(k, 0, 1));
 
 // 바이킹: 뿔투구 + 큰 양손도끼. 빠르게 뛰어다니며 머리 위에서 내려찍기 (느리지만 강함, 앞쪽 여러 명)
@@ -22,6 +34,8 @@ export class Viking extends Unit {
   constructor(world, x, y) {
     super(world, 'viking', x, y);
     const H = (this.H = this.def.height * this.variance.scale);
+    this.view = new View(this.facing);
+    this.pose = new PoseMix(POSE.carry);
     this.L = { l1: 0.22 * H, l2: 0.22 * H, a1: 0.165 * H, a2: 0.165 * H };
     this.gait = new Gait([
       { id: 'legN', kind: 'leg', near: true, group: 0 },
@@ -46,8 +60,17 @@ export class Viking extends Unit {
   setStateKeep(s) { if (this.state !== s) this.setState(s); }
 
   ideal(l) {
-    const H = this.H;
-    return { x: this.x + this.vx * 0.13 + this.facing * (l.near ? 0.02 : -0.02) * H, y: this.y + this.vy * 0.13 + (l.near ? 0.02 : -0.02) * H };
+    const H = this.H, v = this.view, n = l.near ? 1 : -1, sx = -n * 0.1 * this.pose.v.st * H, ss = n * 0.055 * H;
+    const k = Math.min(1, 0.16 * H / (Math.hypot(this.vx, this.vy) * 0.13 + 0.01));   // 뛰어들 때 발이 몸보다 너무 앞서지 않게
+    return { x: this.x + this.vx * 0.13 * k + v.gx(sx, ss), y: this.y + this.vy * 0.13 * k + v.gy(sx, ss) };
+  }
+  // 보는 방향: 싸우는 거리면 적, 아니면 가는 쪽
+  turn(dt) {
+    const v = this.view, t = this.target, sp = Math.hypot(this.vx, this.vy);
+    if (this.state === 'hit') v.to(dt, v.t, 13);
+    else if (t && t.alive && (this.attacking || Math.hypot(t.x - this.x, t.y - this.y) < 2.2 * this.H)) v.look(dt, t.x - this.x, t.y - this.y);
+    else if (sp > 10) v.look(dt, this.vx, this.vy);
+    else v.look(dt, 0, 0);
   }
 
   update(dt) {
@@ -151,6 +174,7 @@ export class Viking extends Unit {
       this.starT = 0.7; FX.stars(this.world.particles, this, this.H * 1.2);
     }
 
+    this.turn(dt);
     // --- 걸음 ---
     const speed = Math.hypot(this.vx + this.kx, this.vy + this.ky);
     const runK = clamp((speed - d.speed * 0.8) / (d.runSpeed * 0.5), 0, 1);
@@ -187,14 +211,14 @@ export class Viking extends Unit {
         if (sh) o.shieldHits += d.shieldBonus;
         o.takeHit(d.damage * (o.type === 'ape' ? d.vsApe ?? 1 : 1) * rnd(0.9, 1.1), o.x - this.x || f, (o.y - this.y) * 0.3, d.knock * (o.fleeing ? 1.4 : 1));
         if (sh && !o.blocked && o.shieldOn) o.shieldHits -= d.shieldBonus;
-        if (o.alive && !o.blocked && o.type === 'soldier') o.stun?.(d.stun);
+        if (o.alive && !o.blocked && (o.type === 'soldier' || o.type === 'ballista' || o.type === 'grenadier')) o.stun?.(d.stun);
         o.freeze = 4;
         hit++;
       }
     }
-    const bx = this.x + f * R * 0.85;
-    FX.dust(w.particles, bx, this.y, hit ? 6 : 9, 1.0);
-    FX.impact(w.particles, bx, this.y + 0.002, 0.08 * H, H / 36);
+    const bx = this.x + this.view.gx(R * 0.85), by = this.y + this.view.gy(R * 0.85);
+    FX.dust(w.particles, bx, by, hit ? 6 : 9, 1.0);
+    FX.impact(w.particles, bx, by + 0.002, 0.08 * H, H / 36);
     if (hit) this.freeze = 4;
     w.camera.shake(hit ? 4.5 : 2);
     SFX.axeChop(bx, hit);
@@ -249,70 +273,70 @@ export class Viking extends Unit {
     }
     if (t > 2.6) this.alpha = Math.max(0, 1 - (t - 2.6) / 0.8);
     if (t > 3.4) this.remove = true;
+    this.view.side(dt, this.facing, 22);
     this.gait.update(dt, (l) => this.ideal(l), { enabled: false, liftH: 0 });
     this.computePose(dt);
   }
 
-  // 로컬 좌표(앞 = +x, 위 = -y, 원점 = 발밑)
+  // 몸 기준 좌표(앞 x, 아래 y, 오른쪽 s)로 자세를 잡고 보는 방향(view)으로 돌려 화면 좌표(P)로 바꿈
   computePose(dt) {
-    const H = this.H, P = this.P, L = this.L, d = this.def;
-    const dying = this.state === 'dying';
+    const H = this.H, P = this.P, L = this.L, d = this.def, v = this.view;
+    const st = this.state, ts = this.stateTime, dying = st === 'dying', stun = st === 'hit' && this.stunDur > 0;
     const speed = Math.hypot(this.vx, this.vy);
     const moveK = dying ? 0 : clamp(speed / d.speed, 0, 1);
     const runK = (this.runK = clamp(this.sRun.update(dt, dying || this.attacking ? 0 : clamp((speed - d.speed * 0.8) / (d.runSpeed * 0.5), 0, 1)), 0, 1));
-    const st = this.state, ts = this.stateTime;
-    // 공격 진행: 0 = 평소, 들기 → 내려찍기
-    let atkLean = 0, pose = null;
-    const raised = { x: -0.03 * H, y: -0.25 * H, a: -2.75 };
-    const down = { x: 0.24 * H, y: 0.1 * H, a: 0.55 };
-    const base = {
-      x: lerp(0.11, 0.12, runK) * H, y: lerp(0.18, 0.15, runK) * H + Math.sin(this.time * 14) * 0.02 * H * runK,
-      a: lerp(-2.2, -2.4, runK) + Math.sin(this.time * 14) * 0.12 * runK,
-    };
-    const mix = (p, q, k) => ({ x: lerp(p.x, q.x, k), y: lerp(p.y, q.y, k), a: lerp(p.a, q.a, k) });
-    if (st === 'windup') { const k = ease(ts / d.windup); pose = mix(base, raised, k); atkLean = -0.14 * k; }
-    else if (st === 'strike') { const k = clamp(ts / d.strike, 0, 1) ** 2; pose = mix(raised, down, k); atkLean = lerp(-0.14, 0.4, k); }
-    else if (st === 'recover') { const k = ease((ts / d.recover - 0.35) / 0.65); pose = mix(down, base, k); atkLean = lerp(0.4, 0, k); }
-    else pose = base;
-    if (dying) pose = { x: 0.15 * H, y: 0.05 * H, a: -0.6 };
+    // 공격은 정해진 시간표대로: 들기 → 내려찍기 → 박힘 → 다시 앞에 세워 잡기. 나머지는 상태별 자세로 부드럽게
+    const q = this.pose.v;
+    if (st === 'windup') { if (ts < 0.02 || !this.p0) this.p0 = { ...q }; mixP(this.p0, POSE.raised, ease(ts / d.windup), q); }
+    else if (st === 'strike') { const k = clamp(ts / d.strike, 0, 1); mixP(POSE.raised, POSE.down, k * k, q); }
+    else if (st === 'recover') mixP(POSE.down, POSE.guard, ease((ts / d.recover - 0.35) / 0.65), q);
+    else {
+      const t = this.target, near = t && t.alive && Math.hypot(t.x - this.x, t.y - this.y) < 2.2 * H;
+      this.p0 = null;
+      this.pose.to(dt, dying || stun ? POSE.stun : st === 'hit' ? POSE.hit : runK > 0.4 ? POSE.run : near ? POSE.guard : POSE.carry, st === 'hit' ? 15 : 9);
+    }
     P.front = st === 'strike' || (st === 'recover' && ts < d.recover * 0.6);
 
+    const sway = stun ? Math.sin(this.time * 4) : 0, breath = (1 - moveK) * Math.sin(this.time * 2.1) * 0.007 * H, rw = Math.sin(this.time * 14) * runK;
     const bob = this.sBob.update(dt, 0);
-    const lean = this.sLean.update(dt, moveK * 0.12 + runK * 0.3 + atkLean);
+    const lean = this.sLean.update(dt, moveK * 0.12 + q.lean + sway * 0.1);
     let lift = 0;
     for (const l of this.gait.limbs) lift = Math.max(lift, l.lift);
-    let hipY = -0.43 * H + 0.02 * H * moveK + 0.03 * H * runK + bob * 0.03 - lift * 0.12;
-    if (st === 'strike' || st === 'recover') hipY += 0.04 * H * (P.front ? 1 : 0);
-    if (dying) hipY += Math.min(1, this.stateTime / 0.15) * 0.07 * H;
-    P.hip = { x: 0.0, y: hipY };
-    P.lean = lean;
-    const sl = Math.sin(lean), cl = Math.cos(lean);
-    const tl = 0.29 * H;
-    P.neck = { x: P.hip.x + sl * tl, y: P.hip.y - cl * tl };
-    P.S = { x: P.hip.x + sl * tl * 0.85, y: P.hip.y - cl * tl * 0.85 };
+    const lie = this.deathA / 1.5, hx = -0.02 * q.st * H;
+    let hipY = -0.43 * H + 0.02 * H * moveK + bob * 0.03 - lift * 0.12 + (dying ? 0 : q.hip * H);
+    if (dying) hipY += Math.min(1, ts / 0.15) * 0.07 * H * (1 - lie);
+    else hipY = reachDown(v.gx(hx), hipY + v.gy(hx), this.gait.limbs.map((l) => [...nearFoot(l.x - this.x, l.y - this.y, 0.32 * H), l.lift]), L.l1 + L.l2, 0.13 * H) - v.gy(hx);
+    const sl = Math.sin(lean), cl = Math.cos(lean), tl = 0.29 * H;
+    P.hip = v.p(hx, hipY); P.neck = v.p(hx + sl * tl, hipY - cl * tl + breath);
+    P.tilt = Math.atan2(P.neck.x - P.hip.x, P.hip.y - P.neck.y);
+    P.long = Math.hypot(P.neck.x - P.hip.x, P.neck.y - P.hip.y) / tl;     // 숙인 채 앞뒤를 보면 몸통이 짧아 보임
+    const S = { x: hx + sl * tl * 0.85, y: hipY - cl * tl * 0.85 + breath };
     const hy = this.sHead.update(dt, lean);
-    const hd = lean * 0.5 + (hy - lean) * 0.8 + (dying ? 0.4 : 0);
-    P.headA = hd;
-    P.head = { x: P.neck.x + Math.sin(hd) * 0.12 * H, y: P.neck.y - Math.cos(hd) * 0.12 * H };
+    const hd = lean * 0.5 + (hy - lean) * 0.8 + (dying ? 0.1 : q.head + sway * 0.12);
+    P.headA = hd * v.c;
+    P.head = v.p(hx + sl * tl + Math.sin(hd) * 0.12 * H, hipY - cl * tl + breath - Math.cos(hd) * 0.12 * H);
 
-    // 도끼: G = 아래 손 위치, a = 자루 방향
-    const S = P.S;
-    const G = { x: S.x + pose.x, y: S.y + pose.y };
-    const ux = Math.cos(pose.a), uy = Math.sin(pose.a);
-    P.G = G; P.au = { x: ux, y: uy };
-    const hF = { x: G.x + ux * 0.15 * H, y: G.y + uy * 0.15 * H };
-    const armN = solve2(S.x, S.y, G.x, G.y, L.a1, L.a2, 1, {});
-    const SF = { x: S.x - 0.03 * H, y: S.y };
-    const armF = solve2(SF.x, SF.y, hF.x, hF.y, L.a1, L.a2, 1, {});
-    P.armN = { s: S, e: { x: armN.jx, y: armN.jy }, h: { x: armN.ex, y: armN.ey } };
-    P.armF = { s: SF, e: { x: armF.jx, y: armF.jy }, h: { x: armF.ex, y: armF.ey } };
+    // 도끼: G = 아래 손, u = 자루 방향 (보는 쪽으로 향하면 짧아 보임)
+    const an = Math.abs(v.n), bk = Math.max(0, -v.n);
+    const ang = lerp(q.a, q.ab, bk) + rw * 0.12 + sway * 0.06, side = lerp(q.side * an, q.sb, bk), cs = Math.cos(side);
+    const ux = Math.cos(ang) * cs, uy = Math.sin(ang) * cs, us = Math.sin(side);
+    const G = { x: S.x + q.x * H, y: S.y + (q.y + 0.02 * rw) * H, s: q.s * H };
+    P.G = v.p(G.x, G.y, G.s);
+    P.au = v.p(ux, uy, us);
+    let hN = G, hF = { x: G.x + ux * 0.15 * H, y: G.y + uy * 0.15 * H, s: G.s + us * 0.15 * H };
+    if (dying) {
+      const k = Math.min(1, ts / 0.35);
+      hN = { x: S.x + 0.15 * H, y: S.y + lerp(0.05, 0.17, k) * H, s: 0.03 * H };
+      hF = { x: S.x + lerp(0.2, -0.06, k) * H, y: S.y - 0.31 * k * H, s: -0.09 * H };
+    }
+    P.armN = armIK(v, { x: S.x, y: S.y, s: 0.1 * H }, hN, L.a1, L.a2, 0.45);
+    P.armF = armIK(v, { x: S.x - 0.02 * H, y: S.y, s: -0.1 * H }, hF, L.a1, L.a2, -0.45);
 
     for (const key of ['N', 'F']) {
-      const l = this.legs[key], f = this.facing;
-      const fx = (l.x - this.x) * f, fy = l.y - this.y - l.lift;
-      const hip = { x: P.hip.x + (key === 'N' ? 0.01 : -0.01) * H, y: P.hip.y };
-      const o = solve2(hip.x, hip.y, fx, fy, L.l1, L.l2, -1, {});
-      P['leg' + key] = { h: hip, k: { x: o.jx, y: o.jy }, f: { x: o.ex, y: o.ey } };
+      const l = this.legs[key], n = key === 'N' ? 1 : -1, hip = v.p(hx, hipY, n * 0.05 * H);
+      let [fx, fy] = nearFoot(l.x - this.x, l.y - this.y, 0.32 * H); fy -= l.lift;
+      if (dying) { const g = v.p(hx + (n > 0 ? 0.05 : -0.02) * H, hipY + (n > 0 ? 0.37 : 0.43) * H, 0), k = Math.min(1, lie * 1.2); fx = lerp(fx, g.x, k); fy = lerp(fy, g.y, k); }
+      P['leg' + key] = legIK(v, hip, fx, fy, L.l1, L.l2);
     }
   }
 
@@ -341,51 +365,68 @@ export class Viking extends Unit {
     ctx.save();
     ctx.globalAlpha = this.alpha;
     ctx.translate(this.x + ox, this.y + oy);
-    ctx.scale(this.facing, 1);
-    if (this.deathA) ctx.rotate(-this.deathA);
+    if (this.deathA) ctx.rotate(-this.deathA * this.facing);
     ctx.lineCap = 'round'; ctx.lineJoin = 'round';
 
-    const legW = 0.12 * H, armW = 0.085 * H;
-    // 먼 다리
-    limb(ctx, P.legF, legW, col('pantsFar'));
-    boot(ctx, P.legF, H, col('boot'));
-    // 평소엔 도끼가 몸 뒤(어깨에 멤), 내려찍을 땐 몸 앞
-    if (this.hasAxe && !P.front) drawAxe(ctx, P.G, P.au, H, col('wood'), col('steel'));
-    limb(ctx, { h: P.armF.s, k: P.armF.e, f: P.armF.h }, armW, col('tunicFar'));
-    hand(ctx, P.armF.h, H, col('skin'));
+    const v = this.view, legW = 0.12 * H, armW = 0.085 * H, an = Math.abs(v.n);
+    const back = v.n < -0.35, front = v.n > 0.5, even = Math.abs(v.c) < 0.45;
+    const nr = v.c >= 0 ? 'N' : 'F', fr = v.c >= 0 ? 'F' : 'N';   // 보는 사람에게 가까운 쪽 / 먼 쪽 팔다리
+    const legNr = P['leg' + nr], legFr = P['leg' + fr], armNr = P['arm' + nr], armFr = P['arm' + fr];
+    const arm = (A, far) => { limb(ctx, A, armW, col(far && !even ? 'tunicFar' : 'tunic')); hand(ctx, A.f, H, col('skin')); };
+    // 도끼가 몸 앞인지 뒤인지: 날 끝이 보는 사람 쪽이면 앞
+    const axeIn = this.hasAxe && (back || front ? P.G.d + P.au.d * 0.4 * H > 0.02 * H : P.front || P.au.x * v.f > 0);
+    const axe = () => drawAxe(ctx, P, v, H, col('wood'), col('steel'));
+    if (this.hasAxe && !axeIn) axe();
+    if (back) { arm(armFr, true); if (even) arm(armNr, false); }
+    limb(ctx, legFr, legW, col(even ? 'pants' : 'pantsFar'));
+    boot(ctx, v, legFr.f, H, col('boot'), 0.15, 0.075);
+    if (!back && !front) arm(armFr, true);
+    if (back) this.drawBeard(ctx, v, H, col('beard'));
 
     // 가까운 다리 + 몸통 + 머리 한 실루엣
+    const up = { x: Math.sin(P.tilt), y: -Math.cos(P.tilt) };
     for (const pass of [0, 1]) {
       const ow = pass ? 0 : OW;
       ctx.strokeStyle = pass ? col('pants') : OUT;
-      seg(ctx, P.legN.h, P.legN.k, legW + ow); seg(ctx, P.legN.k, P.legN.f, legW + ow);
+      seg(ctx, legNr.h, legNr.k, legW + ow); seg(ctx, legNr.k, legNr.f, legW + ow);
       ctx.strokeStyle = pass ? col('tunic') : OUT;
-      seg(ctx, { x: P.hip.x, y: P.hip.y - 0.03 * H }, { x: P.neck.x, y: P.neck.y + 0.02 * H }, 0.28 * H + ow);
+      seg(ctx, { x: P.hip.x, y: P.hip.y - 0.03 * H }, { x: P.neck.x, y: P.neck.y + 0.02 * H }, (0.28 + 0.03 * an) * H + ow);
       ctx.beginPath(); ctx.arc(P.head.x, P.head.y, 0.105 * H + ow / 2, 0, Math.PI * 2);
       ctx.fillStyle = pass ? col('skin') : OUT; ctx.fill();
     }
-    boot(ctx, P.legN, H, col('boot'));
+    boot(ctx, v, legNr.f, H, col('boot'), 0.15, 0.075);
 
     // 몸통 장식: 튜닉 자락, 벨트, 털 어깨 (몸통 기울기 따라)
-    ctx.save(); ctx.translate(P.hip.x, P.hip.y); ctx.rotate(P.lean);
+    const w1 = (0.14 + 0.015 * an) * H, w2 = (0.16 + 0.015 * an) * H, ox1 = -0.01 * H * v.c;
+    ctx.save(); ctx.translate(P.hip.x + ox1, P.hip.y); ctx.rotate(P.tilt);
     ctx.beginPath();
-    ctx.moveTo(-0.15 * H, -0.07 * H); ctx.lineTo(0.13 * H, -0.07 * H); ctx.lineTo(0.15 * H, 0.1 * H); ctx.lineTo(-0.17 * H, 0.1 * H); ctx.closePath();
+    ctx.moveTo(-w1, -0.07 * H); ctx.lineTo(w1, -0.07 * H); ctx.lineTo(w2, 0.1 * H); ctx.lineTo(-w2, 0.1 * H); ctx.closePath();
     ctx.fillStyle = col('tunic'); ctx.fill(); ctx.lineWidth = OW * 0.8; ctx.strokeStyle = OUT; ctx.stroke();
     ctx.strokeStyle = col('belt'); ctx.lineWidth = 0.045 * H; ctx.lineCap = 'butt';
-    ctx.beginPath(); ctx.moveTo(-0.15 * H, -0.05 * H); ctx.lineTo(0.13 * H, -0.05 * H); ctx.stroke(); ctx.lineCap = 'round';
-    ctx.beginPath(); ctx.ellipse(-0.03 * H, -0.28 * H, 0.17 * H, 0.07 * H, -0.1, 0, Math.PI * 2);
+    ctx.beginPath(); ctx.moveTo(-w1, -0.05 * H); ctx.lineTo(w1, -0.05 * H); ctx.stroke(); ctx.lineCap = 'round';
+    ctx.beginPath(); ctx.ellipse(-0.02 * H * v.c, -0.28 * H * P.long, (0.17 + 0.02 * an) * H, 0.07 * H, -0.1 * v.c, 0, Math.PI * 2);
     ctx.fillStyle = col('fur'); ctx.fill(); ctx.lineWidth = OW * 0.8; ctx.strokeStyle = OUT; ctx.stroke();
     ctx.restore();
 
-    // 머리: 수염 + 뿔투구 (눈 없음)
-    ctx.save(); ctx.translate(P.head.x, P.head.y); ctx.rotate(P.headA);
-    drawBeard(ctx, H, col('beard'));
-    if (this.hasHelmet) drawHornHelmet(ctx, H, col('helm'), col('helmBand'), col('horn'), col('hornFar'));
+    // 머리: 수염 + 뿔투구 (눈 없음). 등을 보이면 붉은 뒷머리
+    if (!W) backHair(ctx, v, P.head, 0.105 * H, c.hair);
+    if (!back) this.drawBeard(ctx, v, H, col('beard'));
+    if (this.hasHelmet) {
+      ctx.save(); ctx.translate(P.head.x, P.head.y); ctx.rotate(P.headA); ctx.scale(v.f, 1);
+      drawHornHelmet(ctx, H, col('helm'), col('helmBand'), col('horn'), col(even ? 'horn' : 'hornFar'));
+      ctx.restore();
+    }
+    if (front) { limb(ctx, armFr, armW, col('tunic')); limb(ctx, armNr, armW, col('tunic')); if (axeIn) axe(); hand(ctx, armFr.f, H, col('skin')); hand(ctx, armNr.f, H, col('skin')); }
+    else { if (axeIn) axe(); if (!back || !even) arm(armNr, false); }
     ctx.restore();
+  }
 
-    if (this.hasAxe && P.front) drawAxe(ctx, P.G, P.au, H, col('wood'), col('steel'));
-    limb(ctx, { h: P.armN.s, k: P.armN.e, f: P.armN.h }, armW, col('tunic'));
-    hand(ctx, P.armN.h, H, col('skin'));
+  // 수염: 뺨~가슴까지 한 덩어리. 옆모습 ↔ 정면 모양을 섞음. 등을 보이면 옆으로 조금만 삐져나옴
+  drawBeard(ctx, v, H, color) {
+    const P = this.P, k = clamp(v.n * 1.15, 0, 1), sx = v.f * (v.n < 0 ? Math.abs(v.c) : 1);
+    ctx.save(); ctx.translate(P.head.x, P.head.y); ctx.rotate(P.headA);
+    beardPath(ctx, H, k, sx);
+    ctx.fillStyle = color; ctx.fill(); ctx.lineWidth = OW * 0.7; ctx.strokeStyle = OUT; ctx.stroke();
     ctx.restore();
   }
 
@@ -401,35 +442,13 @@ export class Viking extends Unit {
 }
 
 // --- 도형 그리기 ---
-function seg(ctx, a, b, w) {
-  ctx.lineWidth = w; ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.stroke();
-}
-function limb(ctx, L, w, color) {
-  ctx.strokeStyle = OUT;
-  ctx.beginPath(); ctx.moveTo(L.h.x, L.h.y); ctx.lineTo(L.k.x, L.k.y); ctx.lineTo(L.f.x, L.f.y);
-  ctx.lineWidth = w + OW; ctx.stroke();
-  ctx.strokeStyle = color; ctx.lineWidth = w; ctx.stroke();
-}
-function hand(ctx, p, H, color) {
-  ctx.beginPath(); ctx.arc(p.x, p.y, 0.045 * H, 0, Math.PI * 2);
-  ctx.fillStyle = color; ctx.fill(); ctx.lineWidth = OW * 0.7; ctx.strokeStyle = OUT; ctx.stroke();
-}
-function boot(ctx, L, H, color) {
-  const x = L.f.x, y = L.f.y;
-  ctx.beginPath();
-  ctx.roundRect(x - 0.05 * H, y - 0.055 * H, 0.15 * H, 0.075 * H, 0.03 * H);
-  ctx.fillStyle = color; ctx.fill(); ctx.lineWidth = OW * 0.8; ctx.strokeStyle = OUT; ctx.stroke();
-}
-// 수염: 뺨~가슴까지 한 덩어리 (머리 중심 기준)
-function drawBeard(ctx, H, color) {
-  ctx.beginPath();
-  ctx.moveTo(-0.04 * H, 0.02 * H); ctx.lineTo(0.01 * H, 0.02 * H);
-  ctx.quadraticCurveTo(0.05 * H, 0.04 * H, 0.105 * H, 0.03 * H);
-  ctx.quadraticCurveTo(0.12 * H, 0.12 * H, 0.07 * H, 0.2 * H);
-  ctx.lineTo(0.03 * H, 0.23 * H); ctx.lineTo(-0.01 * H, 0.17 * H);
-  ctx.quadraticCurveTo(-0.06 * H, 0.11 * H, -0.04 * H, 0.02 * H);
-  ctx.closePath();
-  ctx.fillStyle = color; ctx.fill(); ctx.lineWidth = OW * 0.7; ctx.strokeStyle = OUT; ctx.stroke();
+const BEARD_S = [-0.04, 0.02, 0.01, 0.02, 0.05, 0.04, 0.105, 0.03, 0.12, 0.12, 0.07, 0.2, 0.03, 0.23, -0.01, 0.17, -0.06, 0.11];
+const BEARD_F = [-0.1, 0.03, 0.0, 0.05, 0.05, 0.05, 0.1, 0.03, 0.125, 0.13, 0.055, 0.2, 0.0, 0.245, -0.055, 0.2, -0.125, 0.13];
+function beardPath(ctx, H, k, sx) {
+  const X = (i) => lerp(BEARD_S[i], BEARD_F[i], k) * H * sx, Y = (i) => lerp(BEARD_S[i], BEARD_F[i], k) * H;
+  ctx.beginPath(); ctx.moveTo(X(0), Y(1)); ctx.lineTo(X(2), Y(3));
+  ctx.quadraticCurveTo(X(4), Y(5), X(6), Y(7)); ctx.quadraticCurveTo(X(8), Y(9), X(10), Y(11));
+  ctx.lineTo(X(12), Y(13)); ctx.lineTo(X(14), Y(15)); ctx.quadraticCurveTo(X(16), Y(17), X(0), Y(1)); ctx.closePath();
 }
 // 큰 뿔투구 (시안 A2): 눈썹까지 덮는 둥근 철모 + 양쪽 뿔
 function drawHornHelmet(ctx, H, helm, band, horn, hornFar) {
@@ -447,20 +466,19 @@ function drawHornHelmet(ctx, H, helm, band, horn, hornFar) {
   ctx.beginPath(); ctx.roundRect(-r - 0.01 * H, hy + 0.005 * H, 2 * r + 0.02 * H, 0.035 * H, 0.012 * H);
   ctx.fillStyle = band; ctx.fill(); ctx.lineWidth = OW * 0.5; ctx.stroke();
 }
-// 큰 양손도끼: G = 아래 손, u = 자루 방향. 날은 휘두르는 쪽(+y)
-function drawAxe(ctx, G, u, H, wood, steel) {
-  ctx.save();
-  ctx.translate(G.x, G.y); ctx.rotate(Math.atan2(u.y, u.x));
-  axeShape(ctx, H, wood, steel);
+// 큰 양손도끼: G = 아래 손, u = 자루 방향(화면에 눌러 그린 벡터). 날은 늘 넓은 면이 보이게 그림. f = 날이 붙는 쪽(±1)
+function drawAxe(ctx, P, v, H, wood, steel) {
+  const u = P.au, l = Math.hypot(u.x, u.y);
+  ctx.save(); ctx.translate(P.G.x, P.G.y); ctx.rotate(Math.atan2(u.y, u.x)); ctx.scale(1, v.f);
+  axeShape(ctx, H, wood, steel, Math.max(0.45, l));
   ctx.restore();
 }
-function axeShape(ctx, H, wood, steel) {
-  ctx.lineCap = 'round';
+function axeShape(ctx, H, wood, steel, k = 1) {
+  ctx.lineCap = 'round'; ctx.lineJoin = 'round';
   ctx.strokeStyle = OUT; ctx.lineWidth = 0.035 * H + OW;
-  ctx.beginPath(); ctx.moveTo(-0.1 * H, 0); ctx.lineTo(0.68 * H, 0); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(-0.1 * k * H, 0); ctx.lineTo(0.68 * k * H, 0); ctx.stroke();
   ctx.strokeStyle = wood; ctx.lineWidth = 0.035 * H; ctx.stroke();
-  const x = 0.54 * H;
-  ctx.save(); ctx.translate(x, 0); ctx.scale(AX, -AX);
+  ctx.save(); ctx.translate(0.54 * k * H, 0); ctx.scale(AX * Math.max(0.72, k), -AX);
   ctx.beginPath();
   ctx.moveTo(0, -0.02 * H); ctx.lineTo(0.03 * H, -0.02 * H);
   ctx.quadraticCurveTo(0.05 * H, -0.12 * H, 0.12 * H, -0.17 * H);

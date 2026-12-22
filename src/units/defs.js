@@ -68,8 +68,81 @@ export const DEFS = {
     spring: { f: 3.0, z: 0.55 },
     colors: {
       uniform: '#7a8a4e', uniformFar: '#5f6d3b', pants: '#5d6a3c', pantsFar: '#48532e',
-      skin: '#efc49c', skinFar: '#d2a77f', helmet: '#56633a', boot: '#3a3330', belt: '#4a3a2a',
+      skin: '#efc49c', skinFar: '#d2a77f', hair: '#5a4332', helmet: '#56633a', boot: '#3a3330', belt: '#4a3a2a',
       wood: '#9a6438', metal: '#3d3d42',
+    },
+  },
+  ballista: {
+    fireResist: 0.4,
+    name: '대형 석궁병',
+    ranged: true,
+    height: 60,          // 병사 키 (솔져와 같음). 석궁 크기는 Ballista.js의 CS
+    hp: 70,
+    mass: 2,             // 병사 + 석궁
+    speed: 20,           // px/s 석궁을 밀 때 (아주 느림)
+    accel: 60,
+    decel: 160,
+    radius: 0.55,        // ×H, 석궁까지 포함한 몸 반경
+    range: 25,           // ×H, 극원거리 (솔져 12.3의 약 2배)
+    turnRate: 1.5,       // rad/s 석궁을 돌리는 속도
+    damage: 9,           // 한 발 (관통 없음). 고릴라·코뿔소엔 core/Matchup.js에서 더 약하게
+    shieldChip: 0.13,    // 방패에 막힌 화살 한 발이 내는 금 (방패는 금 3~5에서 부서짐 → 약 25~40발)
+    knock: 40,
+    boltSpeed: 1150,     // px/s
+    mag: 24,             // 탄창 한 통 발수
+    interval: 0.11,      // 연발 간격(초)
+    spread: 0.022,       // rad, 연발 흔들림
+    windup: 0.45,        // 첫 발 전 겨누기
+    reload: 3.2,         // 탄창 갈아 끼우는 시간
+    // 방패병과의 호흡 (팀전): 방패 든 아군이 coverR 안에 있으면 엄호받음
+    coverR: 4.5,         // ×H
+    guardR: 5.5,         // ×H, 이 안에 놓인 방패병은 호위가 됨 (석궁이 커서 솔져 4보다 넓게)
+    guardFront: 5,       // ×H, 석궁보다 이만큼 앞에 놓아도 호위로 봄 (솔져 1.5)
+    coverReload: 0.65,   // 엄호 중 탄창 교체 시간 배수
+    coverBrave: 1.5,     // ×H, 엄호 중엔 적이 이만큼 코앞에 와야 석궁을 버림
+    braveR: 3.2,         // ×H, 겁이 나도 적이 이 안에 들어와야 석궁을 버림
+    throwK: 330,         // 이보다 세게 맞으면 석궁에서 튕겨 나감
+    foot: {              // 석궁을 두고 내렸을 때 (공포·불·코뿔소 돌진)
+      mass: 1, radius: 0.3, speed: 52, accel: 300, decel: 400,
+      punch: 9, punchCD: 0.7, punchR: 0.45,
+    },
+    spring: { f: 3.0, z: 0.55 },
+    colors: {
+      coat: '#c09a4a', coatFar: '#96773a', pants: '#625a50', pantsFar: '#4b453d',
+      skin: '#efc49c', skinFar: '#d2a77f', hat: '#8d949b', boot: '#3a3330', belt: '#4a3a2a',
+      wood: '#9a6438', woodFar: '#744a29', box: '#b57f49', bow: '#6b4a33', bowFar: '#50372a', iron: '#5a5e64', string: '#efe6cf',
+    },
+  },
+  grenadier: {
+    fireResist: 0.4,
+    name: '수류탄병',
+    ranged: true,
+    height: 60,          // 솔져와 같은 키
+    hp: 60,
+    mass: 1,
+    speed: 52,
+    accel: 260,
+    decel: 380,
+    radius: 0.3,         // ×H
+    range: 9,            // ×H, 던지는 거리 (솔져 12.3의 약 3/4)
+    damage: 34,          // 폭발 한가운데 피해
+    edge: 0.45,          // 폭발 가장자리 피해 배수
+    blast: 1.5,          // ×H, 폭발 반경
+    knock: 210,          // 폭발 한가운데 밀치기
+    fuse: 0.18,          // 초, 땅에 닿은 뒤 터지기까지
+    windup: 0.5,         // 뒤로 젖혔다가 놓기까지
+    strike: 0.1,
+    recover: 0.35,
+    cooldown: 2.2,       // 다음 수류탄 꺼내기까지
+    nearR: 4,            // ×H, 적이 이 안이면 물러남
+    nearFar: 5.5,        // ×H, 물러나기 시작하면 이만큼 벌어질 때까지
+    nearSpeed: 1.35,     // 물러날 때 걷기 속도 배수
+    tooClose: 1.4,       // ×H, 이 안이면 던지기보다 먼저 벗어남
+    closeMax: 0.9,       // 초, 벗어나지 못하면 그냥 던짐
+    spring: { f: 3.0, z: 0.55 },
+    colors: {
+      uniform: '#6f7f8f', uniformFar: '#55636f', pants: '#4d5661', pantsFar: '#3b434c', strap: '#4a3a2a', pouch: '#7a5a3a',
+      skin: '#efc49c', skinFar: '#d2a77f', hair: '#5a4332', helmet: '#b23a35', boot: '#3a3330', bomb: '#4a4f45', stick: '#b07a48',
     },
   },
   tanker: {
@@ -158,7 +231,7 @@ export const DEFS = {
     spring: { f: 3.0, z: 0.5 },
     colors: {
       tunic: '#9a4a34', tunicFar: '#7a3826', pants: '#6a5a44', pantsFar: '#52463a', fur: '#8a7356',
-      skin: '#efc49c', beard: '#c4682e', helm: '#8b9096', helmBand: '#6c737b', horn: '#ece3cf', hornFar: '#cfc4ad',
+      skin: '#efc49c', beard: '#c4682e', hair: '#a4531f', helm: '#8b9096', helmBand: '#6c737b', horn: '#ece3cf', hornFar: '#cfc4ad',
       boot: '#4a3a2a', belt: '#3e3326', wood: '#8a5a32', steel: '#b4bac0',
     },
   },

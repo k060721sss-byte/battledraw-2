@@ -9,6 +9,7 @@ import { toast } from './share.js';
 import { tr, trf } from '../lang.js';
 import { DEFS } from '../units/defs.js';
 import { TIME_LIMIT } from './result.js';
+import * as SFX from '../audio/Sfx.js';
 
 const PROTO = 2;          // 양쪽 버전이 다르면 결과가 갈리므로 매칭 거절
 // 유닛 수치까지 지문으로: 배포가 바뀌는 사이 옛 버전(캐시)과 새 버전이 붙으면 전투가 갈림
@@ -272,6 +273,7 @@ export function createOnline({ world, cost, result, teams, nativeArena, setArena
   function update() {
     if (!S.active) return;
     const now = performance.now();
+    SFX.tension(S.state === 'prep' || S.state === 'ready', () => Math.max(0, (S.prepEnd - now) / (PREP_TIME * 1000)));   // 배치 중 긴장감 BGM
     if (S.state === 'prep' && now >= S.prepEnd) ready();   // 시간 끝: 놓은 그대로 확정
     if (S.state === 'fight' && result.state === 'card') S.state = 'result';
     if (S.m && S.goneKind !== 'bye' && now - S.hbT > HB) {   // 끊긴 것 같아도 계속 보냄 (상대가 돌아오면 서로 다시 이어짐)
@@ -311,6 +313,7 @@ export function createOnline({ world, cost, result, teams, nativeArena, setArena
     S.active = false; S.state = 'off';
     bar.classList.remove('show'); setStatus('');
     cost.hidden = null;
+    SFX.tension(false);
     result.hide();
     uninstallDeterminism();
     setArena(null);
@@ -337,21 +340,19 @@ export function createOnline({ world, cost, result, teams, nativeArena, setArena
     const x0 = opp === 1 ? mid : mid - 1e4, x1 = opp === 1 ? mid + 1e4 : mid;
     ctx.save();
     ctx.translate(world.camera.ox, world.camera.oy);
-    ctx.fillStyle = 'rgba(232,226,212,.78)';
+    // 빗금 대신: 아주 옅은 안개 + 중앙선 점선만 (화면이 답답하지 않게)
+    ctx.fillStyle = 'rgba(232,226,212,.28)';
     ctx.fillRect(x0, -1e4, x1 - x0, 2e4);
-    ctx.beginPath(); ctx.rect(x0, -1e4, x1 - x0, 2e4); ctx.clip();
-    ctx.strokeStyle = 'rgba(0,0,0,.05)'; ctx.lineWidth = 10;
-    ctx.beginPath();
-    const span = b.y1 - b.y0 + 1000;
-    for (let x = b.x0 - span; x < b.x1 + span; x += 40) { ctx.moveTo(x, b.y1 + 500); ctx.lineTo(x + span, b.y0 - 500); }
-    ctx.stroke();
+    ctx.strokeStyle = 'rgba(0,0,0,.18)'; ctx.lineWidth = 2; ctx.setLineDash([10, 10]);
+    ctx.beginPath(); ctx.moveTo(mid, b.y0 - 40); ctx.lineTo(mid, b.y1 + 40); ctx.stroke();
+    ctx.setLineDash([]);
     const cx = opp === 1 ? (mid + b.x1) / 2 : (b.x0 + mid) / 2, cy = (b.y0 + b.y1) / 2;
     ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-    ctx.font = '800 30px Inter, system-ui, sans-serif';
+    ctx.font = '800 64px Inter, system-ui, sans-serif';
     ctx.fillStyle = teams[opp].color;
-    ctx.fillText(S.oppList ? 'READY' : '?', cx, cy - 18);
-    ctx.font = '600 17px Inter, system-ui, sans-serif'; ctx.fillStyle = '#6b6b74';
-    ctx.fillText(tr(S.oppList ? '상대 준비 완료' : '상대 배치 중…'), cx, cy + 18);
+    ctx.fillText(S.oppList ? 'READY' : '?', cx, cy - 34);
+    ctx.font = '700 28px Inter, system-ui, sans-serif'; ctx.fillStyle = '#4a4a52';
+    ctx.fillText(tr(S.oppList ? '상대 준비 완료' : '상대 배치 중…'), cx, cy + 30);
     ctx.restore();
   }
 

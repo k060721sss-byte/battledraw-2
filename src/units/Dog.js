@@ -8,6 +8,8 @@ import { initMorale } from '../ai/Morale.js';
 import * as FX from '../fx/effects.js';
 import * as SFX from '../audio/Sfx.js';
 import { RANGED } from '../ai/Guard.js';
+import { View } from '../anim/View.js';
+import { quadProj } from '../anim/Quad.js';
 
 const OUT = '#1a1a1a';
 const rnd = (a, b) => a + Math.random() * (b - a);
@@ -65,6 +67,7 @@ export class Dog extends Unit {
     initMorale(this);
     this.neverFlee = false;
     this.P = {};
+    this.view = new View(this.facing, 1.1);
     this.computePose(1 / 60);
   }
   get attacking() { return this.state === 'windup' || this.state === 'strike' || this.state === 'recover'; }
@@ -78,6 +81,20 @@ export class Dog extends Unit {
     let n = 1;
     this.world.grid.query(this.x, this.y, r, (o) => { if (o !== this && o.alive && o.type === 'dog' && !isFoe(this, o)) n++; });
     return n;
+  }
+
+  // 보는 방향: 덤빌 땐 목표, 달릴 땐 달리는 쪽, 가까이서 서성일 땐 목표를 노려봄
+  turn(dt) {
+    const v = this.view, H = this.H, st = this.state, sp = Math.hypot(this.vx, this.vy), w = this.loneMode === 'watch' ? this.threat : null;
+    const t = w && w.alive ? w : this.target && this.target.alive ? this.target : null;
+    if (st === 'hit') { v.to(dt, v.t, 12); return; }
+    if (st === 'strike') { v.look(dt, Math.cos(this.leapA), Math.sin(this.leapA) * 0.7, 18); return; }
+    const near = t && !this.fleeing && Math.hypot(t.x - this.x, t.y - this.y) < (this.runK > 0.6 ? 1.6 : 4) * H;
+    if (t && (this.attacking || near || (sp < 10 && !this.fleeing))) {
+      const f = Math.sign(t.x - this.x) || v.f;      // 바짝 붙었을 때 휙휙 돌지 않게 앞뒤 거리를 넉넉히
+      v.look(dt, Math.abs(t.x - this.x) < 0.15 * H ? v.f * 0.3 * H : f * Math.max(Math.abs(t.x - this.x), 0.3 * H), t.y - this.y, 12);
+    } else if (sp > 10) v.look(dt, this.vx, this.vy, 12);
+    else v.to(dt, v.t, 12);
   }
 
   update(dt) {
@@ -195,6 +212,7 @@ export class Dog extends Unit {
     else if (s2 === 'recover' && ts >= d.recover) { this.cooldown = d.cooldown * this.variance.cooldown; this.setState('idle'); }
     else if (s2 === 'hit' && ts >= Math.max(0.25, this.stunDur || 0)) { this.stunDur = 0; this.setState('idle'); }
 
+    this.turn(dt);
     // 걸음 위상
     const speed = Math.hypot(this.vx + this.kx, this.vy + this.ky);
     this.runK = lerp(this.runK, clamp((speed - d.speed) / (d.runSpeed - d.speed), 0, 1), Math.min(1, dt * 6));
@@ -507,7 +525,7 @@ export class Dog extends Unit {
     if (t.alive && !t.blocked && t.type !== 'ape' && t.type !== 'rhino') t.stun?.(d.biteStun);
     t.freeze = Math.max(t.freeze, 2); this.freeze = 2;
     if (t.blocked) { this.vx = -this.vx * 0.5; this.vy = -this.vy * 0.5; this.setState('recover'); this.flankSide = -this.flankSide; }
-    FX.impact(this.world.particles, this.x + this.facing * 0.9 * H, this.y + 0.002, 0.6 * H, H / 40);
+    FX.impact(this.world.particles, this.x + this.view.gx(0.9 * H), this.y + this.view.gy(0.9 * H) + 0.002, 0.6 * H, H / 40);
     SFX.bite(this.x, !t.blocked);
   }
 
@@ -546,6 +564,7 @@ export class Dog extends Unit {
     }
     if (t > 2.6) this.alpha = Math.max(0, 1 - (t - 2.6) / 0.8);
     if (t > 3.4) this.remove = true;
+    this.view.side(dt, this.facing, 14);
     this.computePose(dt);
   }
 
@@ -580,16 +599,18 @@ export class Dog extends Unit {
     else if (st === 'recover') { const k = ease(ts / d.recover); pitch = lerp(0.05, 0, k); head = lerp(0.1, 0, k); }
     else if (this.fleeing) { pitch = 0.04; head = 0.18; }
     else if (st === 'move' || st === 'idle') { pitch = 0.04 * this.runK; head = -0.05 + 0.1 * this.runK; }
-    if (st === 'dying') head = 0.2 * this.deathK;
+    if (st === 'hit') { pitch = 0.05; head = 0.38 + 0.06 * Math.sin(this.time * 7); crouch = 0.07; }   // 기절: 고개 떨구고 다리 풀림
+    if (st === 'dying') { pitch = 0.03; head = 0.42 * this.deathK; }
     P.headA = clamp(this.sHead.update(dt, head), -0.6, 0.6);
     P.pitch = this.sPitch.update(dt, pitch) * 0.8 + Math.sin(this.phase * Math.PI * 2) * 0.06 * this.runK;
     const bob = this.sBob.update(dt, 0);
-    P.tail = this.sTail.update(dt, (this.fleeing ? -0.5 : 0) + Math.sin(this.time * 4) * 0.08) ;
-    P.dy = clamp(bob * 0.4, -0.08 * H, 0.08 * H) + crouch * H - jump * H + this.deathK * 0.38 * H
+    P.tail = this.sTail.update(dt, (this.fleeing || st === 'hit' ? -0.55 : st === 'windup' ? 0.35 : 0) + Math.sin(this.time * 4) * 0.08) ;
+    P.dy = clamp(bob * 0.4, -0.08 * H, 0.08 * H) + crouch * H - jump * H
       + Math.sin(this.time * 2.6) * 0.01 * H * (1 - this.runK) * (1 - this.deathK);
-    P.roll = this.deathK * 0.12;
+    P.flat = 1 - 0.46 * this.deathK;      // 죽으면 옆으로 쓰러져 누움: 높이가 바닥에 눕는 만큼 납작해짐
+    P.ear = this.sEar = lerp(this.sEar || 0, this.fleeing || st === 'hit' || this.attacking ? 1 : 0, Math.min(1, dt * 12));   // 귀 젖힘
     const c = Math.cos(P.pitch), s = Math.sin(P.pitch), py = -0.7 * H;
-    P.tb = (x, y) => { const X = x * H, Y = y * H - py; return [X * c - Y * s, X * s + Y * c + py + P.dy]; };
+    P.tb = (x, y) => { const X = x * H, Y = y * H - py; return [X * c - Y * s, (X * s + Y * c + py + P.dy) * P.flat + (1 - P.flat) * 0.3 * H]; };
     const hc = Math.cos(P.headA), hs = Math.sin(P.headA);
     P.th = (x, y) => { const X = x - HP[0], Y = y - HP[1]; return P.tb(HP[0] + X * hc - Y * hs, HP[1] + X * hs + Y * hc); };
     const tc = Math.cos(P.tail), tsn = Math.sin(P.tail);
@@ -599,7 +620,7 @@ export class Dog extends Unit {
       const L = LEGS[id];
       const [rx, ry] = P.tb(L.root[0], L.root[1]);
       let [fx, fy] = this.foot(id);
-      if (this.deathK) { fx = lerp(fx, L.root[0] * H + (L.front ? 0.3 : -0.3) * H, this.deathK); fy = lerp(fy, -0.05 * H, this.deathK); }
+      if (this.deathK) { fx = lerp(fx, L.root[0] * H + (L.front ? (L.near ? 0.3 : 0.5) : (L.near ? -0.2 : -0.02)) * H, this.deathK); fy = lerp(fy, (L.near ? 0.16 : 0.04) * H, this.deathK); }   // 다리는 옆으로 늘어짐
       if (L.front) {
         // 앞다리: 어깨 → 팔꿈치(뒤로) → 발
         const o = solve2(rx, ry, fx, fy, 0.36 * H, 0.38 * H, 1, {});
@@ -625,91 +646,137 @@ export class Dog extends Unit {
     ctx.globalAlpha = 0.12 * this.alpha;
     ctx.fillStyle = '#000';
     ctx.beginPath();
-    ctx.ellipse(this.x + ox, this.y + oy, 0.85 * H, 0.1 * H, 0, 0, Math.PI * 2);
+const v = this.view, m = Math.abs(v.n);
+    ctx.ellipse(this.x + ox, this.y + oy, (0.85 - 0.25 * m) * H, (0.1 + 0.13 * m + 0.06 * this.deathK) * H, v.c * v.n * 0.6, 0, Math.PI * 2);
     ctx.fill();
     ctx.globalAlpha = 1;
   }
 
   draw(ctx, a) {
     const { ox, oy } = this.interp(a);
-    const P = this.P, H = this.H, c = this.colors;
+    const P = this.P, H = this.H, c = this.colors, v = this.view, n = v.n;
     const W = this.flash > 0;
     const col = (k) => (W ? '#fff' : c[k]);
-    const T = (pts) => pts.map(([x, y]) => P.tb(x, y));
-    const TH = (pts) => pts.map(([x, y]) => P.th(x, y));
-    const TT = (pts) => pts.map(([x, y]) => P.tt(x, y));
+    const { flat, body: B, head: D, ring, lat } = quadProj(v, H, P.tb, P.th, HP, { headDepth: 0.5, squash: 0.1 });
+    const front = n > 0.3, back = n < -0.3, nr = v.f, lw = 3.2;
+    const farC = col(lat > 0.5 ? 'body' : 'far');
+    // 몸통·머리: 옆모습 윤곽 + 두께 (옆모습에선 윤곽 안에 숨음)
+    const torso = [TORSO.map(([x, y]) => B(x, y))], head = [HEAD.map(([x, y]) => D(x, y))];
+    if (lat > 0.12) {
+      torso.push(ring(B, [[.42, -.68, .23, .27], [0, -.72, .2, .2], [-.6, -.76, .19, .16]]));
+      head.push(ring(D, [[.66, -1.02, .19, .15], [.9, -1.0, .13, .1], [1.14, -.96, .08, .06]]));
+    }
+    // 귀: 옆모습에선 앞뒤로, 앞·뒷모습에선 양옆으로. 도망·기절·공격 땐 뒤로 젖힘
+    const ear = (sd, src, cx) => src.map(([x, y]) => {
+      const o = D(cx - 0.1 * P.ear * Math.max(0, -y - 1.18) * 5, y + 0.1 * P.ear * Math.max(0, -y - 1.18) * 4, 0.13 * sd * lat);
+      return [o[0] + (x - cx) * H * v.f * Math.max(0.72, Math.abs(v.c)), o[1]];
+    });
+    const cxN = .7, cxF = .57 + .13 * lat;
+    const earN = ear(nr, EAR, cxN), earF = ear(-nr, lat > 0.5 ? EAR : EARF, cxF);
+    const leg = (id, color) => {
+      const L = P.legs[id], sd = LEGS[id].near ? 1 : -1, dx = -0.04 * sd * lat * H;
+      return { t: legPart({ js: L.js.map(([x, y]) => flat(x + dx, y, 0.15 * lat * nr * sd * H)), front: L.front }, H, v), color };
+    };
+    // 꼬리: 엉덩이에서 뒤로 (앞·뒷모습에선 옆으로 살랑)
+    const tail = TAIL.map(([x, y]) => { const q = P.tt(x, y), o = flat(q[0], q[1], 0); return [o[0] + (x - TP[0]) * H * lat * (0.25 * v.f + 0.25 * Math.sin(this.time * 4)), o[1]]; });
+    const body = torso.map((t) => ({ t, color: col('body') })), headP = head.map((t) => ({ t, color: col('body') }));
+
     ctx.save();
     ctx.globalAlpha = this.alpha;
     ctx.translate(this.x + ox, this.y + oy);
-    ctx.scale(this.facing, 1);
-    if (P.roll) ctx.rotate(-P.roll);
     ctx.lineCap = 'round'; ctx.lineJoin = 'round';
-    const lw = 3.2;
 
-    // 먼 다리·먼 귀·꼬리·몸통·머리·귀를 한 실루엣으로
-    drawMerged(ctx, [
-      { t: legPart(P.legs.FF, H), color: col('far') },
-      { t: legPart(P.legs.HF, H), color: col('far') },
-      { t: TH(EARF), color: col('far') },
-      { t: TT(TAIL), color: col('body') },
-      { t: T(TORSO), color: col('body') },
-      { t: TH(HEAD), color: col('body') },
-      { t: TH(EAR), color: col('body') },
-    ], lw);
-    if (!W) {
-      // 등 안장(어두운 털)·가슴 밝은 털
-      ctx.save(); smoothPath(ctx, T(TORSO)); ctx.clip();
-      ctx.fillStyle = c.back; ctx.beginPath();
-      let q = P.tb(-.9, -.78); ctx.moveTo(q[0], q[1]);
-      const m = P.tb(-.1, -.86), e = P.tb(.5, -.88); ctx.quadraticCurveTo(m[0], m[1], e[0], e[1]);
-      for (const p of [[.6, -1.3], [-.9, -1.3]]) { q = P.tb(p[0], p[1]); ctx.lineTo(q[0], q[1]); }
-      ctx.fill();
-      ctx.fillStyle = c.belly; ctx.beginPath();
-      q = P.tb(.2, -.2); ctx.moveTo(q[0], q[1]);
-      const m2 = P.tb(.45, -.65), e2 = P.tb(.7, -.7); ctx.quadraticCurveTo(m2[0], m2[1], e2[0], e2[1]);
-      q = P.tb(.7, 0); ctx.lineTo(q[0], q[1]); ctx.fill();
-      ctx.restore();
-      // 꼬리 끝
-      ctx.save(); smoothPath(ctx, TT(TAIL)); ctx.clip(); ctx.fillStyle = c.back;
-      ctx.beginPath(); for (const [i, p] of [[-1.3, -.55], [-.95, -.55], [-.95, -.25], [-1.3, -.25]].entries()) { const r = P.tt(p[0], p[1]); i ? ctx.lineTo(r[0], r[1]) : ctx.moveTo(r[0], r[1]); } ctx.fill();
-      ctx.restore();
-      // 귀 안쪽
-      smoothPath(ctx, TH(EAR_IN)); ctx.fillStyle = c.back; ctx.fill();
-      // 주둥이 밝게
-      ctx.save(); smoothPath(ctx, TH(HEAD)); ctx.clip(); ctx.fillStyle = c.belly; ctx.beginPath();
-      for (const [i, p] of [[.85, -.96], [1.3, -.98], [1.3, -.8], [.7, -.8]].entries()) { const r = P.th(p[0], p[1]); i ? ctx.lineTo(r[0], r[1]) : ctx.moveTo(r[0], r[1]); }
-      ctx.fill(); ctx.restore();
-    }
-    // 가까운 다리
-    drawMerged(ctx, [{ t: legPart(P.legs.HN, H), color: col('body') }, { t: legPart(P.legs.FN, H), color: col('body') }], lw * 0.9);
-
-    // 머리 로컬 좌표계로 얼굴
-    const [hx, hy] = P.th(0, 0);
-    ctx.save(); ctx.translate(hx, hy); ctx.rotate(P.pitch + P.headA);
-    // 코
-    ctx.fillStyle = OUT; ctx.beginPath(); ctx.ellipse(1.23 * H, -1.0 * H, 0.05 * H, 0.035 * H, 0, 0, Math.PI * 2); ctx.fill();
-    // 입: 덤빌 땐 벌림 + 송곳니
-    const open = this.state === 'windup' || this.state === 'strike';
-    if (open) {
-      ctx.beginPath(); const mp = [[1.0, -.94], [1.2, -.9], [1.16, -.78], [.96, -.84]];
-      smoothPath(ctx, mp.map(([x, y]) => [x * H, y * H])); ctx.fillStyle = '#5a1f1f'; ctx.fill(); ctx.lineWidth = 1.3; ctx.strokeStyle = OUT; ctx.stroke();
-      ctx.fillStyle = '#f1ede4';
-      for (const x of [1.04, 1.12]) { ctx.beginPath(); ctx.moveTo(x * H, -.92 * H); ctx.lineTo((x + .03) * H, -.92 * H); ctx.lineTo((x + .015) * H, -.86 * H); ctx.fill(); }
+    const tailTip = () => {
+      if (W) return;
+      ctx.save(); smoothPath(ctx, tail); ctx.clip(); ctx.fillStyle = c.back;
+      const q = tail[4], r = 0.24 * H; ctx.beginPath(); ctx.arc(q[0], q[1], r, 0, Math.PI * 2); ctx.fill(); ctx.restore();
+    };
+    const coat = () => {        // 등 안장(어두운 털)·가슴 밝은 털
+      if (W) return;
+      for (const t of torso) {
+        ctx.save(); smoothPath(ctx, t); ctx.clip();
+        const s = 0.17 * nr * lat, up = 0.5 * H;
+        ctx.fillStyle = c.back; ctx.beginPath();
+        const q = B(-.95, -.78, s), m = B(-.1, -.86, s), e = B(.5, -.88, s), e2 = B(.5, -.95, -s * 1.3), q2 = B(-.95, -.85, -s * 1.3);
+        ctx.moveTo(q[0], q[1]); ctx.quadraticCurveTo(m[0], m[1], e[0], e[1]);
+        ctx.lineTo(e2[0] + (e[0] - q[0]) * 0.1, Math.min(e[1], e2[1]) - (front ? 0.05 * H : up)); ctx.lineTo(q2[0] - (e[0] - q[0]) * 0.1, q2[1] - up); ctx.fill();
+        if (!back) {
+          const g = B(.2, -.2), m2 = B(.45, -.65), h2 = B(.7, -.7), z = B(.7, 0);
+          ctx.fillStyle = c.belly; ctx.beginPath(); ctx.moveTo(g[0], g[1]); ctx.quadraticCurveTo(m2[0], m2[1], h2[0], h2[1]);
+          if (front) { const k = B(.62, -.5, -s); ctx.lineTo(k[0] + 0.1 * H * v.f, k[1]); }
+          ctx.lineTo(z[0], z[1]); ctx.fill();
+        }
+        ctx.restore();
+      }
+    };
+    const mask = () => {        // 귀 안쪽·주둥이 밝게
+      if (W || back) return;
+      ctx.fillStyle = c.back;
+      smoothPath(ctx, ear(nr, EAR_IN, cxN)); ctx.fill();
+      if (lat > 0.5) { smoothPath(ctx, ear(-nr, EAR_IN, cxF)); ctx.fill(); }
+      for (const t of head) {
+        ctx.save(); smoothPath(ctx, t); ctx.clip(); ctx.fillStyle = c.belly; ctx.beginPath();
+        const s = 0.2 * lat;
+        for (const [i, p] of [[.85, -.96, s * nr], [1.3, -.98 - .03 * lat, 0], ...(front ? [[.9, -.96, -s * nr], [.8, -.75, -s * nr]] : [[1.3, -.8, 0]]), [.7, -.8, s * nr]].entries()) { const r = D(p[0], p[1], p[2]); i ? ctx.lineTo(r[0], r[1]) : ctx.moveTo(r[0], r[1]); }
+        ctx.fill(); ctx.restore();
+      }
+    };
+    const T = { t: tail, color: col('body') }, EN = { t: earN, color: col('body') }, EF = { t: earF, color: farC };
+    if (front) {                // 얼굴이 이쪽: 꼬리·뒷다리 → 몸통 → 앞다리 → 머리
+      drawMerged(ctx, [T, leg('HF', farC), leg('HN', col('body')), leg('FF', farC), ...body], lw); tailTip(); coat();
+      drawMerged(ctx, [leg('HN', col('body'))], lw * 0.9); drawMerged(ctx, [leg('FN', col('body'))], lw * 0.9);
+      drawMerged(ctx, [EF, EN, ...headP], lw); mask(); this.drawFace(ctx, D, W);
+    } else if (back) {          // 엉덩이가 이쪽: 머리 → 앞다리 → 몸통 → 뒷다리 → 꼬리
+      this.drawFace(ctx, D, W); drawMerged(ctx, [...headP, EF, EN], lw); if (n > -0.75) this.drawFace(ctx, D, W, true);
+      drawMerged(ctx, [leg('FF', farC), leg('HF', farC), ...body], lw); coat();
+      drawMerged(ctx, [leg('FN', col('body'))], lw * 0.9); drawMerged(ctx, [leg('HN', col('body'))], lw * 0.9);
+      drawMerged(ctx, [T], lw * 0.9); tailTip();
     } else {
-      ctx.lineWidth = 1.3; ctx.strokeStyle = OUT; ctx.beginPath(); ctx.moveTo(1.16 * H, -.91 * H); ctx.lineTo(.98 * H, -.9 * H); ctx.stroke();
+      // 먼 다리·먼 귀·꼬리·몸통·머리·귀를 한 실루엣으로
+      drawMerged(ctx, [leg('FF', farC), leg('HF', farC), EF, T, ...body, ...headP, EN], lw);
+      coat(); tailTip(); mask();
+      // 가까운 다리
+      drawMerged(ctx, [leg('HN', col('body')), leg('FN', col('body'))], lw * 0.9);
+      this.drawFace(ctx, D, W);
     }
-    // 눈: 흰자 + 앞쪽 검은자, 윗부분 일자로 잘린 매서운 눈매
-    ctx.translate(0.84 * H, -1.04 * H);
-    ctx.save(); ctx.beginPath();
-    ctx.moveTo(-0.07 * H, -0.045 * H); ctx.lineTo(0.07 * H, -0.005 * H); ctx.lineTo(0.08 * H, 0.07 * H); ctx.lineTo(-0.08 * H, 0.07 * H); ctx.closePath(); ctx.clip();
-    ctx.beginPath(); ctx.ellipse(0, 0, 0.06 * H, 0.042 * H, 0, 0, Math.PI * 2); ctx.fillStyle = W ? '#fff' : '#f1ede4'; ctx.fill();
-    ctx.fillStyle = OUT; ctx.beginPath(); ctx.ellipse(0.022 * H, 0.006 * H, 0.026 * H, 0.032 * H, 0, 0, Math.PI * 2); ctx.fill();
-    ctx.beginPath(); ctx.ellipse(0, 0, 0.06 * H, 0.042 * H, 0, 0, Math.PI * 2); ctx.lineWidth = 1.3; ctx.strokeStyle = OUT; ctx.stroke();
     ctx.restore();
-    ctx.strokeStyle = W ? '#999' : '#24201d'; ctx.lineWidth = 2;
-    ctx.beginPath(); ctx.moveTo(-0.07 * H, -0.045 * H); ctx.lineTo(0.07 * H, -0.005 * H); ctx.stroke();
-    ctx.restore();
-    ctx.restore();
+  }
+
+  // 코·입·눈. eyeOnly = 비스듬한 뒷모습에서 이쪽 눈만
+  drawFace(ctx, D, W, eyeOnly = false) {
+    const H = this.H, P = this.P, v = this.view, n = v.n, lat = Math.min(1, Math.abs(n) * 1.25), nr = v.f, tilt = (P.pitch + P.headA) * v.c * P.flat;
+    const ink = W ? '#999' : '#24201d', dead = this.state === 'dying' && this.deathK > 0.4, stun = this.state === 'hit' && this.stunDur > 0.3;
+    const path = (pts) => { ctx.beginPath(); pts.forEach(([x, y, s], i) => { const q = D(x, y, s); i ? ctx.lineTo(q[0], q[1]) : ctx.moveTo(q[0], q[1]); }); };
+    if (!eyeOnly) {
+      const q = D(1.23, -1.0);
+      ctx.fillStyle = OUT; ctx.beginPath(); ctx.ellipse(q[0], q[1], 0.05 * H, 0.035 * H + 0.008 * H * lat, tilt, 0, Math.PI * 2); ctx.fill();
+      // 입: 덤빌 땐 벌림 + 송곳니
+      const s = 0.07 * lat * nr;
+      if (this.state === 'windup' || this.state === 'strike') {
+        const mp = [[1.0, -.94, s], [1.2, -.9, 0], ...(n > 0.4 ? [[1.02, -.93, -s], [1.0, -.82, -s]] : []), [1.16, -.78, 0], [.96, -.84, s]].map((p) => D(p[0], p[1], p[2]));
+        smoothPath(ctx, mp); ctx.fillStyle = '#5a1f1f'; ctx.fill(); ctx.lineWidth = 1.3; ctx.strokeStyle = OUT; ctx.stroke();
+        ctx.fillStyle = '#f1ede4';
+        for (const [x, z] of n > 0.4 ? [[1.1, s * 0.7], [1.1, -s * 0.7]] : [[1.04, s], [1.12, s * 0.5]]) { path([[x, -.92, z], [x + .03, -.92, z * 0.7], [x + .015, -.86, z * 0.85]]); ctx.fill(); }
+      } else {
+        ctx.lineWidth = 1.3; ctx.strokeStyle = OUT;
+        path(n > 0.4 ? [[1.0, -.89, s], [1.16, -.91, 0], [1.0, -.89, -s]] : [[1.16, -.91, 0], [.98, -.9, s]]); ctx.stroke();
+      }
+    }
+    // 눈: 흰자 + 앞쪽 검은자, 윗부분 일자로 잘린 매서운 눈매. 앞모습에선 양쪽
+    for (const sd of n > 0.6 ? [-1, 1] : [1]) {
+      const [ex, ey] = D(0.84, -1.04, (sd > 0 ? 0.115 : 0.085) * sd * nr * lat);
+      ctx.save(); ctx.translate(ex, ey); ctx.rotate(tilt); ctx.scale(nr * sd * (1 - 0.15 * lat), 1);
+      ctx.strokeStyle = ink; ctx.lineWidth = 2;
+      if (dead || stun) { ctx.beginPath(); ctx.moveTo(-0.06 * H, -0.005 * H); ctx.quadraticCurveTo(0, (dead ? 0.045 : 0.01) * H, 0.06 * H, 0.005 * H); ctx.stroke(); ctx.restore(); continue; }
+      ctx.save(); ctx.beginPath();
+      ctx.moveTo(-0.07 * H, -0.045 * H); ctx.lineTo(0.07 * H, -0.005 * H); ctx.lineTo(0.08 * H, 0.07 * H); ctx.lineTo(-0.08 * H, 0.07 * H); ctx.closePath(); ctx.clip();
+      ctx.beginPath(); ctx.ellipse(0, 0, 0.06 * H, 0.042 * H, 0, 0, Math.PI * 2); ctx.fillStyle = W ? '#fff' : '#f1ede4'; ctx.fill();
+      ctx.fillStyle = OUT; ctx.beginPath(); ctx.ellipse(0.022 * H, 0.006 * H, 0.026 * H, 0.032 * H, 0, 0, Math.PI * 2); ctx.fill();
+      ctx.beginPath(); ctx.ellipse(0, 0, 0.06 * H, 0.042 * H, 0, 0, Math.PI * 2); ctx.lineWidth = 1.3; ctx.strokeStyle = OUT; ctx.stroke();
+      ctx.restore();
+      ctx.beginPath(); ctx.moveTo(-0.07 * H, -0.045 * H); ctx.lineTo(0.07 * H, -0.005 * H); ctx.stroke();
+      ctx.restore();
+    }
   }
 
   drawDebug(ctx) {
@@ -733,7 +800,7 @@ function drawMerged(ctx, parts, lw) {
   }
 }
 // 가는 다리: 관절 체인을 따라 가늘어지는 다각형 + 작은 발
-function legPart(L, H) {
+function legPart(L, H, v) {
   const js = L.js, ws = (L.front ? [.26, .1, .075] : [.32, .14, .09, .075]).map((w) => w * H);
   const A = [], B = [];
   for (let i = 0; i < js.length; i++) {
@@ -742,7 +809,8 @@ function legPart(L, H) {
     A.push([js[i][0] + nx * ws[i] / 2, js[i][1] + ny * ws[i] / 2]); B.push([js[i][0] - nx * ws[i] / 2, js[i][1] - ny * ws[i] / 2]);
   }
   const [ex, ey] = js[js.length - 1];
-  const paw = [[ex - .06 * H, ey], [ex - .06 * H, ey + .04 * H], [ex + .13 * H, ey + .04 * H], [ex + .12 * H, ey - .01 * H]];
+const k = v.f * (0.6 + 0.4 * Math.abs(v.c)), X = (a) => ex + a * k * H, bk = 0.06 + 0.03 * (1 - Math.abs(v.c));
+  const paw = v.f > 0 ? [[X(-bk), ey], [X(-bk), ey + .04 * H], [X(.13), ey + .04 * H], [X(.12), ey - .01 * H]] : [[X(.12), ey - .01 * H], [X(.13), ey + .04 * H], [X(-bk), ey + .04 * H], [X(-bk), ey]];
   const [rx, ry] = js[0];
   return [...A, ...paw, ...B.reverse(), [rx, ry - ws[0] * 0.55]];
 }

@@ -26,7 +26,7 @@ export function run(scn, steps, log) {
 export const SCN = (() => {
   const s = [];
   // 결정적 배치 (난수 없이)
-  const A = [['dragon', 1], ['soldier', 6], ['tanker', 3], ['dog', 3], ['chicken', 5]], B = [['ape', 3], ['rhino', 2], ['viking', 4], ['soldier', 5], ['chicken', 5]];
+  const A = [['dragon', 1], ['soldier', 6], ['ballista', 3], ['grenadier', 4], ['tanker', 3], ['dog', 3], ['chicken', 5]], B = [['ape', 3], ['rhino', 2], ['viking', 4], ['ballista', 2], ['grenadier', 3], ['soldier', 5], ['chicken', 5]];
   let i = 0;
   for (const [t, n] of A) for (let k = 0; k < n; k++, i++) s.push([0, t, 40 + (i * 53) % 230, 60 + (i * 97) % 730]);
   i = 0;

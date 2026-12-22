@@ -196,7 +196,7 @@ function metal(dst, { base, dur, gain = 0.3, t = 0, ratios = [1, 2.41, 3.83, 5.2
 }
 
 // ---------- 소리 목록 ----------
-const PLACE_PITCH = { chicken: 900, ape: 330, soldier: 620, tanker: 440, viking: 400, dummy: 520, dragon: 230 };
+const PLACE_PITCH = { chicken: 900, ape: 330, soldier: 620, tanker: 440, viking: 400, dummy: 520, dragon: 230, ballista: 360, grenadier: 560 };
 export function place(type, x) {
   if (!gate('place', 2, 0.04)) return;
   if (sample('place_' + type, x) || (type === 'viking' && sample('place_tanker', x)) || sample('place', x)) return;
@@ -283,6 +283,43 @@ export function gunshot(x) {
   noise(d, { f0: 4000, f1: 900, ftype: 'bandpass', q: 0.7, dur: 0.11, gain: 0.7, a: 0.001 });
   noise(d, { f0: 8000, ftype: 'highpass', dur: 0.03, gain: 0.35, a: 0.001 });
   tone(d, { f0: 180, f1: 60, dur: 0.07, gain: 0.5, a: 0.001 });
+}
+
+// 대형 석궁: 시위 퉁 + 나무 몸통 쿵 (낮고 둔탁하게) / 시위 감기 딸깍 / 화살 박힘
+export function bowShot(x) {
+  if (!gate('bow', 3, 0.06)) return;
+  if (sample('bow_shot', x, 0.7)) return;
+  const d = out(x, 0.5);
+  tone(d, { f0: 150, f1: 62, dur: 0.22, type: 'triangle', gain: 0.8, a: 0.002 });
+  tone(d, { f0: 320, f1: 190, dur: 0.1, type: 'triangle', gain: 0.25, a: 0.002 });
+  noise(d, { f0: 1100, f1: 260, dur: 0.16, gain: 0.5 });
+}
+export function crankClick(x) {
+  if (!gate('crank', 2, 0.09)) return;
+  if (sample('bow_crank', x, 0.6)) return;
+  const d = out(x, 0.22);
+  tone(d, { f0: 300, f1: 210, dur: 0.035, type: 'triangle', gain: 0.4, a: 0.002 });
+  noise(d, { f0: 900, ftype: 'bandpass', q: 1.5, dur: 0.02, gain: 0.3 });
+}
+export function boltHit(x) {
+  if (!gate('bolthit', 3, 0.05)) return;
+  if (sample('bolt_hit', x)) return;
+  const d = out(x, 0.3);
+  tone(d, { f0: 130, f1: 60, dur: 0.1, gain: 0.6, a: 0.002 });
+  noise(d, { f0: 800, f1: 220, dur: 0.07, gain: 0.45 });
+}
+// 수류탄: 던지는 바람 소리(작게) / 터지는 소리(낮고 둔탁하게)
+export function grenadeThrow(x) {
+  if (!gate('gthrow', 2, 0.08)) return;
+  if (sample('grenade_throw', x)) return;
+  noise(out(x, 0.3), { f0: 400, f1: 1300, ftype: 'bandpass', q: 1.2, dur: 0.14, gain: 0.35, a: 0.03 });
+}
+export function grenadeBoom(x) {
+  if (!gate('gboom', 3, 0.07)) return;
+  if (sample('grenade_boom', x)) return;
+  const d = out(x, 0.95);
+  tone(d, { f0: 125, f1: 34, dur: 0.42, gain: 0.9, a: 0.002 });
+  noise(d, { f0: 1500, f1: 140, dur: 0.38, gain: 0.75 });
 }
 
 // 몸에 맞는 소리는 넣지 않음(유닛별 공격 소리로 대신, 탱커 방패는 shieldClang/shieldPing)
@@ -389,4 +426,55 @@ export function countTick(i) {
   if (!gate('count', 1, 0.03)) return;
   const d = out(null, 0.35);
   tone(d, { f0: Math.min(1600, 520 * Math.pow(1.03, i)), dur: 0.06, type: 'triangle', gain: 0.35 });
+}
+
+// ---------- 온라인 배치 중 긴장감 BGM (합성) ----------
+// 낮은 드론 + 심장박동 같은 쿵쿵 + 불안한 반음 음. 남은 시간이 줄수록 박자가 빨라지고 소리가 밝아짐.
+let tn = null;
+export function tension(on, left01 = () => 1) {   // left01(): 남은 시간 비율 1→0
+  if (!on) {
+    if (!tn) return;
+    const t = tn; tn = null;
+    clearInterval(t.timer);
+    if (ac) { const now = ac.currentTime; t.g.gain.cancelScheduledValues(now); t.g.gain.setTargetAtTime(0, now, 0.25); }
+    setTimeout(() => t.nodes.forEach((n) => { try { n.stop(); } catch {} }), 1200);
+    return;
+  }
+  if (tn || !ac) return;
+  const g = ac.createGain(); g.gain.value = 0; g.connect(master);
+  g.gain.setTargetAtTime(0.9, ac.currentTime, 0.8);
+  const lp = ac.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 220; lp.Q.value = 2; lp.connect(g);
+  const nodes = [];
+  // 드론: 살짝 어긋난 톱니파 둘 + 반음 위 음 하나 (불협)
+  for (const [f, v] of [[55, 0.5], [55.4, 0.5], [58.27, 0.22]]) {
+    const o = ac.createOscillator(), og = ac.createGain();
+    o.type = 'sawtooth'; o.frequency.value = f; og.gain.value = v;
+    o.connect(og); og.connect(lp); o.start(); nodes.push(o);
+  }
+  // 천천히 일렁이는 필터
+  const lfo = ac.createOscillator(), lg = ac.createGain();
+  lfo.frequency.value = 0.18; lg.gain.value = 60; lfo.connect(lg); lg.connect(lp.frequency); lfo.start(); nodes.push(lfo);
+  const t = { g, lp, nodes, timer: 0 };
+  let next = ac.currentTime + 0.3, beat = 0;
+  t.timer = setInterval(() => {
+    if (!ac || tn !== t) return;
+    const k = Math.max(0, Math.min(1, left01()));
+    const gap = 0.45 + 0.55 * k;                 // 박자 간격: 1초 → 0.45초
+    lp.frequency.setTargetAtTime(220 + (1 - k) * 700, ac.currentTime, 0.5);
+    while (next < ac.currentTime + 0.25) {
+      const dt = next - ac.currentTime;
+      const d = out(null, 1);
+      // 쿵(낮은 북)
+      tone(d, { f0: 95, f1: 42, dur: 0.22, type: 'sine', gain: 0.9, a: 0.003, t: dt });
+      noise(d, { f0: 400, dur: 0.05, gain: 0.12, t: dt });
+      // 두 번째 약한 박동 (심장 '쿵-쿵')
+      tone(d, { f0: 80, f1: 40, dur: 0.18, type: 'sine', gain: 0.5, a: 0.003, t: dt + gap * 0.28 });
+      // 4박마다 높고 불안한 음 (A–Bb 반음)
+      if (beat % 4 === 2) tone(d, { f0: beat % 8 === 2 ? 440 : 466.16, dur: gap * 1.6, type: 'triangle', gain: 0.07 + (1 - k) * 0.08, a: 0.25, t: dt });
+      // 시간 임박: 째깍 소리
+      if (k < 0.25) tone(d, { f0: 1500, dur: 0.03, type: 'square', gain: 0.05, t: dt + gap * 0.5 });
+      next += gap; beat++;
+    }
+  }, 100);
+  tn = t;
 }
