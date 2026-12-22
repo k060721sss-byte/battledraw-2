@@ -406,22 +406,22 @@ export class Soldier extends Unit {
 }
 
 // --- 도형 그리기 ---
-function seg(ctx, a, b, w) {
+export function seg(ctx, a, b, w) {
   ctx.lineWidth = w; ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.stroke();
 }
 // 2관절 팔다리: 외곽선 → 채우기
-function limb(ctx, L, w, color) {
+export function limb(ctx, L, w, color) {
   ctx.strokeStyle = OUT;
   ctx.beginPath(); ctx.moveTo(L.h.x, L.h.y); ctx.lineTo(L.k.x, L.k.y); ctx.lineTo(L.f.x, L.f.y);
   ctx.lineWidth = w + OW; ctx.stroke();
   ctx.strokeStyle = color; ctx.lineWidth = w; ctx.stroke();
 }
-function hand(ctx, p, H, color) {
+export function hand(ctx, p, H, color) {
   ctx.beginPath(); ctx.arc(p.x, p.y, 0.045 * H, 0, Math.PI * 2);
   ctx.fillStyle = color; ctx.fill(); ctx.lineWidth = OW * 0.7; ctx.strokeStyle = OUT; ctx.stroke();
 }
 // 군화: 발끝이 앞으로 나온 둥근 사각형
-function boot(ctx, L, H, color) {
+export function boot(ctx, L, H, color) {
   const x = L.f.x, y = L.f.y;
   ctx.beginPath();
   ctx.roundRect(x - 0.05 * H, y - 0.055 * H, 0.14 * H, 0.07 * H, 0.03 * H);
