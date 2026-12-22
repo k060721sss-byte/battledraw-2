@@ -14,6 +14,7 @@ import * as FX from '../fx/effects.js';
 import * as SFX from '../audio/Sfx.js';
 
 const OUT = '#1a1a1a';
+const EYE = '#1a1a1b';   // 눈 색 (units/parts.js의 EYE와 같음: 악령이면 빛남)
 const OW = 3.2;
 const rnd = (a, b) => a + Math.random() * (b - a);
 const sep = { x: 0, y: 0 }, fdir = { x: 0, y: 0 }, dgo = { x: 0, y: 0, k: 1 };
@@ -221,6 +222,7 @@ export class Ballista extends Unit {
 
   // 석궁을 두고 내림. 병사는 서 있던 자리 그대로, 석궁은 제자리에 남음
   leave() {
+    if (this.wraith) return;   // 악령은 석궁과 한 몸
     const C = this.cart, b = this.world.bounds;
     const wx = this.x + this.mo.x, wy = this.y + this.mo.y, sx = this.x - this.prevX, sy = this.y - this.prevY;
     C.x = this.x; C.y = this.y; C.px = this.prevX; C.py = this.prevY; C.heading = this.heading; C.kx = this.kx * 0.3; C.ky = this.ky * 0.3;
@@ -611,7 +613,7 @@ export class Ballista extends Unit {
     if (this.state === 'dying') {
       const r = 0.022 * H; ctx.strokeStyle = OUT; ctx.lineWidth = 1.6;
       ctx.beginPath(); ctx.moveTo(ex - r, ey - r); ctx.lineTo(ex + r, ey + r); ctx.moveTo(ex + r, ey - r); ctx.lineTo(ex - r, ey + r); ctx.stroke();
-    } else { ctx.fillStyle = OUT; ctx.beginPath(); ctx.arc(ex, ey, 0.022 * H, 0, PI2); ctx.fill(); }
+    } else { ctx.fillStyle = EYE; ctx.beginPath(); ctx.arc(ex, ey, 0.022 * H, 0, PI2); ctx.fill(); }
     if (this.hasHat) { ctx.save(); ctx.translate(P.head.x, P.head.y); ctx.rotate(P.headA); drawHat(ctx, -0.01 * H, -0.05 * H, H, col('hat')); ctx.restore(); }
     limb(ctx, P.armN, armW, col('coat')); hand(ctx, P.armN.f, H, col('skin'));
     ctx.restore();

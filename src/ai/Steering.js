@@ -1,7 +1,9 @@
 // 팀전: 팀이 다르면 적 (팀 없으면 종류로 판단)
 export function isFoe(u, o) {
-  return u.team != null && o.team != null ? u.team !== o.team : u.type !== o.type;
+  return u.team != null && o.team != null ? u.team !== o.team : faction(u) !== faction(o);
 }
+// 개인전에서의 편: 종류별. 악령은 영혼 주술사 편
+export const faction = (u) => (u.wraith ? 'soulmage' : u.type);
 
 // 목표 찾기(다른 종류 중 가장 가까운), 분리 힘
 // 서로 닿았을 때 중심 간 거리: 몸이 긴 유닛(드래곤, stretchX)은 충돌 타원이 가로로 길어 반경 합보다 멀리서 멈춤 (근접 유닛이 헛걸음하지 않게)

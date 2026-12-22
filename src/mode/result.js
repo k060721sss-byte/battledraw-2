@@ -4,7 +4,7 @@ import { tr } from '../lang.js';
 import * as SFX from '../audio/Sfx.js';
 
 export const TIME_LIMIT = 180;
-const KINDS = ['ape', 'rhino', 'viking', 'tanker', 'soldier', 'grenadier', 'ballista', 'dog', 'chicken', 'dragon'];
+const KINDS = ['ape', 'rhino', 'viking', 'tanker', 'soldier', 'grenadier', 'ballista', 'dog', 'chicken', 'dragon', 'soulmage'];
 
 export function createResult(world, { el, teams, isOn, onReplay, onEdit, onNew, onShare, online = () => null, onNext, onLeave }) {
   const res = { frozen: false, snapshot: null };
@@ -19,7 +19,7 @@ export function createResult(world, { el, teams, isOn, onReplay, onEdit, onNew, 
   // Start 순간 편성 저장 (전투 영역 기준 비율 좌표 → 화면 크기가 달라도 같은 모양)
   res.capture = () => {
     const b = world.bounds, w = b.x1 - b.x0, h = b.y1 - b.y0;
-    return world.units.filter((u) => u.alive && u.team != null).map((u) => ({
+    return world.units.filter((u) => u.alive && u.team != null && !u.wraith).map((u) => ({
       type: u.type, team: u.team, nx: (u.x - b.x0) / w, ny: (u.y - b.y0) / h, g: u.costGroup, cost: u.cost,
     }));
   };
@@ -51,7 +51,7 @@ export function createResult(world, { el, teams, isOn, onReplay, onEdit, onNew, 
   function startCount() {
     state = 'count'; res.frozen = true; clock = 0;
     // 위에서 아래로 차례차례 (눈으로 따라가기 쉽게)
-    queues = [0, 1].map((t) => world.units.filter((u) => u.alive && u.team === t).sort((p, q) => p.y - q.y));
+    queues = [0, 1].map((t) => world.units.filter((u) => u.alive && u.team === t && !u.wraith).sort((p, q) => p.y - q.y));
     nums = [0, 0]; counted = [[], []]; stepI = 0; stepT = -0.45;
     const n = Math.max(queues[0].length, queues[1].length, 1);
     minI = Math.min(0.035, 1.1 / n);   // 좌라락: 살짝 천천히 시작해서 금방 빨라짐 (많아도 2초 안쪽)

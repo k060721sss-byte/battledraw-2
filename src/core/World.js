@@ -1,7 +1,7 @@
 import { Particles } from '../fx/Particles.js';
 import { drawParticle } from '../fx/effects.js';
 import { Camera } from './Camera.js';
-import { SpatialHash } from '../ai/Steering.js';
+import { SpatialHash, faction } from '../ai/Steering.js';
 import { Ape } from '../units/Ape.js';
 import { Dummy } from '../units/Dummy.js';
 import { Soldier } from '../units/Soldier.js';
@@ -13,10 +13,13 @@ import { Rhino } from '../units/Rhino.js';
 import { Dragon } from '../units/Dragon.js';
 import { Dog } from '../units/Dog.js';
 import { Chicken } from '../units/Chicken.js';
+import { Soulmage } from '../units/Soulmage.js';
 import { Unit } from '../units/Unit.js';
 import { Bullets } from './Bullets.js';
 import { Bolts } from './Bolts.js';
 import { Grenades } from './Grenades.js';
+import { Souls } from './Souls.js';
+import { prepareWraiths, drawWraith } from '../fx/wraith.js';
 import { DEFS } from '../units/defs.js';
 import { burnTick, fireRush } from '../ai/Burn.js';
 import { tr } from '../lang.js';
@@ -29,7 +32,7 @@ export const TEAMS = [
 
 const NONE = [];
 const byId = (a, b) => a.id - b.id;
-const TYPES = { ape: Ape, dummy: Dummy, soldier: Soldier, tanker: Tanker, viking: Viking, rhino: Rhino, dog: Dog, chicken: Chicken, dragon: Dragon, ballista: Ballista, grenadier: Grenadier };
+const TYPES = { ape: Ape, dummy: Dummy, soldier: Soldier, tanker: Tanker, viking: Viking, rhino: Rhino, dog: Dog, chicken: Chicken, dragon: Dragon, ballista: Ballista, grenadier: Grenadier, soulmage: Soulmage };
 
 const HP_SHOW = 1.6, HP_FADE = 0.4;   // 체력바 보이는 시간 / 사라지는 시간 (초)
 
@@ -45,6 +48,8 @@ export class World {
     this.bullets = new Bullets(this);
     this.bolts = new Bolts(this);
     this.grenades = new Grenades(this);
+    this.souls = new Souls(this);   // 영혼 주술사: 날아가는 영혼·악령
+    this.wraiths = [];
     this.midX = 400;          // 팀 경계선 (main에서 화면 가운데로 갱신)
     this.battle = false;      // 양팀 모두 살아있는 상태를 한 번이라도 거쳤는지
     this.groundA = 1;         // 팀 바닥색 투명도
@@ -93,7 +98,8 @@ export class World {
     this.teamMode = on; this.battle = false; this.time = 0;
     this.phase = on && !this.autoStart ? 'prep' : 'fight';
     // 방향이 바뀌는 유닛은 새로 만들어 자세를 새 방향에 맞춤 (배치 중엔 update가 없어 자세가 안 갱신됨)
-    this.units = this.units.map((u) => {
+    this.souls.clear();
+    this.units = this.units.filter((u) => !u.wraith).map((u) => {
       const team = on ? (u.x < this.midX ? 0 : 1) : null;
       if (team == null || !u.alive || u.facing === (team === 0 ? 1 : -1)) { u.team = team; this.faceTeam(u); return u; }
       Unit.nextFacing = team === 0 ? 1 : -1;
@@ -106,9 +112,10 @@ export class World {
   }
   start() { this.phase = 'fight'; this.time = 0; }
   get canStart() { return this.teamMode && this.phase === 'prep' && this.teamCount(0) > 0 && this.teamCount(1) > 0; }
-  clear() { this.battle = false; this.time = 0; if (this.teamMode && !this.autoStart) this.phase = 'prep'; this.units.length = 0; this.particles.clear(); this.bullets.clear(); this.bolts.clear(); this.grenades.clear(); }
-  teamCount(team, type) { let n = 0; for (const u of this.units) if (u.team === team && u.alive && (!type || u.type === type)) n++; return n; }
-  count(type) { let n = 0; for (const u of this.units) if (u.type === type && u.alive) n++; return n; }
+  clear() { this.battle = false; this.time = 0; if (this.teamMode && !this.autoStart) this.phase = 'prep'; this.units.length = 0; this.particles.clear(); this.bullets.clear(); this.bolts.clear(); this.grenades.clear(); this.souls.clear(); }
+  // 마릿수엔 악령을 넣지 않음 (주인 영혼 주술사가 죽으면 함께 사라지므로 승패는 본체로 판정)
+  teamCount(team, type) { let n = 0; for (const u of this.units) if (u.team === team && u.alive && !u.wraith && (!type || u.type === type)) n++; return n; }
+  count(type) { let n = 0; for (const u of this.units) if (u.type === type && u.alive && !u.wraith) n++; return n; }
 
   update(dt) {
     this.clock += dt;   // 항상 흐르는 시계 (체력바 표시 시간 등)
@@ -134,11 +141,13 @@ export class World {
     if (prep) this.resolveOverlap();   // 배치 중에도 겹친 유닛은 밀어서 벌림
     if (prep) for (const u of this.units) u.idleTick?.(dt);   // 배치 중에도 대기 동작·등장 연출은 움직임
     if (!prep) {
-      for (const u of this.units) { u.update(dt); if (u.burnT > 0 || u.heat > 0) burnTick(u, dt); if (u.alive && (u.burnT > 0 || u.fireScareT > this.clock)) fireRush(u); }
+      for (const u of this.units) { if (u.wraith && this.souls.tick(u, dt)) continue; u.update(dt); if (u.burnT > 0 || u.heat > 0) burnTick(u, dt); if (u.alive && (u.burnT > 0 || u.fireScareT > this.clock)) fireRush(u); }
       this.resolveOverlap();
       this.bullets.update(dt);
       this.bolts.update(dt);
       this.grenades.update(dt);
+      for (const u of this.units) if (!u.alive && !u.soulOut) { u.soulOut = true; this.souls.onDeath(u); }
+      this.souls.update(dt);
     }
     this.particles.update(dt);
     this.camera.update(dt);
@@ -147,7 +156,7 @@ export class World {
     if (prep) this.battle = false;
     else if (a && b) { this.battle = true; this.time += dt; }
     else this.battle = false;   // 한쪽 전멸 → 승리 표시 없이 평상시 상태로
-    if (!prep && !this.teamMode) { const ts = new Set(); for (const u of this.units) if (u.alive) ts.add(u.type); if (ts.size >= 2) this.time += dt; }
+    if (!prep && !this.teamMode) { const ts = new Set(); for (const u of this.units) if (u.alive) ts.add(faction(u)); if (ts.size >= 2) this.time += dt; }
     const pre = !this.battle;   // 시작 전
     this.groundA += ((pre ? 1 : 0) - this.groundA) * Math.min(1, dt * 4);
     if (this.units.some((u) => u.remove)) this.units = this.units.filter((u) => !u.remove);
@@ -249,17 +258,20 @@ export class World {
     const pool = this.particles.pool;
     if (this.teamMode) this.drawMidLine(ctx);
     for (const p of pool) if (p.on && p.layer === 'ground') drawParticle(ctx, p);
-    for (const u of this.units) u.drawShadow(ctx, a);
+    const wr = this.wraiths; wr.length = 0;
+    for (const u of this.units) if (u.wraith) wr.push(u); else u.drawShadow(ctx, a);
+    if (wr.length) prepareWraiths(ctx, wr, a);
     for (const u of this.units) this.drawTeamRing(ctx, u, a);
     // y 정렬: 아래쪽이 앞
     const s = this.sorted; s.length = 0;
     for (const u of this.units) { s.push(u); if (u.looseCart) s.push(u.looseCart); }   // 두고 내린 석궁은 제 위치 순서로 그림
     s.sort((p, q) => p.y - q.y);
-    for (const u of s) u.draw(ctx, a);
+    for (const u of s) if (u.wraith) drawWraith(ctx, u); else u.draw(ctx, a);
     if (debug) for (const u of this.units) u.drawDebug(ctx);
     this.bullets.draw(ctx);
     this.bolts.draw(ctx);
     this.grenades.draw(ctx);
+    this.souls.draw(ctx, a);
     for (const p of pool) if (p.on && p.layer !== 'ground') drawParticle(ctx, p);
     for (const u of this.units) if (u.def.bigUnit && u.hpShowAt != null) this.drawHpBar(ctx, u, a);
     ctx.restore();

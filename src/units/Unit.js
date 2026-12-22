@@ -57,8 +57,10 @@ export class Unit {
     // light: 총알 같은 가벼운 피격 → 경직(onHit) 없이 onLightHit만
     if (light) this.onLightHit?.(dirx / n, diry / n, k); else this.onHit?.(dirx / n, diry / n, k);
     if (!this.blocked) (light ? SFX.bulletHit : SFX.hit)(this.x);
-    if (this.hp <= 0) { this.hp = 0; this.setState('dying'); this.onDie?.(dirx / n, k); }
+    if (this.hp <= 0) this.die(dirx / n, k);
   }
+  // 악령은 쓰러지지 않고 흩어짐 (core/Souls.js)
+  die(dx, k) { this.hp = 0; this.setState('dying'); if (!this.wraith) this.onDie?.(dx, k); }
 
   // 빅유닛 체력바: 체력이 바뀌면 잠깐 보임 (World.drawHpBar)
   showHp() { if (this.def.bigUnit) this.hpShowAt = this.world.clock; }
