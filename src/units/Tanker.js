@@ -221,9 +221,9 @@ export class Tanker extends Unit {
   //  기준 원거리 유닛: 반경 4H 안의 아군 원거리 유닛들의 무게중심 (멀리 떨어진 다른 원거리 유닛 무리는 안 봄). 난수 없음 (온라인 결정론)
   assignRole() {
     const H = this.H, dir = this.team === 0 ? 1 : -1;
-    let n = 0, cx = 0;
-    forRanged(this.world, this.team, (o) => { if (Math.hypot(o.x - this.x, o.y - this.y) < 4 * H) { n++; cx += o.x; } });
-    this.role = this.def.guard && n && (this.x - cx / n) * dir < 1.5 * H ? 'guard' : 'front';
+    let n = 0, cx = 0, front = 1.5;
+    forRanged(this.world, this.team, (o) => { if (Math.hypot(o.x - this.x, o.y - this.y) < (o.def.guardR ?? 4) * H) { n++; cx += o.x; if (o.def.guardFront) front = o.def.guardFront; } });
+    this.role = this.def.guard && n && (this.x - cx / n) * dir < front * H ? 'guard' : 'front';
   }
 
   // 호위 계획: 지킬 원거리 유닛들(반경 8H) 중 근접 적이 노리는 원거리 유닛를 골라, 적과 그 원거리 유닛 사이 자리를 out에 담음

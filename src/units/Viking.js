@@ -211,7 +211,7 @@ export class Viking extends Unit {
         if (sh) o.shieldHits += d.shieldBonus;
         o.takeHit(d.damage * (o.type === 'ape' ? d.vsApe ?? 1 : 1) * rnd(0.9, 1.1), o.x - this.x || f, (o.y - this.y) * 0.3, d.knock * (o.fleeing ? 1.4 : 1));
         if (sh && !o.blocked && o.shieldOn) o.shieldHits -= d.shieldBonus;
-        if (o.alive && !o.blocked && o.type === 'soldier') o.stun?.(d.stun);
+        if (o.alive && !o.blocked && (o.type === 'soldier' || o.type === 'ballista')) o.stun?.(d.stun);
         o.freeze = 4;
         hit++;
       }

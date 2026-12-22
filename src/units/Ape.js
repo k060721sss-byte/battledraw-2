@@ -373,7 +373,7 @@ export class Ape extends Unit {
       if (dx * dx + dy * dy < (R * main + o.radius) ** 2) {
         let dmg = d.damage * (this.rageT > 0 ? d.rageMul : 1);
         // 돌진 첫 타격: 솔져는 즉사 아니면 기절
-        const charge = this.chargeHit && o.type === 'soldier';
+        const charge = this.chargeHit && (o.type === 'soldier' || o.type === 'ballista');
         const kill = charge && Math.random() < d.chargeKill;
         if (kill) dmg = Math.max(dmg, o.hp);
         else if (o.def.apeSurvive && o.hp >= o.maxHp * 0.9) dmg = Math.min(dmg, o.hp - o.maxHp * o.def.apeSurvive);   // 멀쩡한 들개는 한 방엔 안 죽고 피가 조금 남음
