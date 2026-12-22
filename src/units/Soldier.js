@@ -20,8 +20,8 @@ import { shelter } from '../ai/Guard.js';
 
 // 소총 솔져: 도형(원·캡슐)으로 만든 사람. 사거리 안이면 멈춰서 조준 → 발사 → 장전
 export class Soldier extends Unit {
-  constructor(world, x, y) {
-    super(world, 'soldier', x, y);
+  constructor(world, x, y, type = 'soldier') {
+    super(world, type, x, y);
     const H = (this.H = this.def.height * this.variance.scale);
     this.L = { l1: 0.22 * H, l2: 0.22 * H, a1: 0.16 * H, a2: 0.16 * H };
     this.gait = new Gait([
@@ -138,6 +138,12 @@ export class Soldier extends Unit {
         }
       }
     }
+    this.drive(dt, dvx, dvy, maxS);
+  }
+
+  // 정해진 이동 방향으로 움직이고 공격 상태·걸음을 갱신 (수류탄병도 같이 씀)
+  drive(dt, dvx, dvy, maxS) {
+    const d = this.def, H = this.H;
     separation(this, this.world.grid, sep);
     const sk = this.engaged ? 1.2 : 2;
     dvx += sep.x * maxS * sk; dvy += sep.y * maxS * sk;
@@ -226,9 +232,12 @@ export class Soldier extends Unit {
     this.target = null;
     if (this.hasHelmet) {
       this.hasHelmet = false;
-      const H = this.H;
-      FX.helmetProp(this.world.particles, this.x, this.y, 1.0 * H, Math.sign(dx) * (40 + k * 0.3), this.def.colors.helmet, H / 48);
+      this.dropHat(Math.sign(dx) * (40 + k * 0.3));
     }
+  }
+  dropHat(vx) {
+    const H = this.H;
+    FX.helmetProp(this.world.particles, this.x, this.y, 1.0 * H, vx, this.def.colors.helmet, H / 48);
   }
 
   updateDying(dt) {

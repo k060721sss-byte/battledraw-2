@@ -52,7 +52,7 @@ const cloneT = (t) => ({ neck: t.neck.slice(), head: t.head, jaw: t.jaw, tail: t
 const sumA = (a) => a.reduce((s, v) => s + v, 0);
 
 // 위협도: 드래곤에게 실제로 피해를 주는 정도 (총 든 병사·고릴라·코뿔소는 높고, 방패병은 낮음, 닭은 거의 0)
-const THREAT = { soldier: 3, ape: 3, rhino: 3, viking: 2, dragon: 3, dog: 1, tanker: 0.5, chicken: 0.15 };
+const THREAT = { soldier: 3, grenadier: 3, ape: 3, rhino: 3, viking: 2, dragon: 3, dog: 1, tanker: 0.5, chicken: 0.15 };
 const threat = (o) => THREAT[o.type] ?? 1.5;
 
 export class Dragon extends Unit {

@@ -5,6 +5,7 @@ import { SpatialHash } from '../ai/Steering.js';
 import { Ape } from '../units/Ape.js';
 import { Dummy } from '../units/Dummy.js';
 import { Soldier } from '../units/Soldier.js';
+import { Grenadier } from '../units/Grenadier.js';
 import { Tanker } from '../units/Tanker.js';
 import { Viking } from '../units/Viking.js';
 import { Rhino } from '../units/Rhino.js';
@@ -13,6 +14,7 @@ import { Dog } from '../units/Dog.js';
 import { Chicken } from '../units/Chicken.js';
 import { Unit } from '../units/Unit.js';
 import { Bullets } from './Bullets.js';
+import { Grenades } from './Grenades.js';
 import { DEFS } from '../units/defs.js';
 import { burnTick, fireRush } from '../ai/Burn.js';
 import { tr } from '../lang.js';
@@ -25,7 +27,7 @@ export const TEAMS = [
 
 const NONE = [];
 const byId = (a, b) => a.id - b.id;
-const TYPES = { ape: Ape, dummy: Dummy, soldier: Soldier, tanker: Tanker, viking: Viking, rhino: Rhino, dog: Dog, chicken: Chicken, dragon: Dragon };
+const TYPES = { ape: Ape, dummy: Dummy, soldier: Soldier, grenadier: Grenadier, tanker: Tanker, viking: Viking, rhino: Rhino, dog: Dog, chicken: Chicken, dragon: Dragon };
 
 const HP_SHOW = 1.6, HP_FADE = 0.4;   // 체력바 보이는 시간 / 사라지는 시간 (초)
 
@@ -39,6 +41,7 @@ export class World {
     this.bounds = { x0: 0, y0: 0, x1: 800, y1: 600 };
     this.sorted = [];
     this.bullets = new Bullets(this);
+    this.grenades = new Grenades(this);
     this.midX = 400;          // 팀 경계선 (main에서 화면 가운데로 갱신)
     this.battle = false;      // 양팀 모두 살아있는 상태를 한 번이라도 거쳤는지
     this.groundA = 1;         // 팀 바닥색 투명도
@@ -100,7 +103,7 @@ export class World {
   }
   start() { this.phase = 'fight'; this.time = 0; }
   get canStart() { return this.teamMode && this.phase === 'prep' && this.teamCount(0) > 0 && this.teamCount(1) > 0; }
-  clear() { this.battle = false; this.time = 0; if (this.teamMode && !this.autoStart) this.phase = 'prep'; this.units.length = 0; this.particles.clear(); this.bullets.clear(); }
+  clear() { this.battle = false; this.time = 0; if (this.teamMode && !this.autoStart) this.phase = 'prep'; this.units.length = 0; this.particles.clear(); this.bullets.clear(); this.grenades.clear(); }
   teamCount(team, type) { let n = 0; for (const u of this.units) if (u.team === team && u.alive && (!type || u.type === type)) n++; return n; }
   count(type) { let n = 0; for (const u of this.units) if (u.type === type && u.alive) n++; return n; }
 
@@ -131,6 +134,7 @@ export class World {
       for (const u of this.units) { u.update(dt); if (u.burnT > 0 || u.heat > 0) burnTick(u, dt); if (u.alive && (u.burnT > 0 || u.fireScareT > this.clock)) fireRush(u); }
       this.resolveOverlap();
       this.bullets.update(dt);
+      this.grenades.update(dt);
     }
     this.particles.update(dt);
     this.camera.update(dt);
@@ -250,6 +254,7 @@ export class World {
     for (const u of s) u.draw(ctx, a);
     if (debug) for (const u of s) u.drawDebug(ctx);
     this.bullets.draw(ctx);
+    this.grenades.draw(ctx);
     for (const p of pool) if (p.on && p.layer !== 'ground') drawParticle(ctx, p);
     for (const u of this.units) if (u.def.bigUnit && u.hpShowAt != null) this.drawHpBar(ctx, u, a);
     ctx.restore();

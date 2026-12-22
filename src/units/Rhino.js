@@ -233,7 +233,7 @@ export class Rhino extends Unit {
       // 날렵한 유닛(들개)은 마지막 순간 펄쩍 뛰어 비킬 때가 있음
       const ev = o.def.rhinoEvade;
       if (ev && o.state !== 'hit' && o.evadeRhino && Math.random() < (inHorn ? ev[0] : ev[1])) { o.evadeRhino(sd, c, s); continue; }
-      const human = o.type === 'soldier' || o.type === 'viking' || o.type === 'tanker';
+      const human = o.type === 'soldier' || o.type === 'grenadier' || o.type === 'viking' || o.type === 'tanker';
       o.freeze = 3;
       if (inHorn) {
         // 뿔 정면

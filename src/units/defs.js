@@ -72,6 +72,38 @@ export const DEFS = {
       wood: '#9a6438', metal: '#3d3d42',
     },
   },
+  grenadier: {
+    fireResist: 0.4,
+    name: '수류탄병',
+    ranged: true,
+    height: 60,          // 솔져와 같은 키
+    hp: 60,
+    mass: 1,
+    speed: 52,
+    accel: 260,
+    decel: 380,
+    radius: 0.3,         // ×H
+    range: 9,            // ×H, 던지는 거리 (솔져 12.3의 약 3/4)
+    damage: 34,          // 폭발 한가운데 피해
+    edge: 0.45,          // 폭발 가장자리 피해 배수
+    blast: 1.5,          // ×H, 폭발 반경
+    knock: 210,          // 폭발 한가운데 밀치기
+    fuse: 0.18,          // 초, 땅에 닿은 뒤 터지기까지
+    windup: 0.5,         // 뒤로 젖혔다가 놓기까지
+    strike: 0.1,
+    recover: 0.35,
+    cooldown: 2.2,       // 다음 수류탄 꺼내기까지
+    nearR: 4,            // ×H, 적이 이 안이면 물러남
+    nearFar: 5.5,        // ×H, 물러나기 시작하면 이만큼 벌어질 때까지
+    nearSpeed: 1.35,     // 물러날 때 걷기 속도 배수
+    tooClose: 1.4,       // ×H, 이 안이면 던지기보다 먼저 벗어남
+    closeMax: 0.9,       // 초, 벗어나지 못하면 그냥 던짐
+    spring: { f: 3.0, z: 0.55 },
+    colors: {
+      uniform: '#6f7f8f', uniformFar: '#55636f', pants: '#4d5661', pantsFar: '#3b434c', strap: '#4a3a2a', pouch: '#7a5a3a',
+      skin: '#efc49c', skinFar: '#d2a77f', helmet: '#b23a35', boot: '#3a3330', bomb: '#4a4f45', stick: '#b07a48',
+    },
+  },
   tanker: {
     fireMode: 'shield',  // 불이 날아오는 쪽 방패가 막고 방패만 달궈짐 → 너무 뜨거우면 버리고 도망 (열 게이지는 안 보임)
     name: '방패병',

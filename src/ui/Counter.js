@@ -6,6 +6,7 @@ import { tr } from '../lang.js';
 const KINDS = [
   { type: 'ape', label: tr('고릴라') },
   { type: 'soldier', label: tr('솔져') },
+  { type: 'grenadier', label: tr('수류탄병') },
   { type: 'tanker', label: tr('방패병') },
   { type: 'viking', label: tr('바이킹') },
   { type: 'rhino', label: tr('코뿔소') },
