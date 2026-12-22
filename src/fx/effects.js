@@ -64,11 +64,10 @@ export function feathers(P, x, y, z, n = 6, color = '#f4f0e6', color2 = null) {
 }
 function drawFeather(ctx, p, x, y, t) {
   ctx.globalAlpha = t > 0.6 ? (1 - t) / 0.4 : 1;
-  ctx.save(); ctx.translate(x, y); ctx.rotate(p.rot);
-  ctx.scale(1, p.z > 0 ? 0.5 + 0.5 * Math.abs(Math.sin(p.life * 7 + p.rot)) : 0.4);
-  ctx.beginPath(); ctx.ellipse(0, 0, p.size, p.size * 0.4, 0, 0, Math.PI * 2);
+  // 닭 떼에선 깃털이 수백 개라 save/restore 없이 타원의 회전·납작함을 직접 줌
+  const k = p.z > 0 ? 0.5 + 0.5 * Math.abs(Math.sin(p.life * 7 + p.rot)) : 0.4;
+  ctx.beginPath(); ctx.ellipse(x, y, p.size, p.size * 0.4 * k, p.rot, 0, Math.PI * 2);
   ctx.fillStyle = p.color; ctx.fill(); ctx.lineWidth = 1; ctx.strokeStyle = '#1a1a1a'; ctx.stroke();
-  ctx.restore();
 }
 
 // --- 솔져(소총) 효과 ---

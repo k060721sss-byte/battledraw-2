@@ -32,6 +32,7 @@ export function separation(u, grid, out) {
     if ((o.def.mass ?? 1) * 3 <= (u.def.mass ?? 1)) return;   // 훨씬 가벼운 상대(닭 등)는 피하지 않고 밀어냄
     const dx = u.x - o.x, dy = (u.y - o.y) * 1.6;
     const rr = pr && o.type === u.type ? Math.max(r + o.radius, pr) : r + o.radius;
+    if (dx >= rr || dx <= -rr || dy >= rr || dy <= -rr) return;
     const d = Math.hypot(dx, dy);
     if (d > 0.001 && d < rr) {
       const s = (rr - d) / rr;

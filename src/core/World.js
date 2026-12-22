@@ -12,7 +12,7 @@ import { Viking } from '../units/Viking.js';
 import { Rhino } from '../units/Rhino.js';
 import { Dragon } from '../units/Dragon.js';
 import { Dog } from '../units/Dog.js';
-import { Chicken } from '../units/Chicken.js';
+import { Chicken, CHICK_MANY, drawChickShadows, drawChickRings } from '../units/Chicken.js';
 import { Soulmage } from '../units/Soulmage.js';
 import { Unit } from '../units/Unit.js';
 import { Bullets } from './Bullets.js';
@@ -33,6 +33,31 @@ export const TEAMS = [
 const NONE = [];
 const byId = (a, b) => a.id - b.id;
 const TYPES = { ape: Ape, dummy: Dummy, soldier: Soldier, tanker: Tanker, viking: Viking, rhino: Rhino, dog: Dog, chicken: Chicken, dragon: Dragon, ballista: Ballista, grenadier: Grenadier, soulmage: Soulmage };
+
+// 겹친 두 유닛을 질량에 따라 밀어냄 (World.resolveOverlap)
+function pushApart(u, o) {
+  if ((u.alt || 0) > 14 || (o.alt || 0) > 14) return;   // 공중에 뜬 유닛은 지상 유닛과 부딪히지 않음
+  const base = (u.radius + o.radius) * 0.85;
+  let rr = base, soft = false, fy = 1.6;
+  if (u.type === o.type && u.def.personal) {
+    // 닭끼리 간격: 평소엔 넉넉히(위아래도 거의 같은 거리), 싸우는 중엔 조금 좁게. 넘친 만큼은 프레임마다 조금씩 밀어서 스르륵 밀려나게
+    const pr = u.def.personal * u.def.height * (u.target || o.target ? 0.7 : 1);
+    if (pr > rr) { rr = pr; soft = true; fy = 1.2; }
+  }
+  const sx = u.type !== o.type ? Math.max(u.def.stretchX || 1, o.def.stretchX || 1) : 1;   // 몸이 긴 유닛(드래곤)은 가로로 길쭉한 타원으로 충돌
+  const dx = (o.x - u.x) / sx, dy = (o.y - u.y) * fy;
+  if (dx >= rr || dx <= -rr || dy >= rr || dy <= -rr) return;
+  const d = Math.hypot(dx, dy);
+  if (d >= rr) return;
+  const nx = d > 0.001 ? dx / d : 1, ny = d > 0.001 ? dy / d : 0;
+  let push = rr - d;
+  if (soft) push = Math.min(push, Math.max(0, base - d) + 1.2);
+  const mu = u.def.mass ?? 1, mo = o.def.mass ?? 1;
+  let wu = mo / (mu + mo), wo = mu / (mu + mo);
+  if (mu >= mo * 3) { wu = 0; wo = 1; } else if (mo >= mu * 3) { wu = 1; wo = 0; }   // 훨씬 무거운 쪽은 안 밀림 (닭 떼가 고릴라를 밀어내는 현상 방지)
+  u.x -= nx * push * wu * sx; u.y -= (ny * push * wu) / fy;
+  o.x += nx * push * wo * sx; o.y += (ny * push * wo) / fy;
+}
 
 const HP_SHOW = 1.6, HP_FADE = 0.4;   // 체력바 보이는 시간 / 사라지는 시간 (초)
 
@@ -171,29 +196,19 @@ export class World {
       for (const u of us) if (u.alive) this.grid.insert(u);
       for (const u of us) {
         if (!u.alive) continue;
-        this.grid.query(u.x, u.y, Math.max((u.radius + maxR) * 0.85 * 2.4, (u.def.personal || 0) * u.def.height), (o) => {   // 겹칠 수 있는 최대 거리만 검사
-          if (o === u || !o.alive || o.id < u.id) return;
-          if ((u.alt || 0) > 14 || (o.alt || 0) > 14) return;   // 공중에 뜬 유닛은 지상 유닛과 부딪히지 않음
-          const base = (u.radius + o.radius) * 0.85;
-          let rr = base, soft = false, fy = 1.6;
-          if (u.type === o.type && u.def.personal) {
-            // 닭끼리 간격: 평소엔 넉넉히(위아래도 거의 같은 거리), 싸우는 중엔 조금 좁게. 넘친 만큼은 프레임마다 조금씩 밀어서 스르륵 밀려나게
-            const pr = u.def.personal * u.def.height * (u.target || o.target ? 0.7 : 1);
-            if (pr > rr) { rr = pr; soft = true; fy = 1.2; }
+        const far = Math.max((u.radius + maxR) * 0.85 * 2.4, (u.def.personal || 0) * u.def.height), uid = u.id;   // 겹칠 수 있는 최대 거리만 검사
+        // 격자를 직접 훑음 (닭 수백 마리일 때 가장 무거운 곳이라 함수 호출 없이). 같은 칸이어도 먼 유닛은 바로 넘김
+        const g = this.grid, i0 = g.cx(u.x - far), i1 = g.cx(u.x + far), j0 = g.cy(u.y - far), j1 = g.cy(u.y + far);
+        if (g.cols) for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) {
+          const cell = g.cells[j * g.cols + i];
+          for (let n = 0; n < cell.length; n++) {
+            const o = cell[n];
+            if (o.id <= uid) continue;
+            const ax = o.x - u.x, ay = o.y - u.y;
+            if (ax > far || ax < -far || ay > far || ay < -far) continue;
+            pushApart(u, o);
           }
-          const sx = u.type !== o.type ? Math.max(u.def.stretchX || 1, o.def.stretchX || 1) : 1;   // 몸이 긴 유닛(드래곤)은 가로로 길쭉한 타원으로 충돌
-          const dx = (o.x - u.x) / sx, dy = (o.y - u.y) * fy;
-          const d = Math.hypot(dx, dy);
-          if (d >= rr) return;
-          const nx = d > 0.001 ? dx / d : 1, ny = d > 0.001 ? dy / d : 0;
-          let push = rr - d;
-          if (soft) push = Math.min(push, Math.max(0, base - d) + 1.2);
-          const mu = u.def.mass ?? 1, mo = o.def.mass ?? 1;
-          let wu = mo / (mu + mo), wo = mu / (mu + mo);
-          if (mu >= mo * 3) { wu = 0; wo = 1; } else if (mo >= mu * 3) { wu = 1; wo = 0; }   // 훨씬 무거운 쪽은 안 밀림 (닭 떼가 고릴라를 밀어내는 현상 방지)
-          u.x -= nx * push * wu * sx; u.y -= (ny * push * wu) / fy;
-          o.x += nx * push * wo * sx; o.y += (ny * push * wo) / fy;
-        });
+        }
       }
     }
     for (const u of us) {
@@ -217,6 +232,13 @@ export class World {
     ctx.strokeStyle = 'rgba(0,0,0,0.12)'; ctx.lineWidth = 1.5; ctx.setLineDash([6, 8]);
     ctx.beginPath(); ctx.moveTo(this.midX, b.y0 - 60); ctx.lineTo(this.midX, b.y1 + 40); ctx.stroke();
     ctx.restore();
+  }
+  get manyChick() { return (this.chickN || 0) >= CHICK_MANY; }
+  // 닭이 많으면 닭 링은 미리 그린 이미지로 찍음 (한 마리씩 선을 그리면 폰에서 느림)
+  drawTeamRings(ctx, a) {
+    const many = this.manyChick;
+    for (const u of this.units) if (!many || u.type !== 'chicken') this.drawTeamRing(ctx, u, a);
+    if (many) drawChickRings(ctx, this.units, a, TEAMS);
   }
   // 발밑 팀 링: 얇은 선 + 옅은 채움
   drawTeamRing(ctx, u, a) {
@@ -259,9 +281,10 @@ export class World {
     if (this.teamMode) this.drawMidLine(ctx);
     for (const p of pool) if (p.on && p.layer === 'ground') drawParticle(ctx, p);
     const wr = this.wraiths; wr.length = 0;
-    for (const u of this.units) if (u.wraith) wr.push(u); else u.drawShadow(ctx, a);
+    for (const u of this.units) if (u.wraith) wr.push(u); else if (!this.manyChick || u.type !== 'chicken') u.drawShadow(ctx, a);
+    if (this.manyChick) drawChickShadows(ctx, this.units, a);
     if (wr.length) prepareWraiths(ctx, wr, a);
-    for (const u of this.units) this.drawTeamRing(ctx, u, a);
+    this.drawTeamRings(ctx, a);
     // y 정렬: 아래쪽이 앞
     const s = this.sorted; s.length = 0;
     for (const u of this.units) { s.push(u); if (u.looseCart) s.push(u.looseCart); }   // 두고 내린 석궁은 제 위치 순서로 그림

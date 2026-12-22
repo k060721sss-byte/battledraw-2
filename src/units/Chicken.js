@@ -316,7 +316,9 @@ export class Chicken extends Unit {
   }
   bodySprite(sf) {
     const P = this.P, H = this.H, q = (v, n) => Math.round(v * n);
-    const key = `${this.def.look}|${this.colorIdx}|${this.flash > 0}|${q(H, 1)}|${q(this.fv.n, 10)}|${sf}|${q(P.hx, 20)}|${q(P.hy, 20)}|${q(P.pitch, 20)}|${q(P.rigid || 0, 4)}|${this.state === 'strike'}|${this.state === 'hit' && this.stunDur > 0.3}`;
+    // 아주 많을 땐 자세를 듬성듬성 끊어 비슷한 자세끼리 같은 이미지를 씀 (촘촘하면 프레임마다 수십 장을 새로 그리게 됨)
+    const crowd = this.world.manyChick, pn = crowd ? 8 : 20;
+    const key = `${this.def.look}|${this.colorIdx}|${this.flash > 0}|${crowd ? 'c' : q(H, 1)}|${q(this.fv.n, 10)}|${sf}|${q(P.hx, pn)}|${q(P.hy, pn)}|${q(P.pitch, crowd ? 6 : 20)}|${q(P.rigid || 0, 4)}|${this.state === 'strike'}|${this.state === 'hit' && this.stunDur > 0.3}`;
     let cv = SPRITES.get(key);
     if (cv) return cv;
     if (SPRITES.size >= 900) { let n = 0; for (const k of SPRITES.keys()) { SPRITES.delete(k); if (++n >= 150) break; } }
@@ -344,7 +346,7 @@ export class Chicken extends Unit {
       const k = this.deathK; ctx.translate(0, -0.62 * H + 0.12 * H * k); ctx.rotate(-k * 2.5); ctx.translate(0, 0.62 * H);
     }
     ctx.lineCap = 'round'; ctx.lineJoin = 'round';
-    const front = v.n > 0.5, back = v.n < -0.5;
+    const front = v.n > 0.5, back = v.n < -0.5, crowd = img && this.world.manyChick;   // 아주 많을 땐 다리·날개를 가볍게
     // 다리 (가는 주황 선 + 발가락) — 다리+발가락을 한 경로로. sd: 이쪽(1)·저쪽(-1)
     const leg = (js, color, sd) => {
       const s = 0.17 * lat * sd * H, J = js.map(([x, y]) => flat(x - 0.04 * sd * lat * H, y, s)), [ex, ey] = J[2];
@@ -355,18 +357,30 @@ export class Chicken extends Unit {
       ctx.strokeStyle = W ? '#fff' : color; ctx.lineWidth = 2.2; ctx.stroke();
     };
     const wing = (tx, ty, ang, fill, sx = 1) => {
+      if (crowd) {
+        const im = stamp(ctx, 'wing' + fill, 10, 10, (g) => { wingPath(g, 19); g.fillStyle = fill; g.fill(); g.lineWidth = 1.4; g.strokeStyle = OUT; g.stroke(); }), r = 10 * H / 19;
+        const w = ang * Math.sign(sx);
+        ctx.translate(tx, ty); ctx.rotate(w); ctx.scale(sx, 1); ctx.drawImage(im, -r, -r, 2 * r, 2 * r);
+        ctx.scale(1 / sx, 1); ctx.rotate(-w); ctx.translate(-tx, -ty);   // save/restore보다 가벼움
+        return;
+      }
       ctx.save(); ctx.translate(tx, ty); ctx.rotate(ang * Math.sign(sx)); ctx.scale(sx, 1);
-      ctx.beginPath(); ctx.moveTo(.3 * H, -.04 * H);
-      ctx.quadraticCurveTo(.22 * H, -.22 * H, -.15 * H, -.2 * H);
-      ctx.quadraticCurveTo(-.4 * H, -.1 * H, -.42 * H, .06 * H);
-      ctx.quadraticCurveTo(-.1 * H, .26 * H, .3 * H, -.04 * H);
+      wingPath(ctx, H);
       ctx.restore();
       ctx.fillStyle = fill; ctx.fill(); ctx.lineWidth = 1.4; ctx.strokeStyle = OUT; ctx.stroke();
     };
     const sx = Math.max(0.5, v.c), nearWing = () => { if (W) return; const q = B(L.WING[0], L.WING[1], 0.5 * lat); wing(q[0], q[1], -P.wing * 0.6 - (front ? 0.5 : back ? -0.3 : 0) * lat, c.wing, sx); };
     const farWing = () => { if (W) return; const q = B(L.WING[0], L.WING[1], -0.5 * lat); wing(q[0], q[1], -P.wing * 0.6 - (front ? 0.5 : -0.3) * lat, c.wing, -sx); };
     const legN = () => leg(P.legs[0], c.leg, 1), legF = () => leg(P.legs[1], lat > 0.5 ? c.leg : c.legFar, -1);
-    legF(); if (front || back) legN();
+    if (crowd) {   // 두 다리를 한 경로로, 발가락은 하나만
+      ctx.beginPath();
+      for (let i = 0; i < 2; i++) {
+        const sd = i ? -1 : 1, s = 0.17 * lat * sd * H, o = 0.04 * sd * lat * H, js = P.legs[i];
+        const k = flat(js[1][0] - o, js[1][1], s), e = flat(js[2][0] - o, js[2][1], s), h0 = flat(js[0][0] - o, js[0][1], s), q = flat(.14 * H, 0, 0);
+        ctx.moveTo(h0[0], h0[1]); ctx.lineTo(k[0], k[1]); ctx.lineTo(e[0], e[1]); ctx.lineTo(e[0] + q[0], e[1] + q[1]);
+      }
+      ctx.strokeStyle = OUT; ctx.lineWidth = 4.2; ctx.stroke(); ctx.strokeStyle = W ? '#fff' : c.leg; ctx.lineWidth = 2.2; ctx.stroke();
+    } else { legF(); if (front || back) legN(); }
     if (this.fly && !W && !front && !back) {
       // 날 때 반대쪽 날개: 등 위로 솟아 엇박자로 퍼덕임
       const q = B(L.WING[0] + 0.2, L.WING[1] - 0.5, -0.2 * lat);
@@ -380,7 +394,7 @@ export class Chicken extends Unit {
     // 날개: 몸통 위 둥근 깃 (달릴 때 살짝 들림). 뒷모습에선 양옆에
     if (v.n < -0.85) farWing();
     nearWing();
-    if (!front && !back) legN();
+    if (!front && !back && !crowd) legN();
   }
   // 몸통·머리·볏·부리·눈 (외곽선 포함)
   drawBody(ctx) {
@@ -425,6 +439,53 @@ export class Chicken extends Unit {
   drawDebug(ctx) { ctx.fillStyle = '#333'; ctx.font = '9px system-ui'; ctx.fillText(`${Math.ceil(this.hp)}`, this.x - 6, this.y + 10); }
 }
 
+// 닭이 아주 많을 때(CHICK_MANY마리 이상): 모양이 같은 그림자·링·날개를 한 번만 그려 두고 이미지로 찍음. 선 그리기보다 훨씬 가벼움
+export const CHICK_MANY = 150;
+const STAMPS = new Map();
+// (0,0)을 가운데로 가로 ±w, 세로 ±h 범위를 fn으로 그린 이미지. 지금 화면 배율에 맞춰 선명하게
+function stamp(ctx, key, w, h, fn) {
+  const m = ctx.getTransform(), sf = Math.max(1, Math.ceil(Math.hypot(m.a, m.b) * 2) / 2), k = key + '|' + sf;
+  let cv = STAMPS.get(k);
+  if (!cv) {
+    if (STAMPS.size > 60) STAMPS.clear();
+    cv = document.createElement('canvas'); cv.width = Math.ceil(2 * w * sf); cv.height = Math.ceil(2 * h * sf);
+    const g = cv.getContext('2d'); g.setTransform(cv.width / (2 * w), 0, 0, cv.height / (2 * h), cv.width / 2, cv.height / 2);
+    g.lineCap = 'round'; g.lineJoin = 'round'; fn(g);
+    STAMPS.set(k, cv);
+  }
+  return cv;
+}
+export function drawChickShadows(ctx, units, a) {
+  const im = stamp(ctx, 'shadow', 11, 11, (g) => { g.fillStyle = '#000'; g.beginPath(); g.arc(0, 0, 10, 0, Math.PI * 2); g.fill(); });
+  ctx.globalAlpha = 0.12;
+  for (const u of units) {
+    if (u.type !== 'chicken' || u.wraith) continue;
+    if (u.flyLift || u.alpha < 1 || u.popT < 0.28) { u.drawShadow(ctx, a); ctx.globalAlpha = 0.12; continue; }   // 나는·사라지는·막 놓은 닭은 따로
+    const { ox, oy } = u.interp(a), n = Math.abs(u.view.n), w = (0.6 - 0.12 * n) * u.H * 1.1, h = (0.08 + 0.12 * n) * u.H * 1.1;
+    ctx.drawImage(im, u.x + ox - w, u.y + oy - h, 2 * w, 2 * h);
+  }
+  ctx.globalAlpha = 1;
+}
+const RING_R = 12;   // World.drawTeamRing의 최소 반경 (닭은 늘 이 크기)
+export function drawChickRings(ctx, units, a, teams) {
+  const im = teams.map((t, i) => stamp(ctx, 'ring' + i, RING_R + 2, RING_R * 0.32 + 2, (g) => {
+    g.beginPath(); g.ellipse(0, 0, RING_R, RING_R * 0.32, 0, 0, Math.PI * 2);
+    g.globalAlpha = 0.14; g.fillStyle = t.color; g.fill(); g.globalAlpha = 0.85; g.strokeStyle = t.color; g.lineWidth = 2; g.stroke();
+  }));
+  const w = RING_R + 2, h = RING_R * 0.32 + 2;
+  for (const u of units) {
+    if (u.type !== 'chicken' || u.team == null || !u.alive) continue;
+    const { ox, oy } = u.interp(a);
+    ctx.drawImage(im[u.team], u.x + ox - w, u.y + oy - h, 2 * w, 2 * h);
+  }
+}
+
+function wingPath(ctx, H) {
+  ctx.beginPath(); ctx.moveTo(.3 * H, -.04 * H);
+  ctx.quadraticCurveTo(.22 * H, -.22 * H, -.15 * H, -.2 * H);
+  ctx.quadraticCurveTo(-.4 * H, -.1 * H, -.42 * H, .06 * H);
+  ctx.quadraticCurveTo(-.1 * H, .26 * H, .3 * H, -.04 * H);
+}
 function smoothPath(ctx, q, begin = true) {
   const n = q.length;
   if (begin) ctx.beginPath();
