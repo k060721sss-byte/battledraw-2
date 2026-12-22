@@ -458,15 +458,15 @@ export class Rhino extends Unit {
     const col = (k) => (W ? '#fff' : c[k]);
     const { flat, body: B, head: D, ring, lat } = quadProj(v, H, P.tb, P.th, HP);   // 몸 기준 점 → 화면
     const T = (pts) => pts.map(([x, y]) => B(x, y));
-    const sN = 0.25 * lat * v.f, front = n > 0.28, back = n < -0.28;
+    const sN = 0.38 * lat * v.f, front = n > 0.28, back = n < -0.28;
     // 몸통·머리의 두께 (옆모습에선 윤곽 안에 숨음)
-    const torso = [{ t: T(TORSO2), color: col('body') }, { t: ring(B, [[0.4, -0.72, 0.36, 0.33], [-0.3, -0.64, 0.37, 0.31], [-0.8, -0.67, 0.31, 0.29]]), color: col('body') }];
-    const ear = (sd) => ({ t: EAR2.map(([x, y]) => D(x, y, 0.19 * sd * lat)), color: col('body') });
-    const head = [{ t: HEAD2.map(([x, y]) => D(x, y)), color: col('body') }, { t: ring(D, [[0.68, -0.62, 0.26, 0.2], [1.0, -0.4, 0.23, 0.19], [1.28, -0.25, 0.2, 0.14]]), color: col('body') }];
+    const torso = [{ t: T(TORSO2), color: col('body') }, { t: ring(B, [[0.42, -0.72, 0.52, 0.32 + 0.04 * lat], [-0.25, -0.64 + 0.02 * lat, 0.6, 0.29 + 0.07 * lat], [-0.78 - 0.08 * lat, -0.67 - 0.03 * lat, 0.5, 0.28 + 0.08 * lat]]), color: col('body') }];
+    const ear = (sd) => ({ t: EAR2.map(([x, y]) => D(x, y, 0.28 * sd * lat)), color: col('body') });
+    const head = [{ t: HEAD2.map(([x, y]) => D(x, y)), color: col('body') }, { t: ring(D, [[0.65, -0.64, 0.36, 0.18 + 0.07 * lat], [0.99, -0.41, 0.3, 0.17 + 0.05 * lat], [1.28, -0.25, 0.27, 0.13 + 0.04 * lat]]), color: col('body') }];
     const ears = lat > 0.2 ? [ear(-v.f), ear(v.f)] : [ear(0)];
     const leg = (id, color) => {
       const L = P.legs[id], sd = LEGS[id].near ? 1 : -1, dx = 0.09 * sd * lat * H, q = (k) => flat(L[k][0] + dx, L[k][1], sN * sd * H);
-      return { t: legPart({ r: q('r'), k: q('k'), f: q('f'), front: L.front }, H, v), color };
+      return { t: legPart({ r: q('r'), k: q('k'), f: q('f'), front: L.front }, H, v, 1 + 0.18 * lat), color };
     };
     const farC = col(lat > 0.45 ? 'body' : 'far');
     ctx.save();
@@ -478,15 +478,16 @@ export class Rhino extends Unit {
     const inner = () => {      // 귀 안쪽 (앞·옆에서만)
       if (back) return;
       ctx.fillStyle = col('far');
-      for (const sd of lat > 0.2 ? [-1, 1] : [0]) { smoothPath(ctx, [[.52, -.95], [.53, -1.14], [.6, -1.13], [.61, -.95]].map(([x, y]) => D(x, y, 0.19 * sd * lat))); ctx.fill(); }
+      for (const sd of lat > 0.2 ? [-1, 1] : [0]) { smoothPath(ctx, [[.52, -.95], [.53, -1.14], [.6, -1.13], [.61, -.95]].map(([x, y]) => D(x, y, 0.28 * sd * lat))); ctx.fill(); }
     };
     if (front) {               // 얼굴이 이쪽: 뒷다리 → 몸통 → 앞다리 → 머리
       this.drawTail(ctx, B); drawMerged(ctx, [leg('HF', farC), leg('FF', farC), ...torso]); drawMerged(ctx, [leg('HN', col('body'))]); drawMerged(ctx, [leg('FN', col('body'))]);
       drawMerged(ctx, [...ears, ...head]); inner(); this.drawFace(ctx, D, W, dead);
     } else if (back) {         // 엉덩이가 이쪽: 머리 → 앞다리 → 몸통 → 뒷다리 → 꼬리
       this.drawFace(ctx, D, W, dead, true); drawMerged(ctx, [...ears, ...head]); this.drawFace(ctx, D, W, dead);
-      drawMerged(ctx, [leg('FF', farC), leg('HF', farC), ...torso]);
-      drawMerged(ctx, [leg('FN', col('body'))]); drawMerged(ctx, [leg('HN', col('body'))]); this.drawTail(ctx, B);
+      const both = n < -0.45;      // 많이 돌아서면 엉덩이 아래로 뒷다리 둘 다 보임
+      drawMerged(ctx, both ? [leg('FF', farC), ...torso] : [leg('FF', farC), leg('HF', farC), ...torso]);
+      drawMerged(ctx, [leg('FN', col('body'))]); if (both) drawMerged(ctx, [leg('HF', farC)]); drawMerged(ctx, [leg('HN', col('body'))]); this.drawTail(ctx, B);
     } else {
       // 먼 다리 + 몸통 + 머리 + 귀를 한 실루엣으로 (외곽선 먼저, 채우기 나중)
       drawMerged(ctx, [leg('FF', farC), leg('HF', farC), ...torso, ...ears, ...head]); inner();
@@ -498,7 +499,7 @@ export class Rhino extends Unit {
   }
 
   drawTail(ctx, B) {
-    const wag = Math.sin(this.time * 3) * 0.03, [x0, y0] = B(-0.92, -0.84), [x1, y1] = B(-1.04 + wag, -0.6, this.view.n < 0 ? wag * 2 : 0);
+    const wag = Math.sin(this.time * 3) * 0.03, bk = Math.max(0, -this.view.n), [x0, y0] = B(-0.92, -0.84), [x1, y1] = B(-1.04 + wag, -0.6 + 0.1 * bk, wag * 2 * bk);
     ctx.strokeStyle = OUT; ctx.lineWidth = 1.8; ctx.beginPath(); ctx.moveTo(x0, y0); ctx.lineTo(x1, y1); ctx.stroke();
   }
 
@@ -507,7 +508,7 @@ export class Rhino extends Unit {
     const H = this.H, P = this.P, v = this.view, n = v.n, c = this.def.colors, near = v.f, lat = Math.min(1, Math.abs(n) * 1.25);
     const horns = () => {      // 어느 쪽에서 봐도 굵기가 남는 원뿔
       ctx.lineWidth = 1.7; ctx.strokeStyle = OUT; ctx.fillStyle = W ? '#fff' : c.horn;
-      for (const [q0, q1, tip, r] of [[[1.08, -.52], [1.36, -.42], [1.24, -1.04], 0.12], [[.88, -.66], [1.06, -.58], [.97, -.86], 0.08]]) {
+      for (const [q0, q1, tip, r] of [[[1.08, -.52], [1.36, -.42], [1.24, -1.04], 0.15], [[.88, -.66], [1.06, -.58], [.97, -.86], 0.11]]) {
         const m = [(q0[0] + q1[0]) / 2, (q0[1] + q1[1]) / 2], pts = [D(q0[0], q0[1]), D(q1[0], q1[1]), D(tip[0], tip[1])];
         if (lat > 0.1) { pts.push(D(m[0], m[1], r * lat), D(m[0], m[1], -r * lat)); }
         const h = pts.length > 3 ? hull(pts) : pts;
@@ -520,13 +521,13 @@ export class Rhino extends Unit {
     if (n > -0.28) {
       ctx.fillStyle = OUT;
       for (const sd of n > 0.4 ? [-1, 1] : [near]) {
-        const [nx, ny] = D(1.33, -0.28, 0.1 * sd * lat);
+        const [nx, ny] = D(1.33, -0.28, 0.14 * sd * lat);
         ctx.beginPath(); ctx.ellipse(nx, ny, 0.045 * H * (1 - 0.25 * lat), 0.022 * H, -0.5 * (sd === near ? 1 : -1) * near + tilt, 0, Math.PI * 2); ctx.fill();
       }
     }
     // 눈: 흰자 + 앞쪽 검은자, 윗부분 일자로 잘린 매서운 눈매 (고릴라와 같은 방식)
     {   // 반대쪽 눈은 콧등과 뿔에 가림
-      const [ex, ey] = D(0.84, -0.6, 0.2 * near * lat);
+      const [ex, ey] = D(0.84, -0.6, 0.29 * near * lat);
       ctx.save(); ctx.translate(ex, ey); ctx.rotate(tilt); ctx.scale(near, 1);
       if (dead) {
         ctx.strokeStyle = ink; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(-0.06 * H, -0.01 * H); ctx.quadraticCurveTo(0, 0.035 * H, 0.06 * H, 0); ctx.stroke();
@@ -544,7 +545,7 @@ export class Rhino extends Unit {
     }
     // 입
     if (n > -0.5) {
-      const w = 0.12 * near * lat, a = D(1.25, -0.15, w), m = D(1.43, -0.16, w * 0.3);
+      const w = 0.17 * near * lat, a = D(1.25, -0.15, w), m = D(1.43, -0.16, w * 0.3);
       ctx.lineWidth = 1.5; ctx.strokeStyle = OUT; ctx.beginPath(); ctx.moveTo(a[0], a[1]); ctx.lineTo(m[0], m[1]);
       if (n > 0.55) { const b = D(1.3, -0.15, -w); ctx.lineTo(b[0], b[1]); }
       ctx.stroke();
@@ -590,10 +591,11 @@ function drawMerged(ctx, parts) {
   }
 }
 // 굵은 기둥 다리: 뿌리(둥근 캡) → 무릎 → 살짝 넓어지는 뭉툭한 발
-function legPart(L, H, v) {
+function legPart(L, H, v, fat = 1) {
   const [ax, ay] = L.r, [jx, jy] = L.k, [ex, ey] = L.f;
   // 굵은 허벅지 → 가는 발목 → 넓적한 발 (코끼리 발처럼 바닥으로 퍼짐)
   const w = L.front ? [0.36 * H, 0.2 * H, 0.15 * H] : [0.44 * H, 0.21 * H, 0.15 * H];
+  for (let i = 0; i < 3; i++) w[i] *= fat;      // 앞·뒤에서 보면 다리가 더 굵은 기둥
   const n = (dx, dy) => { const d = Math.hypot(dx, dy) || 1; return [-dy / d, dx / d]; };
   const n1 = n(jx - ax, jy - ay), n2 = n(ex - jx, ey - jy);
   let nj = [n1[0] + n2[0], n1[1] + n2[1]]; const dj = Math.hypot(nj[0], nj[1]) || 1; nj = [nj[0] / dj, nj[1] / dj];
