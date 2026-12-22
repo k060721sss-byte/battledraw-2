@@ -2,7 +2,7 @@ import { Unit } from './Unit.js';
 import { charColors } from '../ai/Burn.js';
 import { Spring } from '../anim/Spring.js';
 import { View, PoseMix, legIK, armIK, reachDown, nearFoot } from '../anim/View.js';
-import { OUT, OW, seg, limb, hand, boot, backHair } from './parts.js';
+import { OUT, OW, seg, limb, hand, boot, backHair, eyes } from './parts.js';
 import { Gait } from '../anim/Gait.js';
 import { clamp, lerp } from '../anim/Ease.js';
 import { dodge } from '../ai/Dodge.js';
@@ -211,7 +211,7 @@ export class Viking extends Unit {
         if (sh) o.shieldHits += d.shieldBonus;
         o.takeHit(d.damage * (o.type === 'ape' ? d.vsApe ?? 1 : 1) * rnd(0.9, 1.1), o.x - this.x || f, (o.y - this.y) * 0.3, d.knock * (o.fleeing ? 1.4 : 1));
         if (sh && !o.blocked && o.shieldOn) o.shieldHits -= d.shieldBonus;
-        if (o.alive && !o.blocked && (o.type === 'soldier' || o.type === 'ballista' || o.type === 'grenadier')) o.stun?.(d.stun);
+        if (o.alive && !o.blocked && (o.type === 'soldier' || o.type === 'ballista' || o.type === 'grenadier' || o.type === 'soulmage')) o.stun?.(d.stun);
         o.freeze = 4;
         hit++;
       }
@@ -416,6 +416,7 @@ export class Viking extends Unit {
       drawHornHelmet(ctx, H, col('helm'), col('helmBand'), col('horn'), col(even ? 'horn' : 'hornFar'));
       ctx.restore();
     }
+    if (ctx.ghost && !back) eyes(ctx, v, { x: P.head.x, y: P.head.y + 0.03 * H }, H, '', 0);   // 악령만 투구 밑에서 눈이 빛남
     if (front) { limb(ctx, armFr, armW, col('tunic')); limb(ctx, armNr, armW, col('tunic')); if (axeIn) axe(); hand(ctx, armFr.f, H, col('skin')); hand(ctx, armNr.f, H, col('skin')); }
     else { if (axeIn) axe(); if (!back || !even) arm(armNr, false); }
     ctx.restore();

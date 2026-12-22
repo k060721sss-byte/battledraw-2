@@ -196,7 +196,7 @@ function metal(dst, { base, dur, gain = 0.3, t = 0, ratios = [1, 2.41, 3.83, 5.2
 }
 
 // ---------- 소리 목록 ----------
-const PLACE_PITCH = { chicken: 900, ape: 330, soldier: 620, tanker: 440, viking: 400, dummy: 520, dragon: 230, ballista: 360, grenadier: 560 };
+const PLACE_PITCH = { chicken: 900, ape: 330, soldier: 620, tanker: 440, viking: 400, dummy: 520, dragon: 230, ballista: 360, grenadier: 560, soulmage: 300 };
 export function place(type, x) {
   if (!gate('place', 2, 0.04)) return;
   if (sample('place_' + type, x) || (type === 'viking' && sample('place_tanker', x)) || sample('place', x)) return;
@@ -320,6 +320,36 @@ export function grenadeBoom(x) {
   const d = out(x, 0.95);
   tone(d, { f0: 125, f1: 34, dur: 0.42, gain: 0.9, a: 0.002 });
   noise(d, { f0: 1500, f1: 140, dur: 0.38, gain: 0.75 });
+}
+
+// 영혼술사: 영혼이 빨려 듦(짧은 한숨) / 악령 되살리기(낮게 차오르는 울림) / 혼불 쏘기·맞음
+export function soulAbsorb(x) {
+  if (!gate('soulin', 2, 0.09)) return;
+  if (sample('soul_absorb', x)) return;
+  const d = out(x, 0.32);
+  noise(d, { f0: 420, f1: 1300, ftype: 'bandpass', q: 3, dur: 0.24, gain: 0.5, a: 0.09 });
+  tone(d, { f0: 330, f1: 520, dur: 0.26, gain: 0.2, a: 0.06 });
+}
+export function soulRaise(x) {
+  if (!gate('soulup', 2, 0.25)) return;
+  if (sample('soul_raise', x)) return;
+  const d = out(x, 0.6);
+  tone(d, { f0: 58, f1: 104, dur: 0.8, type: 'triangle', gain: 0.6, a: 0.3 });
+  tone(d, { f0: 174, f1: 233, dur: 0.75, gain: 0.16, a: 0.3 });
+  tone(d, { f0: 185, f1: 247, dur: 0.75, gain: 0.12, a: 0.34 });
+  noise(d, { f0: 200, f1: 700, ftype: 'bandpass', q: 1.5, dur: 0.75, gain: 0.35, a: 0.35 });
+}
+export function soulBolt(x) {
+  if (!gate('soulbolt', 2, 0.1)) return;
+  if (sample('soul_bolt', x)) return;
+  const d = out(x, 0.25);
+  tone(d, { f0: 420, f1: 230, dur: 0.18, gain: 0.35, a: 0.015 });
+  noise(d, { f0: 1200, f1: 500, ftype: 'bandpass', q: 2, dur: 0.14, gain: 0.3, a: 0.02 });
+}
+export function soulHit(x) {
+  if (!gate('soulhit', 2, 0.08)) return;
+  if (sample('soul_hit', x)) return;
+  tone(out(x, 0.22), { f0: 260, f1: 130, dur: 0.12, gain: 0.4, a: 0.004 });
 }
 
 // 몸에 맞는 소리는 넣지 않음(유닛별 공격 소리로 대신, 탱커 방패는 shieldClang/shieldPing)

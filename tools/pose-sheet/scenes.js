@@ -82,4 +82,13 @@ export const SHEETS = {
     ...dirs('걷기', 330, (u) => u.state === 'move' && u.stateTime > .6, { init: noFire }),
     { n: '쓰러짐', cx: .5, fx: 1, init: kill(1), when: (u) => u.stateTime > 1.6 },
   ] },
+  soulmage: { w: 120, h: 125, cols: 7, cells: [
+    { n: '대기', when: after(60), fx: 1 }, { n: '이동', at: [1500, 0], when: after(90) }, { n: '물러남', at: [200, 0], when: after(50) },
+    { n: '영혼 흡수', at: [350, 0], init: (u) => { u.cooldown = 99; }, tick: (u) => { u.absorbT = 0.3; }, when: after(60) }, { n: '모으기', at: [350, 0], init: (u) => { u.cooldown = 99; u.bank.push('dog'); }, when: (u) => u.act === 'raise' && u.state === 'windup' && u.stateTime > .45 }, { n: '되살리기', at: [350, 0], init: (u) => { u.cooldown = 99; u.bank.push('dog'); }, when: (u) => u.act === 'raise' && u.state === 'recover' && u.stateTime > .05 },
+    { n: '기절', at: [300, 0], init: (u) => u.stun(3), when: after(40), fx: 1 },
+    ...dirs('대기', 400, after(70), { init: (u) => { u.cooldown = 99; } }), ...dirs('되살리기', 350, (u) => u.act === 'raise' && u.state === 'recover' && u.stateTime > .05, { init: (u) => { u.cooldown = 99; u.bank.push('dog'); } }), ...dirs('이동', 1500, after(90)),
+    { n: '혼불 준비', at: [350, 0], when: st('windup', .35) }, { n: '혼불 쏨', at: [350, 0], when: st('strike', .08) },
+    { n: '도망', at: [40, 0], foe: 'ape', init: (u) => { u.brave = false; u.neverFlee = false; u.fear = 100; }, when: after(35) },
+    { n: '쓰러지는 중', fx: 1, init: kill(1), when: (u) => u.stateTime > .28 }, { n: '쓰러짐', fx: 1, init: kill(1), when: (u) => u.stateTime > 1.6 },
+  ] },
 };

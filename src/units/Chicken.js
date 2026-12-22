@@ -302,7 +302,7 @@ export class Chicken extends Unit {
     ctx.scale(ps * sq, ps / sq);
     // 닭이 많을 땐 몸통(외곽선 포함)을 미리 그린 이미지로 찍음 — 선 그리기가 렉의 대부분이라서. 다리·날개는 그대로 움직임
     // 왼쪽은 뒤집어 그림. 닭이 많으면 방향을 다섯 단계로 끊어 이미지 수를 줄임
-    const v = this.fv, many = (this.world.chickN || 0) >= CACHE_MIN && !this.deathK && !(this.char > 0.02);
+    const v = this.fv, many = !ctx.ghost && (this.world.chickN || 0) >= CACHE_MIN && !this.deathK && !(this.char > 0.02);
     let e = Math.asin(clamp(this.view.n, -1, 1));
     if (many) e = clamp(Math.round(e / 0.72), -2, 2) * 0.72;
     v.c = Math.cos(e); v.n = Math.sin(e);

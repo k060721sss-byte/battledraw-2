@@ -1,5 +1,6 @@
 // 사람 유닛이 함께 쓰는 도형 (모두 화면 좌표, 외곽선 먼저 → 채우기 나중)
 export const OUT = '#1a1a1a';
+export const EYE = '#1a1a1b';          // 점 눈 색: 외곽선과 눈으로는 같지만, 악령을 그릴 때(fx/wraith.js) 이 색만 빛나게 바꿈
 export const OW = 3.2;                 // 외곽선 굵기 (월드 단위)
 
 export function seg(ctx, a, b, w) {
@@ -32,7 +33,7 @@ export function backHair(ctx, v, p, r, color) {
 }
 // 점 눈 두 개: 보이는 쪽만. dead면 X, dizzy면 빙글 눈
 export function eyes(ctx, v, p, H, mode, t = 0) {
-  ctx.fillStyle = OUT; ctx.strokeStyle = OUT;
+  ctx.fillStyle = EYE; ctx.strokeStyle = OUT;
   for (const s of [-1, 1]) {
     const q = v.p(0.05 * H, 0.005 * H, s * 0.043 * H);
     if (q.d < -0.02 * H) continue;

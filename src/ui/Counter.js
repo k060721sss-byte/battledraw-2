@@ -14,6 +14,7 @@ const KINDS = [
   { type: 'dog', label: tr('들개') },
   { type: 'chicken', label: tr('닭') },
   { type: 'dragon', label: tr('드래곤') },
+  { type: 'soulmage', label: tr('영혼술사') },
   { type: 'dummy', label: tr('허수아비') },
 ];
 

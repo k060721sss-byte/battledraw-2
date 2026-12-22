@@ -83,7 +83,7 @@ let tool = 'soldier', prevTool = 'soldier', eraseBtn = null, palEl = null;
 createPalette(document.getElementById('palette'), [
   { label: tr('사람'), items: [{ id: 'soldier', label: tr('솔져'), icon: unitIcon('soldier', 40) }, { id: 'tanker', label: tr('방패병'), icon: unitIcon('tanker', 40) }, { id: 'grenadier', label: tr('수류탄병'), icon: unitIcon('grenadier', 40) }, { id: 'viking', label: tr('바이킹'), icon: unitIcon('viking', 40) }, { id: 'ballista', label: tr('대형 석궁병'), icon: unitIcon('ballista', 40) }] },
   { label: tr('동물'), items: [{ id: 'ape', label: tr('고릴라'), icon: unitIcon('ape', 40) }, { id: 'rhino', label: tr('코뿔소'), icon: unitIcon('rhino', 40) }, { id: 'dog', label: tr('들개'), icon: unitIcon('dog', 40) }, { id: 'chicken', label: tr('닭'), icon: unitIcon('chicken', 40) }] },
-  { label: tr('신화'), items: [{ id: 'dragon', label: tr('드래곤'), icon: unitIcon('dragon', 40) }] },
+  { label: tr('신화'), items: [{ id: 'dragon', label: tr('드래곤'), icon: unitIcon('dragon', 40) }, { id: 'soulmage', label: tr('영혼술사'), icon: unitIcon('soulmage', 40) }] },
   ...(DEV ? [{ label: tr('도구'), items: [{ id: 'dummy', label: tr('허수아비') }, { id: 'hit', label: tr('때리기') }] }] : []),
 ], (id) => { tool = id; prevTool = id; setErase(false); });
 
