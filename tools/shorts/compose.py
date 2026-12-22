@@ -359,8 +359,8 @@ def main():
     audio = audio[:int(vf / FPS * SR)]
     pk = np.max(np.abs(audio)) or 1
     audio = (audio / pk * 0.89).astype(np.float32)
-    if CFG.get('bgm'):
-        raw = subprocess.run(['ffmpeg', '-v', 'error', '-ss', str(CFG.get('bgmOffset', 0)), '-i', CFG['bgm'], '-f', 'f32le', '-ac', '1', '-ar', str(SR), '-'], capture_output=True).stdout
+    if CFG.get('bgm') or vo:
+        raw = b'' if not CFG.get('bgm') else subprocess.run(['ffmpeg', '-v', 'error', '-ss', str(CFG.get('bgmOffset', 0)), '-i', CFG['bgm'], '-f', 'f32le', '-ac', '1', '-ar', str(SR), '-'], capture_output=True).stdout
         b = np.frombuffer(raw, np.float32)[:len(audio)].copy()
         L = len(audio); fo = int((0.08 if CFG.get('loop') else 1.2) * SR)
         if len(b) >= L: b[L - fo:L] *= np.linspace(1, 0, fo)
