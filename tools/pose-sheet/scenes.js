@@ -16,6 +16,14 @@ export const SHEETS = {
     ...dirs('걷기', 1500, after(75)),
     { n: '쓰러지는 중', cx: .3, fx: 1, init: kill(1), when: (u) => u.stateTime > .32 }, { n: '쓰러짐', cx: .3, fx: 1, init: kill(1), when: (u) => u.stateTime > 1.6 },
   ] },
+  grenadier: { w: 100, h: 95, cols: 7, cells: [
+    { n: '대기', when: after(60) }, { n: '걷기', at: [1500, 0], when: after(70) }, { n: '걷기2', at: [1500, 0], when: after(85) },
+    { n: '젖히기', at: [350, 0], when: st('windup', .35) }, { n: '놓기', at: [350, 0], when: st('strike', .01) }, { n: '던진 뒤', at: [350, 0], when: st('recover', .02) },
+    { n: '기절', at: [300, 0], init: (u) => u.stun(3), when: after(40), fx: 1 },
+    ...dirs('들기', 350, (u, t, w, k) => k > 60 && u.engaged && !u.attacking && u.cooldown < .3), ...dirs('젖히기', 350, st('windup', .35)), ...dirs('던진 뒤', 350, st('recover', .02)), ...dirs('걷기', 1500, after(75)),
+    { n: '도망', at: [40, 0], foe: 'ape', init: (u) => { u.brave = false; u.fear = 100; }, when: after(35) },
+    { n: '쓰러지는 중', cx: .3, fx: 1, init: kill(1), when: (u) => u.stateTime > .32 }, { n: '쓰러짐', cx: .3, fx: 1, init: kill(1), when: (u) => u.stateTime > 1.6 },
+  ] },
   tanker: { w: 110, h: 95, cols: 7, cells: [
     { n: '대기', when: after(60) }, { n: '걷기', at: [1500, 0], when: after(90) }, { n: '경계', at: [150, 0], when: after(80) },
     { n: '밀치기 준비', at: [40, 0], when: st('windup', .3) }, { n: '밀치기', at: [40, 0], when: st('strike', .1) }, { n: '회수', at: [40, 0], when: st('recover', .25) },

@@ -196,7 +196,7 @@ function metal(dst, { base, dur, gain = 0.3, t = 0, ratios = [1, 2.41, 3.83, 5.2
 }
 
 // ---------- 소리 목록 ----------
-const PLACE_PITCH = { chicken: 900, ape: 330, soldier: 620, tanker: 440, viking: 400, dummy: 520, dragon: 230, ballista: 360 };
+const PLACE_PITCH = { chicken: 900, ape: 330, soldier: 620, tanker: 440, viking: 400, dummy: 520, dragon: 230, ballista: 360, grenadier: 560 };
 export function place(type, x) {
   if (!gate('place', 2, 0.04)) return;
   if (sample('place_' + type, x) || (type === 'viking' && sample('place_tanker', x)) || sample('place', x)) return;
@@ -307,6 +307,19 @@ export function boltHit(x) {
   const d = out(x, 0.3);
   tone(d, { f0: 130, f1: 60, dur: 0.1, gain: 0.6, a: 0.002 });
   noise(d, { f0: 800, f1: 220, dur: 0.07, gain: 0.45 });
+}
+// 수류탄: 던지는 바람 소리(작게) / 터지는 소리(낮고 둔탁하게)
+export function grenadeThrow(x) {
+  if (!gate('gthrow', 2, 0.08)) return;
+  if (sample('grenade_throw', x)) return;
+  noise(out(x, 0.3), { f0: 400, f1: 1300, ftype: 'bandpass', q: 1.2, dur: 0.14, gain: 0.35, a: 0.03 });
+}
+export function grenadeBoom(x) {
+  if (!gate('gboom', 3, 0.07)) return;
+  if (sample('grenade_boom', x)) return;
+  const d = out(x, 0.95);
+  tone(d, { f0: 125, f1: 34, dur: 0.42, gain: 0.9, a: 0.002 });
+  noise(d, { f0: 1500, f1: 140, dur: 0.38, gain: 0.75 });
 }
 
 // 몸에 맞는 소리는 넣지 않음(유닛별 공격 소리로 대신, 탱커 방패는 shieldClang/shieldPing)

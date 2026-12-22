@@ -6,7 +6,7 @@ export const EN = {
   '배속': 'Speed',
   '팀전': 'Team battle',
   '사람': 'People', '동물': 'Animals', '도구': 'Tools',
-  '솔져': 'Soldier', '대형 석궁병': 'Ballista', '방패병': 'Shield Guy', '바이킹': 'Viking',
+  '솔져': 'Soldier', '수류탄병': 'Grenadier', '대형 석궁병': 'Ballista', '방패병': 'Shield Guy', '바이킹': 'Viking',
   '고릴라': 'Gorilla', '코뿔소': 'Rhino', '들개': 'Wild Dog', '닭': 'Chicken',
   '허수아비': 'Scarecrow', '때리기': 'Hit',
   '지우개': 'Eraser', '전체 비우기': 'Clear all',

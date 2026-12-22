@@ -29,8 +29,8 @@ import { shelter } from '../ai/Guard.js';
 
 // 소총 솔져: 도형(원·캡슐)으로 만든 사람. 사거리 안이면 멈춰서 조준 → 발사 → 장전
 export class Soldier extends Unit {
-  constructor(world, x, y) {
-    super(world, 'soldier', x, y);
+  constructor(world, x, y, type = 'soldier') {
+    super(world, type, x, y);
     const H = (this.H = this.def.height * this.variance.scale);
     this.view = new View(this.facing);
     this.pose = new PoseMix(POSE.carry);
@@ -157,6 +157,12 @@ export class Soldier extends Unit {
         }
       }
     }
+    this.drive(dt, dvx, dvy, maxS);
+  }
+
+  // 정해진 이동 방향으로 움직이고 공격 상태·걸음을 갱신 (수류탄병도 같이 씀)
+  drive(dt, dvx, dvy, maxS) {
+    const d = this.def, H = this.H;
     separation(this, this.world.grid, sep);
     const sk = this.engaged ? 1.2 : 2;
     dvx += sep.x * maxS * sk; dvy += sep.y * maxS * sk;
@@ -246,12 +252,15 @@ export class Soldier extends Unit {
     this.target = null;
     if (this.hasHelmet) {
       this.hasHelmet = false;
-      const H = this.H;
-      FX.helmetProp(this.world.particles, this.x, this.y, 1.0 * H, Math.sign(dx) * (40 + k * 0.3), this.def.colors.helmet, H / 48);
-      // 소총은 손에서 놓쳐 앞쪽 바닥에 떨어짐
-      this.world.particles.spawn({ kind: 'custom', drawFn: drawRifleProp, x: this.x - this.facing * 0.1 * H, y: this.y + 3, z: 0.6 * H, vx: -this.facing * 30, vy: 6, vz: 90,
-        gravity: 800, bounce: 0.2, dir: this.facing, maxLife: 3.4, size: H, colors: this.def.colors, layer: 'ground' });
+      this.dropHat(Math.sign(dx) * (40 + k * 0.3));
     }
+  }
+  dropHat(vx) {
+    const H = this.H;
+    FX.helmetProp(this.world.particles, this.x, this.y, 1.0 * H, vx, this.def.colors.helmet, H / 48);
+    // 소총은 손에서 놓쳐 앞쪽 바닥에 떨어짐
+    this.world.particles.spawn({ kind: 'custom', drawFn: drawRifleProp, x: this.x - this.facing * 0.1 * H, y: this.y + 3, z: 0.6 * H, vx: -this.facing * 30, vy: 6, vz: 90,
+      gravity: 800, bounce: 0.2, dir: this.facing, maxLife: 3.4, size: H, colors: this.def.colors, layer: 'ground' });
   }
 
   updateDying(dt) {
@@ -315,6 +324,8 @@ export class Soldier extends Unit {
     const hd = lean + (hy - lean) * 0.8 + (dying ? 0.1 : q.head + sway * 0.12);
     P.headA = hd * v.c;
     P.head = v.p(hx + sl * tl + Math.sin(hd) * 0.12 * H, hipY - cl * tl + breath - Math.cos(hd) * 0.12 * H);
+
+    P.body = { hx, hipY, lean, hd, breath, tl };   // 몸 기준 자세 (수류탄병이 던지는 동작을 얹을 때 씀)
 
     // 소총
     const run = running || this.fleeing ? q.one : 0, sw = Math.sin(this.time * 13) * moveK * run;

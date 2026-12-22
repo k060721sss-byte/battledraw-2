@@ -3,7 +3,7 @@ import { tr } from '../lang.js';
 // 결과는 열 때마다 새로 싸우므로 같은 편성이라도 달라질 수 있음.
 // 형식 v1: [버전 1바이트] + 묶음마다 [종류(하위 7비트)|팀(최상위 비트), x(0~255), y(0~255)]
 const VERSION = 1;
-const TYPES = ['soldier', 'tanker', 'viking', 'ape', 'rhino', 'dog', 'chicken', 'dragon', 'ballista'];   // 뒤에만 추가할 것
+const TYPES = ['soldier', 'tanker', 'viking', 'ape', 'rhino', 'dog', 'chicken', 'dragon', 'ballista', 'grenadier'];   // 뒤에만 추가할 것
 
 // snap: [{ type, team, nx, ny, g }] (유닛 단위) → 같은 묶음(g)은 평균 위치 하나로
 export function encode(snap) {
