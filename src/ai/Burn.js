@@ -27,7 +27,7 @@ export function fireHit(o, f, src) {
     if (o.heat >= 1 && !(o.coolT > 0)) o.startCool?.();
     return;
   }
-  if (m === 'shield' && o.shieldOn && f * o.facing < -0.2 && o.state !== 'hit') {   // 불이 날아오는 쪽에 방패가 있으면 몸엔 안 붙고 방패만 달궈짐
+  if (m === 'shield' && o.shieldOn && o.blocked) {   // 불이 날아오는 쪽에 방패가 있으면 몸엔 안 붙고 방패만 달궈짐
     o.heat += HEAT_TICK.shield;
     if (o.heat >= 1) o.overheat();
     return;

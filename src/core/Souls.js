@@ -61,7 +61,7 @@ export class Souls {
       if (t && t.alive && !t.remove) {
         const dx = t.x - b.x, dy = t.y - b.y, dz = (t.H ?? 48) * 0.55 + (t.alt || 0) - b.z, l = Math.hypot(dx, dy, dz) || 1, st = b.sp * dt;
         if (l <= st) {
-          t.takeHit(b.dmg, dx, dy * 0.3, b.knock, true);
+          t.takeHit(b.dmg, dx, dy * 0.3, b.knock, true, dx, dy);
           soulSpark(w.particles, t.x, t.y, b.z, 14); SFX.soulHit(t.x);
           b.dead = true; continue;
         }
