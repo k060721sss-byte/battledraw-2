@@ -1,6 +1,7 @@
 // 온라인 매칭: 방 코드 / 아무나 매칭. 공개 MQTT 브로커를 우체국처럼 씀.
 //  - 각자 자기 우편함 토픽(p/<내 id>)을 구독하고, 상대 우편함에 JSON을 보냄
 //  - 방 코드: room/<코드> 에 방장 id를 남겨둠(retained) → 손님이 읽고 방장 우편함에 join
+//    브로커가 retained를 보관해주지 않을 때도 있어서, 손님은 room에 ask를 보내 방장에게 직접 물어봄 → 방장이 id를 다시 보냄
 //  - 아무나: lobby 에 기다리는 사람 id를 남겨둠(retained) → 다음 사람이 읽고 join, 응답 없으면 자기가 대기자가 됨
 import { createRelay } from './mqtt.js';
 
@@ -22,6 +23,7 @@ export async function createMatcher({ onCount } = {}) {
   const timers = new Set();
   const later = (ms, fn) => { const t = setTimeout(() => { timers.delete(t); fn(); }, ms); timers.add(t); return t; };
   const clearTimers = () => { timers.forEach(clearTimeout); timers.clear(); };
+  let putRoom = null;        // 방 표시 (다시) 남기기
   let joinT = 0, roomCode = null, refreshT = 0, pending = null;   // pending: join 보내고 답 기다리는 상대
 
   let seq = 0;
@@ -63,6 +65,7 @@ export async function createMatcher({ onCount } = {}) {
       return;
     }
     if (roomCode && topic === `${NS}/room/${roomCode}`) {
+      if (mode === 'host' && putRoom && msg.startsWith('{"ask"')) { putRoom(); return; }
       let id = null; try { id = msg ? JSON.parse(msg).id : null; } catch {}
       if (mode === 'join' && !matched && id && id !== me && !tried.has(id)) {
         tried.add(id);
@@ -127,14 +130,19 @@ export async function createMatcher({ onCount } = {}) {
         if (!roomTaken) break;
         client.unsubscribe(`${NS}/room/${roomCode}`);
       }
-      client.publish(`${NS}/room/${roomCode}`, JSON.stringify({ id: me }), true);
-      refreshT = setInterval(() => { if (!matched) client.publish(`${NS}/room/${roomCode}`, JSON.stringify({ id: me }), true); }, 20000);
+      const topic = `${NS}/room/${roomCode}`;
+      putRoom = () => { if (!matched) client.publish(topic, JSON.stringify({ id: me }), true); };
+      putRoom();
+      refreshT = setInterval(putRoom, 20000);
       return roomCode;
     },
     join(code) {
       mode = 'join'; roomCode = code; tried.clear();
       client.subscribe(`${NS}/room/${code}`);
-      later(3000, () => { if (!matched && !tried.size) fail('방을 찾을 수 없어요'); });
+      const ask = () => { if (!matched && !tried.size) client.publish(`${NS}/room/${code}`, JSON.stringify({ ask: me })); };
+      ask();
+      refreshT = setInterval(ask, 1000);
+      later(7000, () => { if (!matched && !tried.size) fail('방을 찾을 수 없어요'); });
     },
     send(obj) { if (peer) sendTo(peer, obj); },
     cancel() {
@@ -144,7 +152,7 @@ export async function createMatcher({ onCount } = {}) {
         if (mode === 'host' && roomCode) client.publish(`${NS}/room/${roomCode}`, '', true);
         if (roomCode) client.unsubscribe(`${NS}/room/${roomCode}`);
       }
-      mode = null; roomCode = null; pending = null;
+      mode = null; roomCode = null; pending = null; putRoom = null;
       onMatch = onFail = onStatus = null;
     },
     close() {
