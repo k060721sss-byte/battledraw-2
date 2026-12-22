@@ -1,7 +1,8 @@
 import { Unit } from './Unit.js';
 import { charColors } from '../ai/Burn.js';
 import { Spring } from '../anim/Spring.js';
-import { solve2 } from '../anim/IK.js';
+import { View, PoseMix, legIK, armIK, reachDown, nearFoot, K } from '../anim/View.js';
+import { OUT, OW, seg, limb, hand, boot } from './parts.js';
 import { Gait } from '../anim/Gait.js';
 import { clamp, lerp } from '../anim/Ease.js';
 import { findTarget, separation, isFoe, effR } from '../ai/Steering.js';
@@ -10,8 +11,23 @@ import { initMorale, updateMorale } from '../ai/Morale.js';
 import { forRanged } from '../ai/Guard.js';
 import * as SFX from '../audio/Sfx.js';
 
-const OUT = '#1a1a1a';
-const OW = 3.2;
+// 상태별 방패 자세 (단위 H): x = 앞으로 내민 거리, y = 높이, r = 기울기(+ 앞으로), lean = 상체 숙임, head = 고개
+const SHIELD = {
+  carry: { x: 0.2, y: -0.45, r: 0, lean: 0, head: 0 },
+  guard: { x: 0.24, y: -0.4, r: 0, lean: 0.2, head: 0.06 },          // 웅크려 방패를 땅에 붙임
+  brace: { x: 0.18, y: -0.4, r: -0.1, lean: 0.3, head: 0.12 },       // 밀치기 전: 어깨를 방패에 댐
+  bash: { x: 0.3, y: -0.44, r: 0.08, lean: 0.36, head: 0.0 },        // 밀치기: 온몸으로 밀어 냄
+  stun: { x: 0.21, y: -0.4, r: 0.16, lean: 0.2, head: 0.45 },        // 방패에 기대 비틀
+};
+// 방패 없을 때 두 손 (어깨 기준, 앞·아래·옆): r = 오른손, l = 왼손
+const BARE = {
+  run: { rx: 0.1, ry: 0.17, rs: 0.13, lx: 0.1, ly: 0.17, ls: -0.13, lean: 0.17, head: -0.1 },
+  cower: { rx: 0.15, ry: -0.08, rs: 0.07, lx: 0.16, ly: -0.16, ls: -0.05, lean: 0.12, head: 0.2 },    // 얼굴을 가리고 웅크림
+  cock: { rx: -0.06, ry: 0.06, rs: 0.14, lx: 0.2, ly: 0.02, ls: -0.06, lean: -0.05, head: 0.05 },     // 주먹 당기기
+  punch: { rx: 0.33, ry: 0.02, rs: 0.02, lx: 0.08, ly: 0.05, ls: -0.12, lean: 0.24, head: 0.05 },
+  stand: { rx: 0.14, ry: 0.1, rs: 0.12, lx: 0.17, ly: 0.06, ls: -0.09, lean: 0.04, head: 0.05 },
+  stun: { rx: 0.05, ry: 0.3, rs: 0.14, lx: 0.07, ly: 0.3, ls: -0.14, lean: 0.24, head: 0.45 },
+};
 const rnd = (a, b) => a + Math.random() * (b - a);
 const sep = { x: 0, y: 0 };
 const GP = { x: 0, y: 0, threat: null, engage: false };
@@ -26,6 +42,8 @@ export class Tanker extends Unit {
   constructor(world, x, y) {
     super(world, 'tanker', x, y);
     const H = (this.H = this.def.height * this.variance.scale);
+    this.view = new View(this.facing);
+    this.pose = new PoseMix(SHIELD.carry); this.bare = new PoseMix(BARE.stand);
     this.L = { l1: 0.215 * H, l2: 0.215 * H, a1: 0.17 * H, a2: 0.17 * H };
     this.gait = new Gait([
       { id: 'legN', kind: 'leg', near: true, group: 0 },
@@ -60,10 +78,18 @@ export class Tanker extends Unit {
   setStateKeep(s) { if (this.state !== s) this.setState(s); }
 
   ideal(l) {
-    const H = this.H, c = this.crouch;
-    // 웅크리면 앞뒤로 벌린 버팀 자세 (가까운 발 뒤, 먼 발 앞)
-    const sx = (l.near ? -1 : 1) * (0.015 + 0.07 * c) * H;
-    return { x: this.x + this.vx * 0.14 + this.facing * sx, y: this.y + this.vy * 0.14 + (l.near ? 0.02 : -0.02) * H };
+    const H = this.H, c = this.crouch, v = this.view, n = l.near ? 1 : -1;
+    // 웅크리면 앞뒤로 벌린 버팀 자세 (오른발 뒤, 왼발 앞)
+    const sx = -n * (0.015 + 0.07 * c) * H, ss = n * (0.06 + 0.02 * c) * H;
+    return { x: this.x + this.vx * 0.14 + v.gx(sx, ss), y: this.y + this.vy * 0.14 + v.gy(sx, ss) };
+  }
+  // 보는 방향: 경계·공격·숨기 중엔 적, 아니면 가는 쪽
+  turn(dt) {
+    const v = this.view, t = this.target, sp = Math.hypot(this.vx, this.vy);
+    if (this.state === 'hit') v.to(dt, v.t, 10);
+    else if (t && t.alive && (this.attacking || this.alert || this.hiding)) v.look(dt, t.x - this.x, t.y - this.y, this.shieldOn ? 8 : 13);
+    else if (sp > 6) v.look(dt, this.vx, this.vy, this.shieldOn ? 8 : 13);
+    else v.look(dt, 0, 0);
   }
 
   update(dt) {
@@ -170,6 +196,7 @@ export class Tanker extends Unit {
       this.starT = 0.7; FX.stars(this.world.particles, this, this.H * 1.1);
     }
 
+    this.turn(dt);
     // --- 걸음 ---
     const c = this.crouch;
     const speed = Math.hypot(this.vx + this.kx, this.vy + this.ky);
@@ -279,9 +306,10 @@ export class Tanker extends Unit {
     if (hit) {
       this.freeze = 3;
       w.camera.shake(2);
-      SFX.bash(this.x + f * 0.45 * H);
-      FX.impact(w.particles, this.x + f * 0.45 * H, this.y + 0.001, 0.45 * H, H / 40);
-      FX.dust(w.particles, this.x + f * 0.4 * H, this.y, 3, 0.6);
+      const bx = this.x + this.view.gx(0.45 * H), by = this.y + this.view.gy(0.45 * H);
+      SFX.bash(bx);
+      FX.impact(w.particles, bx, by + 0.001, 0.45 * H, H / 40);
+      FX.dust(w.particles, bx, by, 3, 0.6);
     }
   }
 
@@ -297,8 +325,9 @@ export class Tanker extends Unit {
       this.sShieldRot.impulse(light ? -0.8 : -2.5);
       this.sShieldX.impulse(light ? -6 : -20);
       this.sCrouch.impulse(light ? 0.3 : 1.2);
-      FX.impact(this.world.particles, this.x + this.facing * 0.36 * H, this.y + 0.002, rnd(0.3, 0.65) * H, H / 48);
-      if (!light) { this.world.camera.shake(1.5); FX.dust(this.world.particles, this.x + this.facing * 0.3 * H, this.y, 2, 0.5); this.shieldHits++; }
+      const bx = this.x + this.view.gx(0.36 * H), by = this.y + this.view.gy(0.36 * H);
+      FX.impact(this.world.particles, bx, by + 0.002, rnd(0.3, 0.65) * H, H / 48);
+      if (!light) { this.world.camera.shake(1.5); FX.dust(this.world.particles, bx, by, 2, 0.5); this.shieldHits++; }
       this.blocked = true;
       (light ? SFX.shieldPing : SFX.shieldClang)(this.x);
     } else {
@@ -494,80 +523,67 @@ export class Tanker extends Unit {
     }
     if (t > 2.8) this.alpha = Math.max(0, 1 - (t - 2.8) / 0.8);
     if (t > 3.6) this.remove = true;
+    this.view.side(dt, this.facing, 22);
     this.gait.update(dt, (l) => this.ideal(l), { enabled: false, liftH: 0 });
     this.computePose(dt);
   }
 
-  // 로컬 좌표 (앞 = +x, 위 = -y, 원점 = 발밑)
+  // 몸 기준 좌표(앞 x, 아래 y, 오른쪽 s)로 자세를 잡고 보는 방향(view)으로 돌려 화면 좌표(P)로 바꿈
   computePose(dt) {
-    const H = this.H, f = this.facing, P = this.P, L = this.L, d = this.def;
-    const dying = this.state === 'dying';
+    const H = this.H, P = this.P, L = this.L, d = this.def, v = this.view;
+    const st = this.state, ts = this.stateTime, dying = st === 'dying', stun = st === 'hit' && this.stunDur > 0, sOn = this.shieldOn || dying;
     const speed = Math.hypot(this.vx, this.vy);
     const moveK = dying ? 0 : clamp(speed / (d.speed * this.variance.speed), 0, 1);
     // 웅크림: 경계 중이거나 공격 동작 중
-    const st = this.state, ts = this.stateTime;
     let cT = this.alert || this.attacking ? 1 : 0;
     if (st === 'windup') cT = 1.25;                     // 밀치기 전 더 웅크림
     if (st === 'strike') cT = 0.7;                      // 튀어나가며 살짝 일어섬
+    if (stun) cT = 0.7;
     if (dying) cT = 0.4;
     const c = (this.crouch = clamp(this.sCrouch.update(dt, cT), -0.2, 1.5));
+    const fast = st === 'strike' ? 30 : st === 'windup' || st === 'hit' ? 14 : 9;
+    const q = this.pose.to(dt, SHIELD[dying ? 'carry' : stun ? 'stun' : st === 'windup' ? 'brace' : st === 'strike' ? 'bash' : this.alert || st === 'recover' ? 'guard' : 'carry'], fast);
+    const b = this.bare.to(dt, BARE[stun ? 'stun' : st === 'windup' ? 'cock' : st === 'strike' ? 'punch' : speed > 12 ? 'run' : this.alert || this.hiding ? 'cower' : 'stand'], fast);
+    const sway = stun ? Math.sin(this.time * 4) : 0, breath = (1 - moveK) * Math.sin(this.time * 1.9) * 0.006 * H;
     const bob = this.sBob.update(dt, 0);
     let lift = 0;
     for (const l of this.gait.limbs) lift = Math.max(lift, l.lift);
-    // 몸통 앞으로 기울기: 걷기 + 웅크림, windup 땐 방패에 어깨를 댐
-    let leanT = moveK * 0.05 + c * 0.2;
-    if (st === 'windup') leanT += 0.08;
-    if (!this.shieldOn && moveK > 0.5) leanT += 0.12;   // 맨몸으로 달릴 땐 더 숙임
-    const lean = this.sLean.update(dt, leanT);
+    const lean = this.sLean.update(dt, moveK * 0.05 + (sOn ? q.lean : b.lean) + sway * 0.09);
+    const lie = this.deathA / 1.5, hx = -0.03 * H;
     let hipY = -0.42 * H + c * 0.1 * H + bob * 0.03 - lift * 0.08;
-    if (dying) hipY += Math.min(1, ts / 0.15) * 0.06 * H;
-    P.hip = { x: -0.03 * H, y: hipY };
-    const sl = Math.sin(lean), cl = Math.cos(lean);
-    const tl = 0.3 * H;
-    P.lean = lean;
-    P.neck = { x: P.hip.x + sl * tl, y: P.hip.y - cl * tl };
-    P.S = { x: P.hip.x + sl * tl * 0.85, y: P.hip.y - cl * tl * 0.85 };
-    const hy = this.sHead.update(dt, lean * 0.5);
-    P.headA = hy + (dying ? 0.3 : 0);
-    P.head = { x: P.neck.x + Math.sin(P.headA) * 0.14 * H, y: P.neck.y - Math.cos(P.headA) * 0.14 * H };
+    if (dying) hipY += Math.min(1, ts / 0.15) * 0.06 * H * (1 - lie);
+    else hipY = reachDown(v.gx(hx), hipY + v.gy(hx), this.gait.limbs.map((l) => [...nearFoot(l.x - this.x, l.y - this.y, 0.3 * H), l.lift]), L.l1 + L.l2, 0.08 * H) - v.gy(hx);
+    const sl = Math.sin(lean), cl = Math.cos(lean), tl = 0.3 * H;
+    P.hip = v.p(hx, hipY); P.neck = v.p(hx + sl * tl, hipY - cl * tl + breath);
+    P.tilt = Math.atan2(P.neck.x - P.hip.x, P.hip.y - P.neck.y);
+    P.long = Math.hypot(P.neck.x - P.hip.x, P.neck.y - P.hip.y) / tl;
+    const S = { x: hx + sl * tl * 0.85, y: hipY - cl * tl * 0.85 + breath };
+    const hd = this.sHead.update(dt, lean * 0.4) + (dying ? 0.1 : (sOn ? q.head : b.head) + sway * 0.12);
+    P.headA = hd * v.c;
+    P.head = v.p(hx + sl * tl + Math.sin(hd) * 0.14 * H, hipY - cl * tl + breath - Math.cos(hd) * 0.14 * H);
 
     // 방패: 평상시엔 살짝 들고, 웅크리면 밑을 땅에 붙이고 앞으로 세움. 밀치기 땐 앞으로 쾅
-    const push = this.sShieldX.update(dt, st === 'windup' ? -0.05 * H : 0);
-    const rot = this.sShieldRot.update(dt, st === 'windup' ? -0.06 : st === 'strike' ? 0.04 : 0);
-    const cc = clamp(c, 0, 1.2);
-    P.shield = {
-      x: (0.2 + 0.04 * cc) * H + push,
-      y: (-0.45 + 0.05 * cc) * H + bob * 0.02 - lift * 0.04 * (1 - cc),
-      rot: clamp(rot, -0.5, 0.5),
-    };
-    // 양손이 방패 안쪽 손잡이를 잡음
-    const sh = P.shield;
+    const push = this.sShieldX.update(dt, 0), rot = this.sShieldRot.update(dt, 0);
+    const sx = q.x * H + push, sy = q.y * H + bob * 0.02 - lift * 0.04 * (1 - clamp(c, 0, 1));
+    P.shield = v.p(sx, sy); P.shield.rot = clamp(q.r + rot + sway * 0.04, -0.5, 0.5); P.shield.lx = sx; P.shield.ly = sy;
+    // 양손이 방패 안쪽 손잡이를 잡음 / 맨손
     let hN, hF;
-    if (this.shieldOn || dying) {
-      hN = { x: sh.x - 0.11 * H, y: sh.y - 0.02 * H };
-      hF = { x: sh.x - 0.08 * H, y: sh.y - 0.12 * H };
-    } else if (speed > 12) {
-      // 맨몸으로 뜀: 팔을 앞뒤로 흔듦
-      const sw = Math.sin(this.time * 10) * 0.12 * H;
-      hN = { x: P.S.x + 0.04 * H + sw, y: P.S.y + 0.25 * H };
-      hF = { x: P.S.x + 0.06 * H - sw, y: P.S.y + 0.24 * H };
+    if (this.shieldOn && !dying) { hN = { x: sx - 0.09 * H, y: sy + 0.02 * H, s: 0.09 * H }; hF = { x: sx - 0.09 * H, y: sy - 0.1 * H, s: -0.09 * H }; }
+    else if (dying) {
+      const k = Math.min(1, ts / 0.4);
+      hN = { x: S.x + 0.2 * H, y: S.y + lerp(0.05, 0.16, k) * H, s: 0.05 * H }; hF = { x: S.x + lerp(0.2, -0.08, k) * H, y: S.y - 0.31 * k * H, s: -0.12 * H };
     } else {
-      // 멈춤: 두 팔로 얼굴을 가리고 웅크림
-      hN = { x: P.head.x + 0.12 * H, y: P.head.y + 0.08 * H };
-      hF = { x: P.head.x + 0.13 * H, y: P.head.y - 0.03 * H };
+      const sw = st === 'idle' || st === 'move' ? Math.sin(this.time * 12) * 0.13 * H * clamp(speed / 50, 0, 1) : 0;
+      hN = { x: S.x + b.rx * H + sw, y: S.y + b.ry * H - Math.abs(sw) * 0.3, s: b.rs * H }; hF = { x: S.x + b.lx * H - sw, y: S.y + b.ly * H - Math.abs(sw) * 0.3, s: b.ls * H };
     }
-    const SF = { x: P.S.x + 0.03 * H, y: P.S.y };
-    const aN = solve2(P.S.x, P.S.y, hN.x, hN.y, L.a1, L.a2, 1, {});
-    const aF = solve2(SF.x, SF.y, hF.x, hF.y, L.a1, L.a2, 1, {});
-    P.armN = { s: P.S, e: { x: aN.jx, y: aN.jy }, h: { x: aN.ex, y: aN.ey } };
-    P.armF = { s: SF, e: { x: aF.jx, y: aF.jy }, h: { x: aF.ex, y: aF.ey } };
+    P.armN = armIK(v, { x: S.x, y: S.y, s: 0.13 * H }, hN, L.a1, L.a2, 0.4);
+    P.armF = armIK(v, { x: S.x + 0.02 * H, y: S.y, s: -0.13 * H }, hF, L.a1, L.a2, -0.4);
 
     for (const key of ['N', 'F']) {
-      const l = this.legs[key];
-      const fx = (l.x - this.x) * f, fy = l.y - this.y - l.lift;
-      const hip = { x: P.hip.x + (key === 'N' ? -0.02 : 0.03) * H, y: P.hip.y };
-      const o = solve2(hip.x, hip.y, fx, fy, L.l1, L.l2, -1, {});
-      P['leg' + key] = { h: hip, k: { x: o.jx, y: o.jy }, f: { x: o.ex, y: o.ey } };
+      const l = this.legs[key], n = key === 'N' ? 1 : -1, hip = v.p(hx + (n > 0 ? 0 : 0.04) * H, hipY, n * 0.075 * H);
+      let [fx, fy] = nearFoot(l.x - this.x, l.y - this.y, 0.3 * H); fy -= l.lift;
+      if (dying) { const g = v.p(hx + (n > 0 ? 0.06 : -0.03) * H, hipY + (n > 0 ? 0.36 : 0.42) * H, 0), k = Math.min(1, lie * 1.2); fx = lerp(fx, g.x, k); fy = lerp(fy, g.y, k); }
+      P['leg' + key] = legIK(v, hip, fx, fy, L.l1, L.l2);
     }
   }
 
@@ -583,7 +599,7 @@ export class Tanker extends Unit {
     ctx.globalAlpha = 0.16 * this.alpha;
     ctx.fillStyle = '#000';
     ctx.beginPath();
-    ctx.ellipse(this.x + ox + this.facing * (0.06 - lie * 0.4) * H, this.y + oy, (0.3 + lie * 0.25) * H, 0.08 * H, 0, 0, Math.PI * 2);
+    ctx.ellipse(this.x + ox + (this.view.c * 0.06 - this.facing * lie * 0.4) * H, this.y + oy + this.view.n * 0.03 * H, (0.3 + lie * 0.25) * H, (0.08 + 0.02 * Math.abs(this.view.n)) * H, 0, 0, Math.PI * 2);
     ctx.fill();
     ctx.globalAlpha = 1;
   }
@@ -596,60 +612,71 @@ export class Tanker extends Unit {
     ctx.save();
     ctx.globalAlpha = this.alpha;
     ctx.translate(this.x + ox, this.y + oy);
-    ctx.scale(this.facing, 1);
     ctx.lineCap = 'round'; ctx.lineJoin = 'round';
 
     // 죽으면 방패는 몸과 따로 앞으로 쓰러짐 (방패 앞 아래 모서리 기준)
-    const dyingShield = this.state === 'dying' && this.shieldOn;
+    const dyingShield = this.state === 'dying' && this.shieldOn, sOn = this.shieldOn && !dyingShield;
     ctx.save();
-    if (this.deathA) ctx.rotate(-this.deathA);
+    if (this.deathA) ctx.rotate(-this.deathA * this.facing);
 
-    const legW = 0.15 * H, armW = 0.095 * H;
-    // 먼 다리 + 먼 팔
-    limb(ctx, P.legF, legW * 0.93, col('pantsFar'));
-    boot(ctx, P.legF, H, col('boot'));
-    limb(ctx, { h: P.armF.s, k: P.armF.e, f: P.armF.h }, armW, col('uniFar'));
+    const v = this.view, legW = 0.15 * H, armW = 0.095 * H, an = Math.abs(v.n);
+    const back = v.n < -0.3, front = v.n > 0.5, even = Math.abs(v.c) < 0.45;
+    const nr = v.c >= 0 ? 'N' : 'F', fr = v.c >= 0 ? 'F' : 'N';   // 보는 사람에게 가까운 쪽 / 먼 쪽 팔다리
+    const legNr = P['leg' + nr], legFr = P['leg' + fr], armNr = P['arm' + nr], armFr = P['arm' + fr];
+    const arm = (A, far) => { limb(ctx, A, armW, col(far && !even ? 'uniFar' : 'uni')); if (!sOn) hand(ctx, A.f, H, col('skin')); };
+    const shield = () => {
+      const sh = P.shield;
+      ctx.save(); ctx.translate(sh.x, sh.y); ctx.scale(v.f * (1 + 0.24 * an), 1);
+      drawShield(ctx, 0, 0, sh.rot * Math.abs(v.c), H, W, c, an, v.n < -0.12); ctx.restore();
+    };
+    if (sOn && back) shield();                               // 등을 보이면 방패는 몸 너머에
+    if (back) { arm(armFr, true); arm(armNr, false); }
+    limb(ctx, legFr, legW * 0.93, col(even ? 'pants' : 'pantsFar'));
+    boot(ctx, v, legFr.f, H, col('boot'), 0.16, 0.075);
+    if (!back && !front) arm(armFr, true);
 
     // 가까운 다리 + 몸통 + 머리: 외곽선 먼저, 채우기 나중
-    const sl = Math.sin(P.lean), cl = Math.cos(P.lean);
+    const sl = Math.sin(P.tilt), cl = Math.cos(P.tilt), tw = (0.36 + 0.04 * an) * H;
     const tb = { x: P.hip.x + sl * 0.04 * H, y: P.hip.y - cl * 0.04 * H };
     const tt = { x: P.neck.x - sl * 0.02 * H, y: P.neck.y + cl * 0.02 * H };
     for (const pass of [0, 1]) {
       const ow = pass ? 0 : OW;
       ctx.strokeStyle = pass ? col('pants') : OUT;
-      seg(ctx, P.legN.h, P.legN.k, legW + ow); seg(ctx, P.legN.k, P.legN.f, legW + ow);
+      seg(ctx, legNr.h, legNr.k, legW + ow); seg(ctx, legNr.k, legNr.f, legW + ow);
       ctx.strokeStyle = pass ? col('uni') : OUT;
-      seg(ctx, tb, tt, 0.36 * H + ow);
+      seg(ctx, tb, tt, tw + ow);
       ctx.beginPath(); ctx.arc(P.head.x, P.head.y, 0.11 * H + ow / 2, 0, Math.PI * 2);
       ctx.fillStyle = pass ? col('skin') : OUT; ctx.fill();
     }
-    boot(ctx, P.legN, H, col('boot'));
+    boot(ctx, v, legNr.f, H, col('boot'), 0.16, 0.075);
     // 방탄조끼 + 벨트 (몸통 기울기 따라)
     ctx.save();
-    ctx.translate(P.hip.x, P.hip.y); ctx.rotate(P.lean);
-    ctx.beginPath(); ctx.roundRect(-0.17 * H, -0.38 * H, 0.36 * H, 0.34 * H, 0.09 * H);
+    ctx.translate(P.hip.x + 0.01 * H * v.c, P.hip.y); ctx.rotate(P.tilt);
+    const vh = 0.38 * H * P.long;
+    ctx.beginPath(); ctx.roundRect(-tw / 2, -vh, tw, vh - 0.04 * H, 0.09 * H);
     ctx.fillStyle = col('vest'); ctx.fill(); ctx.lineWidth = OW * 0.8; ctx.strokeStyle = OUT; ctx.stroke();
     ctx.strokeStyle = W ? '#fff' : c.belt; ctx.lineWidth = 0.05 * H; ctx.lineCap = 'butt';
-    ctx.beginPath(); ctx.moveTo(-0.17 * H, -0.02 * H); ctx.lineTo(0.18 * H, -0.02 * H); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(-tw / 2, -0.02 * H); ctx.lineTo(tw / 2, -0.02 * H); ctx.stroke();
     ctx.lineCap = 'round';
     ctx.restore();
     // 투구
     if (this.hasHelmet) {
-      ctx.save(); ctx.translate(P.head.x, P.head.y); ctx.rotate(P.headA);
-      drawHelm(ctx, H, W, c);
+      ctx.save(); ctx.translate(P.head.x, P.head.y); ctx.rotate(P.headA); ctx.scale(v.f, 1);
+      drawHelm(ctx, H, W, c, v.n);
       ctx.restore();
     }
     // 가까운 팔 (대부분 방패에 가려짐)
-    limb(ctx, { h: P.armN.s, k: P.armN.e, f: P.armN.h }, armW, col('uni'));
-    if (this.shieldOn && !dyingShield) drawShield(ctx, P.shield.x, P.shield.y, P.shield.rot, H, W, c);
+    if (front) arm(armFr, true);
+    if (!back) arm(armNr, false);
+    if (sOn && !back) shield();
     ctx.restore();
 
     if (dyingShield) {
       // 방패 아래 앞쪽 모서리를 축으로 앞으로 넘어짐
       const sh = P.shield;
-      const px = sh.x + 0.2 * H, py = sh.y + 0.43 * H;
-      ctx.save(); ctx.translate(px, py); ctx.rotate(this.shieldFall);
-      drawShield(ctx, sh.x - px, sh.y - py, 0, H, W, c);
+      const px = sh.lx + 0.2 * H, py = sh.ly + 0.43 * H;
+      ctx.save(); ctx.scale(this.facing, 1); ctx.translate(px, py); ctx.rotate(this.shieldFall);
+      drawShield(ctx, sh.lx - px, sh.ly - py, 0, H, W, c);
       ctx.restore();
     }
     ctx.restore();
@@ -666,23 +693,6 @@ export class Tanker extends Unit {
   }
 }
 
-// --- 도형 그리기 ---
-function seg(ctx, a, b, w) {
-  ctx.lineWidth = w; ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.stroke();
-}
-function limb(ctx, L, w, color) {
-  ctx.strokeStyle = OUT;
-  ctx.beginPath(); ctx.moveTo(L.h.x, L.h.y); ctx.lineTo(L.k.x, L.k.y); ctx.lineTo(L.f.x, L.f.y);
-  ctx.lineWidth = w + OW; ctx.stroke();
-  ctx.strokeStyle = color; ctx.lineWidth = w; ctx.stroke();
-}
-function boot(ctx, L, H, color) {
-  const x = L.f.x, y = L.f.y;
-  ctx.beginPath();
-  ctx.roundRect(x - 0.06 * H, y - 0.06 * H, 0.16 * H, 0.075 * H, 0.03 * H);
-  ctx.fillStyle = color; ctx.fill(); ctx.lineWidth = OW * 0.8; ctx.strokeStyle = OUT; ctx.stroke();
-}
-
 // 볼까지 덮는 강철 투구 + 일자 눈 트임 + 코 보호대 (원점 = 머리 중심)
 function helmShell(ctx, hx, hy, H) {
   ctx.beginPath();
@@ -693,7 +703,9 @@ function helmShell(ctx, hx, hy, H) {
   ctx.quadraticCurveTo(hx, hy + 0.13 * H, hx - 0.125 * H, hy + 0.09 * H);
   ctx.closePath();
 }
-function drawHelm(ctx, H, W, c) {
+// n: 1 = 정면(눈 트임이 가운데), 0 = 옆, -1 = 뒤(눈 트임 안 보임)
+function drawHelm(ctx, H, W, c, n = 0) {
+  const e0 = (n > 0 ? lerp(0.03, -0.09, n) : lerp(0.03, 0.17, -n * 1.25)) * H, e1 = lerp(0.18, 0.09, Math.max(0, n)) * H, nx = lerp(0.105, -0.013, Math.max(0, n)) * H;
   const hx = 0, hy = -0.04 * H;
   ctx.lineJoin = 'round';
   helmShell(ctx, hx, hy, H);
@@ -701,41 +713,48 @@ function drawHelm(ctx, H, W, c) {
   ctx.save(); ctx.clip();
   ctx.strokeStyle = W ? '#fff' : c.helmBand; ctx.lineWidth = 0.028 * H; ctx.lineCap = 'butt';
   ctx.beginPath(); ctx.moveTo(hx - 0.14 * H, hy - 0.035 * H); ctx.quadraticCurveTo(hx, hy - 0.055 * H, hx + 0.16 * H, hy - 0.03 * H); ctx.stroke();
-  if (!W) {
-    ctx.beginPath(); ctx.rect(hx + 0.03 * H, hy - 0.025 * H, 0.15 * H, 0.05 * H);
+  if (!W && e1 > e0) {
+    ctx.beginPath(); ctx.rect(hx + e0, hy - 0.025 * H, e1 - e0, 0.05 * H);
     ctx.fillStyle = c.skin; ctx.fill();
-    ctx.fillStyle = 'rgba(60,40,30,.45)'; ctx.fillRect(hx + 0.03 * H, hy - 0.025 * H, 0.15 * H, 0.018 * H);
+    ctx.fillStyle = 'rgba(60,40,30,.45)'; ctx.fillRect(hx + e0, hy - 0.025 * H, e1 - e0, 0.018 * H);
     ctx.lineJoin = 'miter'; ctx.lineWidth = OW * 0.4; ctx.strokeStyle = OUT; ctx.stroke(); ctx.lineJoin = 'round';
   }
   ctx.restore();
   helmShell(ctx, hx, hy, H);
   ctx.lineWidth = OW * 0.75; ctx.strokeStyle = OUT; ctx.lineCap = 'round'; ctx.stroke();
-  ctx.beginPath(); ctx.roundRect(hx + 0.105 * H, hy - 0.045 * H, 0.026 * H, 0.095 * H, 0.012 * H);
+  if (n < -0.45) return;
+  ctx.beginPath(); ctx.roundRect(hx + nx, hy - 0.045 * H, 0.026 * H, 0.095 * H, 0.012 * H);
   ctx.fillStyle = W ? '#fff' : c.helm; ctx.fill(); ctx.lineWidth = OW * 0.35; ctx.stroke();
 }
 
 // 철제 방패: 정면에서 30° 돌아간 모습 (원점 = 방패 중심)
 const SL = [-0.21, -0.38, 0.39], SR = [0.21, -0.43, 0.43];
-function shieldPath(ctx, H) {
-  const L = [SL[0] * H, SL[1] * H, SL[2] * H], R = [SR[0] * H, SR[1] * H, SR[2] * H], bow = 0.035 * H;
+function shieldPath(ctx, H, k = 0) {   // k: 1이면 정면(양쪽 변 길이가 같음)
+  const L = [SL[0] * H, lerp(SL[1], SR[1], k) * H, lerp(SL[2], SR[2], k) * H], R = [SR[0] * H, SR[1] * H, SR[2] * H], bow = 0.035 * H;
   ctx.beginPath();
   ctx.moveTo(L[0], L[1]);
   ctx.quadraticCurveTo((L[0] + R[0]) / 2, (L[1] + R[1]) / 2 - bow, R[0], R[1]);
   ctx.quadraticCurveTo(R[0] + 0.03 * H, (R[1] + R[2]) / 2, R[0], R[2]);
   ctx.quadraticCurveTo((L[0] + R[0]) / 2, (L[2] + R[2]) / 2 + bow, L[0], L[2]);
-  ctx.quadraticCurveTo(L[0] + 0.02 * H, (L[1] + L[2]) / 2, L[0], L[1]);
+  ctx.quadraticCurveTo(L[0] + (0.02 - 0.05 * k) * H, (L[1] + L[2]) / 2, L[0], L[1]);
   ctx.closePath();
 }
 const RIVETS = [[-0.19, -0.33], [0.01, -0.38], [0.19, -0.38], [-0.19, 0.35], [0.01, 0.39], [0.19, 0.39], [-0.19, 0.01], [0.2, -0.01]];
-function drawShield(ctx, x, y, rot, H, W, c) {
+// inner: 뒤에서 본 안쪽 면 (손잡이 띠만)
+function drawShield(ctx, x, y, rot, H, W, c, k = 0, inner = false) {
   ctx.save();
   ctx.translate(x, y); ctx.rotate(rot);
   ctx.lineJoin = 'round';
   // 두께 (뒤쪽 면)
-  ctx.save(); ctx.translate(-0.04 * H, 0.005 * H); shieldPath(ctx, H);
+  ctx.save(); ctx.translate((inner ? 0.03 : -0.04) * H * (1 - k), 0.005 * H); shieldPath(ctx, H, k);
   ctx.fillStyle = W ? '#fff' : c.steelDark; ctx.fill(); ctx.lineWidth = OW * 0.7; ctx.strokeStyle = OUT; ctx.stroke(); ctx.restore();
-  shieldPath(ctx, H);
-  ctx.fillStyle = W ? '#fff' : c.steel; ctx.fill();
+  shieldPath(ctx, H, k);
+  ctx.fillStyle = W ? '#fff' : inner ? c.steelDark : c.steel; ctx.fill();
+  if (inner) {
+    ctx.lineWidth = OW * 0.7; ctx.strokeStyle = OUT; ctx.stroke();
+    if (!W) { ctx.strokeStyle = 'rgba(0,0,0,.28)'; ctx.lineWidth = 0.045 * H; ctx.beginPath(); ctx.moveTo(-0.17 * H, 0.02 * H); ctx.lineTo(0.17 * H, 0.02 * H); ctx.moveTo(0, -0.36 * H); ctx.lineTo(0, 0.36 * H); ctx.stroke(); }
+    ctx.restore(); return;
+  }
   if (!W) {
     ctx.save(); ctx.clip();
     ctx.fillStyle = 'rgba(255,255,255,.18)';
@@ -743,10 +762,10 @@ function drawShield(ctx, x, y, rot, H, W, c) {
     ctx.lineCap = 'butt'; ctx.strokeStyle = c.steelDark; ctx.lineWidth = 0.05 * H;
     ctx.beginPath(); ctx.moveTo(0.01 * H, -0.6 * H); ctx.lineTo(0.01 * H, 0.5 * H);
     ctx.moveTo(-0.3 * H, 0.0); ctx.lineTo(0.3 * H, -0.03 * H); ctx.stroke();
-    shieldPath(ctx, H); ctx.lineWidth = 0.07 * H; ctx.stroke();
+    shieldPath(ctx, H, k); ctx.lineWidth = 0.07 * H; ctx.stroke();
     ctx.restore();
   }
-  shieldPath(ctx, H);
+  shieldPath(ctx, H, k);
   ctx.lineWidth = OW * 0.7; ctx.strokeStyle = OUT; ctx.lineCap = 'round'; ctx.stroke();
   if (!W) {
     for (const [rx, ry] of RIVETS) {

@@ -19,7 +19,11 @@ export const SHEETS = {
     { n: '대기', when: after(60) }, { n: '걷기', at: [1500, 0], when: after(90) }, { n: '경계', at: [150, 0], when: after(80) },
     { n: '밀치기 준비', at: [40, 0], when: st('windup', .3) }, { n: '밀치기', at: [40, 0], when: st('strike', .1) }, { n: '회수', at: [40, 0], when: st('recover', .25) },
     { n: '기절', at: [100, 0], init: (u) => u.stun(3), when: after(40), fx: 1 },
-    ...dirs('경계', 150, after(80)), ...dirs('밀치기', 42, st('strike', .1)),
+    ...dirs('경계', 150, after(80)), ...dirs('밀치기', 42, st('strike', .1)), ...dirs('걷기', 1500, after(90)),
+    { n: '방패 잃고 도망', at: [150, 0], foe: 'ape', init: (u) => { u.stubborn = false; u.loseShield(true); }, when: after(40) },
+    { n: '맨몸 버티기', at: [150, 0], foe: 'ape', init: (u) => { u.stubborn = true; u.loseShield(); }, when: after(120) },
+    { n: '주먹 당기기', at: [36, 0], foe: 'dog', init: (u) => { u.loseShield(true); }, when: st('windup', .3) },
+    { n: '주먹질', at: [36, 0], foe: 'dog', init: (u) => { u.loseShield(true); }, when: st('strike', .1) },
     { n: '쓰러짐', cx: .3, fx: 1, init: kill(1), when: (u) => u.stateTime > 1.6 },
   ] },
   viking: { w: 140, h: 125, cols: 7, cells: [

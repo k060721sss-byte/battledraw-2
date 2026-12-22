@@ -307,7 +307,7 @@ export class Soldier extends Unit {
     let hipY = -0.42 * H + 0.015 * H * moveK + bob * 0.03 - lift * 0.12 + q.hip * H * (dying ? 0 : 1);
     if (dying) hipY += Math.min(1, this.stateTime / 0.15) * 0.07 * H * (1 - lie);
     const hx = 0.01 * H;
-    if (!dying) hipY = reachDown(v.gx(hx), hipY + v.gy(hx), this.gait.limbs.map((l) => [...nearFoot(l.x - this.x, l.y - this.y, 0.32 * H), l.lift]), L.l1 + L.l2, 0.1 * H) - v.gy(hx);
+    if (!dying) hipY = reachDown(v.gx(hx), hipY + v.gy(hx), this.gait.limbs.map((l) => [...nearFoot(l.x - this.x, l.y - this.y, 0.32 * H), l.lift]), L.l1 + L.l2, 0.06 * H) - v.gy(hx);
     const sl = Math.sin(lean), cl = Math.cos(lean), tl = 0.27 * H;
     P.hip = v.p(hx, hipY); P.neck = v.p(hx + sl * tl, hipY - cl * tl + breath);
     const S = { x: hx + sl * tl * 0.86, y: hipY - cl * tl * 0.86 + breath };
