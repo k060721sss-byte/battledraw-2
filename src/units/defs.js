@@ -142,7 +142,7 @@ export const DEFS = {
     spring: { f: 3.0, z: 0.55 },
     colors: {
       uniform: '#6f7f8f', uniformFar: '#55636f', pants: '#4d5661', pantsFar: '#3b434c', strap: '#4a3a2a', pouch: '#7a5a3a',
-      skin: '#efc49c', skinFar: '#d2a77f', hair: '#5a4332', helmet: '#b23a35', boot: '#3a3330', bomb: '#4a4f45', stick: '#b07a48',
+      skin: '#efc49c', skinFar: '#d2a77f', hair: '#7a5236', helmet: '#b23a35', boot: '#3a3330', bomb: '#4a4f45', stick: '#b07a48',
     },
   },
   tanker: {

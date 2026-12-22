@@ -1,5 +1,5 @@
 import { Soldier } from './Soldier.js';
-import { OUT, OW, seg, limb, hand, boot, backHair, eyes } from './parts.js';
+import { OUT, OW, seg, limb, hand, boot, backHead, eyes } from './parts.js';
 import { charColors } from '../ai/Burn.js';
 import { K, armIK } from '../anim/View.js';
 import { clamp, lerp } from '../anim/Ease.js';
@@ -233,11 +233,11 @@ export class Grenadier extends Soldier {
     ctx.restore();
     ctx.lineCap = 'round';
     // 얼굴 + 베레모
-    if (!W) backHair(ctx, v, P.head, headR, c.hair);
+    if (!W) backHead(ctx, v, P.head, headR, c.hair, c.skin);
     eyes(ctx, v, P.head, H, this.state === 'dying' ? 'dead' : this.state === 'hit' && this.stunDur > 0 ? 'dizzy' : '', this.time);
     if (this.hasHelmet) {
       ctx.save(); ctx.translate(P.head.x, P.head.y); ctx.rotate(P.headA); ctx.scale(this.hatF, 1);
-      ctx.translate(-0.005 * H, -0.022 * H); drawBeret(ctx, H, col('helmet'));
+      ctx.translate(-0.005 * H, -0.022 * H); drawBeret(ctx, H, col('helmet'), clamp((-v.n - 0.12) / 0.4, 0, 1));
       ctx.restore();
     }
     if (front) { arm(fr); arm(nr); } else if (!back || !even) arm(nr);
@@ -248,15 +248,18 @@ export class Grenadier extends Soldier {
 // --- 도형 그리기 ---
 const WHITE = { stick: '#fff', bomb: '#fff' };
 function fillOut(ctx, color, w) { ctx.fillStyle = color; ctx.fill(); ctx.strokeStyle = OUT; ctx.lineWidth = w; ctx.stroke(); }
-// 베레모: 뒤로 처진 납작한 모자 + 띠
-function drawBeret(ctx, H, color) {
+// 베레모: 뒤로 처진 납작한 모자 + 띠. bk 1 = 뒤에서 봄: 처진 천이 뒤통수를 넉넉히 덮고 띠는 가늘게
+function drawBeret(ctx, H, color, bk = 0) {
+  const d = 0.04 * bk * H;
   ctx.lineJoin = 'round';
-  ctx.beginPath(); ctx.moveTo(0.115 * H, -0.045 * H);
+  ctx.beginPath(); ctx.moveTo(0.115 * H, -0.045 * H + d);
   ctx.bezierCurveTo(0.13 * H, -0.15 * H, -0.02 * H, -0.175 * H, -0.12 * H, -0.12 * H);
-  ctx.bezierCurveTo(-0.19 * H, -0.08 * H, -0.17 * H, -0.02 * H, -0.11 * H, -0.035 * H);
+  ctx.bezierCurveTo(-0.19 * H, -0.08 * H, -0.17 * H, -0.02 * H + d, -0.11 * H, -0.035 * H + d);
+  if (bk) ctx.quadraticCurveTo(0, -0.04 * H + d * 1.6, 0.115 * H, -0.045 * H + d);
   ctx.closePath(); fillOut(ctx, color, OW * 0.8);
+  if (bk > 0.5) return;
   ctx.lineCap = 'butt'; ctx.lineWidth = 0.035 * H;
-  ctx.beginPath(); ctx.moveTo(-0.11 * H, -0.035 * H); ctx.lineTo(0.115 * H, -0.045 * H); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(-0.11 * H, -0.035 * H + d); ctx.lineTo(0.115 * H, -0.045 * H + d); ctx.stroke();
 }
 function drawBeretProp(ctx, p, x, y) {
   ctx.globalAlpha = 1;
