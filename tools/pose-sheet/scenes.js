@@ -3,6 +3,7 @@ const after = (n) => (u, t, w, k) => k >= n;
 // 여덟 방향 (화면 각도): 오른쪽·아래45·아래90·왼쪽아래…
 export const DIR = [['오른쪽', 0], ['아래 45', 45], ['아래 90', 90], ['왼쪽 아래', 135], ['왼쪽 위', 225], ['위 90', 270], ['위 45', 315]];
 const at = (deg, r) => [Math.cos(deg * Math.PI / 180) * r, Math.sin(deg * Math.PI / 180) * r];
+const noFire = (u) => { u.fireCD = 99; u.flyCD = 99; };
 const dirs = (pre, r, when, o = {}) => DIR.map(([n, a]) => ({ n: `${pre} ${n}`, at: at(a, r), when, ...o }));
 const kill = (dir) => (u) => { if (u.alive) u.takeHit(9999, dir, 0, 200); };
 export const SHEETS = {
@@ -64,11 +65,13 @@ export const SHEETS = {
     { n: '날기', at: [2500, 0], init: (u) => { u.fly = { t: 0, dur: .8 }; }, when: (u) => u.fly && u.fly.t > .4, max: 200 },{ n: '땅 쪼기', init: (u) => { u.idleAct = { kind: 'peck', t: 0, dur: .5, n: 1 }; }, when: after(15) }, { n: '많을 때(아래)', at: [0, 2500], when: (u, t, w, k) => { w.chickN = 50; return k > 60; } }, { n: '많을 때(위)', at: [0, -2500], when: (u, t, w, k) => { w.chickN = 50; return k > 60; } },
     ...dirs('달리기', 2500, after(62)), ...dirs('쪼기', 22, st('strike', .05)),
   ] },
-  dragon: { w: 330, h: 250, cols: 4, cy: .8, cells: [
-    { n: '대기', when: after(60) }, { n: '걷기', at: [300, 0], when: after(50) }, { n: '물기', at: [100, 0], when: (u) => u.state !== 'idle' && u.state !== 'move' && u.stateTime > .42 },
-    { n: '불', at: [300, 0], when: (u, t, w, k) => k > 40 && u.stateTime > .9 && u.state !== 'move' && u.state !== 'idle', fx: 1 },
-    { n: '비행', at: [1500, 0], when: (u) => u.alt > 80 },
-    ...dirs('불', 300, (u, t, w, k) => k > 40 && u.stateTime > .9 && u.state !== 'move' && u.state !== 'idle', { fx: 1 }),
-    { n: '쓰러짐', cx: .3, fx: 1, init: kill(1), when: (u) => u.stateTime > 1.6 },
+  dragon: { w: 460, h: 330, cols: 4, cy: .82, cells: [
+    { n: '대기', when: after(60) }, { n: '걷기', at: [330, 0], init: noFire, when: (u) => u.state === 'move' && u.stateTime > .5 }, { n: '물기 준비', at: [150, 0], init: noFire, when: (u) => u.atk === 'bite' && u.state === 'windup' && u.stateTime > .2 }, { n: '물기', at: [150, 0], init: noFire, when: (u) => u.atk === 'bite' && u.state === 'strike' && u.stateTime > .05 },
+    { n: '꼬리', at: [-120, 0], when: (u) => u.atk === 'tail' && u.state === 'strike' && u.stateTime > .1 },
+    { n: '날개 위', at: [1500, 0], when: (u) => u.alt > 60 && Math.sin(u.flapPh) < -.95 }, { n: '날개 아래', at: [1500, 0], when: (u) => u.alt > 60 && Math.sin(u.flapPh) > .95 }, { n: '착지', at: [900, 0], when: (u) => u.state === 'land' && u.alt < 30 },
+    ...dirs('불', 330, (u) => u.atk === 'fire' && u.state === 'strike' && u.stateTime > .5, { fx: 1 }).filter((c) => !c.n.includes('90')),   // 바로 위·아래 적에겐 불 대신 꼬리를 씀
+    ...dirs('비행', 1800, (u) => u.state === 'fly' && u.stateTime > .5 && Math.sin(u.flapPh) < -.7),
+    ...dirs('걷기', 330, (u) => u.state === 'move' && u.stateTime > .6, { init: noFire }),
+    { n: '쓰러짐', cx: .5, fx: 1, init: kill(1), when: (u) => u.stateTime > 1.6 },
   ] },
 };

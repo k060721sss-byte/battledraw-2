@@ -372,12 +372,13 @@ export class Chicken extends Unit {
       const q = B(L.WING[0] + 0.2, L.WING[1] - 0.5, -0.2 * lat);
       wing(q[0], q[1], 0.7 + 0.8 * (0.5 + 0.5 * Math.sin(this.time * 38 + Math.PI)), c.far);
     }
+    if (front) farWing();      // 앞모습: 저쪽 날개는 몸 뒤로 끝만 보임
     if (img) {
       const w = (BX0 + BX1) * H, h = (BY0 + BY1) * H;
       ctx.drawImage(img, -BX0 * H, -BY0 * H + P.dy, w, h);
     } else this.drawBody(ctx);
-    // 날개: 몸통 위 둥근 깃 (달릴 때 살짝 들림). 앞·뒷모습에선 양옆에
-    if (Math.abs(v.n) > 0.85) farWing();
+    // 날개: 몸통 위 둥근 깃 (달릴 때 살짝 들림). 뒷모습에선 양옆에
+    if (v.n < -0.85) farWing();
     nearWing();
     if (!front && !back) legN();
   }
@@ -388,12 +389,12 @@ export class Chicken extends Unit {
     const col = (k) => (W ? '#fff' : c[k]), front = n > 0.5, back = n < -0.5, big = L === V2;
     // 납작한 부위(꼬리·볏·턱볏)는 앞·뒤에서 봐도 폭이 남게
     const fan = (f, src, cx, m, s = 0) => src.map(([x, y]) => { const q = f(cx + (x - cx) * (1 - lat * 0.5), y, s), k = Math.max(0, m - v.c); return [q[0] + (x - cx) * H * k, q[1]]; });
-    const bodyP = [{ t: L.BODY.map(([x, y]) => B(x * (1 - 0.65 * lat), y)), color: col('body') }], headP = [{ t: L.NECK_HEAD.map(([x, y]) => D(x, y)), color: col('body') }];
+    const bodyP = [{ t: L.BODY.map(([x, y]) => B(x * (1 - 0.4 * lat), y)), color: col('body') }], headP = [{ t: L.NECK_HEAD.map(([x, y]) => D(x, y)), color: col('body') }];
     if (lat > 0.1) {
       bodyP.push({ t: ring(B, big ? [[-.02, -.72, .58, .42], [.3, -.7, .46, .34], [-.4, -.72, .46, .32]] : [[0, -.68, .42, .3], [.3, -.68, .36, .24], [-.35, -.7, .34, .22]]), color: col('body') });
       headP.push({ t: ring(D, big ? [[.6, -1.32, .34, .3], [.5, -1.02, .38, .12]] : [[.6, -1.28, .2, .18], [.5, -1.0, .2, .12]]), color: col('body') });
     }
-    const red = W ? '#fff' : c.comb, tail = { t: fan(B, L.TAIL, -.82, 0.75), color: col('far') }, comb = { t: fan(D, L.COMB, .6, 0.6), color: red }, wat = { t: fan(D, L.WATTLE, .92, 0.7), color: red };
+    const red = W ? '#fff' : c.comb, tail = { t: fan(B, L.TAIL.map(([x, y]) => [x + 0.2 * lat, y]), -.82 + 0.2 * lat, 0.75), color: col('far') }, comb = { t: fan(D, L.COMB, .6, 0.6), color: red }, wat = { t: fan(D, L.WATTLE, .92, 0.7), color: red };
     if (back) { this.drawBeak(ctx, D, lat); drawMerged(ctx, [wat, ...headP, comb], 2.4); if (n > -0.9) this.drawEyes(ctx, D, lat); drawMerged(ctx, bodyP, 2.4); drawMerged(ctx, [tail], 2.4); return; }
     if (front) { drawMerged(ctx, [tail, ...bodyP], 2.4); drawMerged(ctx, [comb, ...headP], 2.4); drawMerged(ctx, [wat], 2); } else drawMerged(ctx, [tail, ...bodyP, ...headP, comb, wat], 2.4);
     this.drawBeak(ctx, D, lat); this.drawEyes(ctx, D, lat);
