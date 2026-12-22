@@ -15,7 +15,7 @@ const L = (ko, en) => ({ ko, en });
 const WIN = L('드래곤 승', 'DRAGON WINS');
 export const SEGMENTS = [
   { id: 'b_r1', q: '&n=1', frames: ramp([[1.9, 2.7, 1.0], [2.7, 5.5, 1.3]]),
-    cam: { mode: 'ape', w: 0.4, z: [{ u: 0, z: 2.1 }, { u: 1, z: 2.5 }], stiff: 9 },
+    cam: { mode: 'ape', w: 0.35, z: [{ u: 0, z: 1.7 }, { u: 1, z: 1.9 }], stiff: 9 },
     card: L('1마리', '1'), stamp: [2.4, WIN, 'win'] },
   { id: 'c_r100', q: '&n=100', frames: ramp([[4.4, 6.25, 1.0], [6.25, 6.65, 0.35], [6.65, 13.4, 2.0]]),
     cam: { mode: 'ape', w: [{ u: 0, w: 0.5 }, { u: 0.3, w: 0.25 }, { u: 1, w: 0.2 }], z: [{ u: 0, z: 1.9 }, { u: 0.35, z: 2.7 }, { u: 1, z: 2.3 }], stiff: 9 },
