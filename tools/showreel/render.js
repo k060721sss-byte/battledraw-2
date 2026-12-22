@@ -19,7 +19,7 @@ world.bounds = { x0: 0, y0: 0, x1: 3000, y1: 3000, ...sc.bounds };
 world.midX = 1500;
 world.drawTeamRing = () => {};   // 편 구분 고리는 게임 UI라 영상에선 숨김
 const FX = await import('../../src/fx/effects.js');
-world.dropHelmet = (x, y) => { const p = FX.helmetProp(world.particles, x, y, 0, 0, '#5a6b3a'); if (p) Object.assign(p, { rot: Math.random() - 0.5, rotVel: 0, vz: 0, vy: 0 }); };   // 전쟁이 끝난 자리의 헬멧
+world.placeFx = (x, y) => { sfxLog.push({ t: globalThis.__vt, name: 'place_viking', gain: 2, x }); FX.dust(world.particles, x, y, 12, 1.3); FX.slamRing(world.particles, x, y, 46); world.camera.shake(5); };   // 유닛을 놓는 순간
 if (qs.get('dur')) sc.dur = +qs.get('dur');
 if (qs.get('warm')) sc.warm = +qs.get('warm');
 const refs = sc.setup(world, { rnd: (a, b) => a + Math.random() * (b - a) }) || {};
@@ -28,13 +28,13 @@ globalThis.__warm = true; globalThis.__vt = 0;
 for (let t = 0; t < (sc.warm || 0) - 1e-6; t += 1 / FPS) { sc.tick?.(world, refs, t - sc.warm); world.update(1 / FPS); }
 globalThis.__warm = false;
 
-let f = 0, gt = 0;
+let f = 0, gt = 0, cam = null;
 // 영상 한 프레임만큼 진행. 슬로모는 dt를 잘게 쪼개 진짜로 부드럽게, 빨리감기는 여러 번 나눠서
 function advance() {
   const t = f / FPS, sp = sc.speed ? sc.speed(t) : 1, n = Math.max(1, Math.ceil(sp - 1e-6));
   globalThis.__vt = t;
   for (let i = 0; i < n; i++) { sc.tick?.(world, refs, gt); world.update(sp / n / FPS); gt += sp / n / FPS; }
-  f++;
+  cam = sc.cam(t, world, refs); f++;   // 카메라도 프레임마다 한 번씩만 (따라가는 속도가 촬영 간격에 안 바뀌게)
 }
 
 let vig = null;
@@ -48,7 +48,7 @@ function vignette() {
   ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.drawImage(vig, 0, 0);
 }
 function render(q = 0.93, camOver) {
-  const c = camOver || sc.cam(Math.max(0, f - 1) / FPS, world, refs), z = c.z, r = c.r || 0;
+  const c = camOver || cam, z = c.z, r = c.r || 0;
   ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.globalAlpha = 1; ctx.fillStyle = '#f4f0e6'; ctx.fillRect(0, 0, VW, VH);
   const co = Math.cos(r) * z, si = Math.sin(r) * z;
   ctx.setTransform(co, si, -si, co, VW / 2 - c.x * co + c.y * si, VH / 2 - c.x * si - c.y * co);

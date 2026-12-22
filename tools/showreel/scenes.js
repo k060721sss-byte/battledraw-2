@@ -20,21 +20,18 @@ const follow = (o, tx, ty, k = 0.12) => { if (o.cx == null) { o.cx = tx; o.cy = 
 const tough = (u, k) => { u.hp *= k; u.maxHp *= k; return u; };   // 주인공 유닛이 장면 끝까지 버티게
 const noBlack = (us) => us.forEach((u) => { if (u.type === 'chicken' && u.colorIdx % 3 === 2) u.colorIdx = u.id % 2; });   // 검은 닭은 고릴라·드래곤과 헷갈려 뺌
 
+const CLASH = 7.6 * B;   // 바이킹이 적진에 닿는 순간
+const BOMBS = [[3.5, 130, -75], [4.5, 60, 85], [5.5, 150, -70], [6.5, 40, 95], [7, 170, -85]];   // [터지는 박자, 바이킹 앞쪽 거리, 위아래]
+
 export const SCENES = [
-  // 0~4박: 코뿔소 3 vs 군인 68. 첫 박에 들이받고 슬로모
-  { id: 'rhino', seed: 1, dur: 4 * B, warm: 2.42,
-    speed: (t) => key(t, [[0, 1], [0.4, 1], [0.5, 0.2], [1.5, 0.26], [2.1, 1]]),
+  // 0~8박: 인간 덱 vs 동물 덱. 이미 맞붙은 순간부터
+  { id: 'deck', seed: 1, dur: 8 * B, warm: 1.7,
     setup(w, { rnd }) {
-      const [r1, r, r2] = [-1, 0, 1].map((i) => tough(w.spawn('rhino', 1010 - Math.abs(i) * 45, 1500 + i * 215, 0), 30)), all = [r, r1, r2], us = block(w, 'soldier', 1330, 1500, 4, 17, 38, 40, 1, rnd, 4), o = { r, free: false };
-      for (const u of us) { const up = u.update.bind(u); u.update = (dt) => { if (o.free || all.some((q) => q.hitSet && q.hitSet.has(u))) return up(dt); u.time += dt; u.vx = u.vy = 0; u.computePose(dt); }; }   // 받히기 전까진 대열 유지
-      return o;
+      block(w, 'tanker', 1330, 1500, 1, 9, 60, 88, 0, rnd); block(w, 'soldier', 1200, 1500, 3, 13, 50, 66, 0, rnd);
+      block(w, 'grenadier', 1140, 1500, 1, 7, 50, 115, 0, rnd); block(w, 'ballista', 1040, 1500, 1, 4, 60, 190, 0, rnd);
+      block(w, 'dog', 1720, 1500, 4, 15, 75, 54, 1, rnd); block(w, 'ape', 1850, 1500, 2, 5, 190, 160, 1, rnd); block(w, 'rhino', 1960, 1500, 1, 4, 60, 210, 1, rnd); noBlack(block(w, 'chicken', 1640, 1500, 4, 28, 30, 32, 1, rnd));
     },
-    tick(w, o) { if (o.r.hitSet && o.r.hitSet.size > 7) o.free = true; },
-    cam(t, w, o) { const f = follow(o, o.r.x + key(t, [[0, 80], [0.6, 95], [2, 120]]), o.r.y - 30, 0.2); return { x: f.cx, y: f.cy, z: key(t, [[0, 2.2], [0.5, 2.75], [1.5, 2.4], [2.1, 2.2]]), r: key(t, [[0, -0.05], [0.6, 0.05], [2, 0.0]]) }; } },
-  // 4~8박: 들개 60 vs 바이킹 30
-  { id: 'dogs', seed: 1, dur: 4 * B, warm: 0.95,
-    setup(w, { rnd }) { const d = block(w, 'dog', 1090, 1500, 4, 15, 55, 56, 0, rnd); block(w, 'viking', 1500, 1500, 3, 10, 60, 80, 1, rnd); return { d }; },
-    cam(t, w, o) { return { x: key(t, [[0, 1330], [2.1, 1400]]), y: 1480, z: key(t, [[0, 2.6], [2.1, 2.2]]) }; } },
+    cam(t) { return { x: key(t, [[0, 1400], [2.09, 1440], [2.09, 1400], [4.2, 1430]]), y: 1480, z: key(t, [[0, 2.7], [2.09, 2.3], [2.09, 2.0], [4.2, 2.4]]) * pulse(t, 0.02) }; } },
   // 8~16박: 드래곤 3 vs 바이킹 150. 불이 붙거나 맞기 전까진 대열 유지 → 한 마디 뒤 전부 달려듦
   { id: 'dragon', seed: 1, dur: 8 * B, warm: 1.6,
     setup(w, { rnd }) {
@@ -45,19 +42,55 @@ export const SCENES = [
     },
     tick(w, o, g) { if (g > 2.3) o.free = true; },
     cam(t, w, o) { return { x: key(t, [[0, 1290], [2.09, 1420], [2.09, 1400], [4.2, 1440]]), y: 1460, z: key(t, [[0, 2.1], [2.09, 1.6], [2.09, 2.2], [4.2, 1.5]]) * pulse(t) }; } },
-  // 16~24박: 고릴라 1 vs 닭 200
-  { id: 'ape', seed: 1, dur: 8 * B, warm: 0.95,
+  // 16~20박: 고릴라 1 vs 닭 200
+  { id: 'ape', seed: 1, dur: 4 * B, warm: 0.95,
     speed: (t) => (t < 2 * B ? 1 : t < 2 * B + 0.3 ? 0.3 : t < 6 * B ? 0.94 : t < 6 * B + 0.4 ? 0.3 : 0.9),   // 내려찍기를 2박·6박에 맞추고 직후 슬로모
     setup(w, { rnd }) { const a = tough(w.spawn('ape', 1500, 1500, 0), 30), us = []; for (let i = 0; i < 200; i++) { const t = i * 2.4, R = 190 + 26 * Math.sqrt(i); us.push(w.spawn('chicken', 1500 + Math.cos(t) * R, 1500 + Math.sin(t) * R * 0.8, 1)); } noBlack(us); return { a }; },
     cam(t, w, o) { const f = follow(o, o.a.x, o.a.y - 30, 0.1); return { x: f.cx, y: f.cy, z: key(t, [[0, 1.7], [1.0, 2.0], [1.05, 2.6], [2.9, 2.5], [3.13, 3.0], [4.2, 2.6]]) }; } },
-  // 24~28박: 대형 석궁 5 vs 닭 150
-  { id: 'ballista', seed: 1, dur: 4 * B, warm: 1.2,
-    setup(w, { rnd }) { const b = block(w, 'ballista', 1130, 1500, 1, 5, 100, 130, 0, rnd); noBlack(block(w, 'chicken', 1560, 1500, 5, 30, 40, 30, 1, rnd)); return { b }; },
-    cam(t) { return { x: key(t, [[0, 1190], [0.8, 1230], [2.1, 1420]]), y: 1480, z: key(t, [[0, 2.5], [2.1, 1.7]]) }; } },
-  // 28~32박: 수류탄병 33 vs 바이킹 119
-  { id: 'grenade', seed: 1, dur: 4 * B, warm: 1.5, speed: () => 0.7,
-    setup(w, { rnd }) { block(w, 'grenadier', 1130, 1500, 3, 11, 50, 85, 0, rnd); block(w, 'viking', 1550, 1500, 7, 17, 50, 55, 1, rnd); },
-    cam(t) { return { x: key(t, [[0, 1560], [2.1, 1600]]), y: 1490, z: key(t, [[0, 1.7], [2.1, 2.1]]) }; } },
+  // 20~32박: 전장 한가운데 바이킹 3명을 박자마다 딱·딱·딱 놓고, 놓이자마자 진격 → 적진에 부딪히며 슬로모
+  { id: 'charge', seed: 1, dur: 12 * B, warm: 1.6,
+    speed: (t) => key(t, [[0, 1], [CLASH - 0.12, 1], [CLASH, 0.22], [CLASH + 1.1, 0.3], [CLASH + 1.5, 1]]),
+    setup(w, { rnd }) {
+      const o = { v: [], n: 0, bombs: [], side: [] };
+      // 돌격로 위(뒤쪽)·아래(앞쪽)에서 벌어지는 다른 싸움: 짝지어 끝까지 버티게 체력을 올림
+      const PAIR = [['tanker', 'ape'], ['soldier', 'dog'], ['tanker', 'dog'], ['soldier', 'ape'], ['tanker', 'ape'], ['grenadier', 'dog']];   // 코뿔소는 바이킹이 피해 달아나서 뺌.   // 바이킹은 주인공 셋뿐 (눈에 띄게)
+      [1398, 1335, 1270, 1625, 1690, 1755].forEach((y, r) => {
+        for (let i = 0; i < 7; i++) {
+          if (y === 1625 && i > 3) continue;   // 부딪히는 자리 앞은 가리지 않게 비움
+          const [a, e] = PAIR[(i * 5 + r * 2) % 6], x = 1120 + i * 125 + (r % 2) * 55 + rnd(-12, 12), k = e === 'dog' ? 14 : 7;
+          const p = tough(w.spawn(a, x, y + rnd(-6, 6), 0), 7), q = tough(w.spawn(e, x + 62, y + rnd(-6, 6), 1), k);
+          p.neverFlee = q.neverFlee = true; o.side.push([p, q, y < 1500], [q, p, y < 1500]);
+        }
+      });
+      o.e = block(w, 'soldier', 1665, 1500, 4, 5, 46, 40, 1, rnd, 4); for (const u of o.e) { u.neverFlee = true; u.hp = 40; for (const f of ['takeHit', 'stun']) { const h = u[f].bind(u); u[f] = (...a) => { if (o.free) h(...a); }; } }   // 바이킹이 닿기 전엔 안 쓰러짐
+      o.g = block(w, 'grenadier', 1960, 1500, 1, 4, 40, 90, 1, rnd); for (const u of o.g) tough(u, 5).neverFlee = true;
+      return o;
+    },
+    tick(w, o, g) {
+      for (const [u, foe, up] of o.side) { if (foe.alive) { u.target = foe; u.retarget = 1; } u.y = up ? Math.min(u.y, 1412) : Math.max(u.y, 1612); }   // 옆 싸움은 제 짝하고만, 돌격로로 안 들어오게
+      if (g < 0) return;
+      o.v.forEach((v) => { if (!v.target?.alive || !o.e.includes(v.target)) v.target = o.e.filter((e) => e.alive).sort((a, b) => Math.hypot(a.x - v.x, a.y - v.y) - Math.hypot(b.x - v.x, b.y - v.y))[0] || v.target; });
+      if (o.v[0]) o.e.forEach((e, i) => { e.target = o.v[i % o.v.length]; e.retarget = 1; });
+      const POS = [[1195, 1455], [1240, 1555], [1335, 1505]];
+      while (o.n < 3 && g >= (o.n + 1) * B - 1e-6) {   // 배치: 게임 배치음 + 먼지 + 흔들림
+        const [x, y] = POS[o.n], v = tough(w.spawn('viking', x, y, 0), 30), hit = v.takeHit.bind(v);
+        v.variance.speed = 1; v.target = [o.e[0], o.e[4], o.e[2]][o.n]; v.retarget = 1e9; v.dropT = g;
+        v.takeHit = (...a) => { if (o.free) hit(...a); };
+        const dr = v.draw.bind(v); v.draw = (c, a) => { const k = Math.min(1, (o.g0 - v.dropT) / 0.1), s = 1 + 0.5 * (1 - k); c.save(); c.translate(v.x, v.y - 46 * (1 - k)); c.scale(s, s); c.translate(-v.x, -v.y); dr(c, a); c.restore(); };
+        o.v.push(v); w.placeFx(x, y); o.n++;
+      }
+      // 돌격로 양옆에서 박자에 맞춰 터지는 수류탄 (적 수류탄병이 던진 것)
+      for (const [b, dx, dy] of BOMBS) {
+        const T = b * B, id = b; if (o.bombs.includes(id) || !o.v[0]) continue;
+        const from = o.g[id % 4 | 0], tx = 1180 + 140 * (T - B) + dx, ty = 1500 + dy, fl = 0.5 + Math.hypot(tx - from.x, ty - from.y) / 1100 + from.def.fuse;
+        if (g >= T - fl) { o.bombs.push(id); w.grenades.throw(from, from.x, from.y, 50, tx, ty); }
+      }
+      if (g > CLASH - 0.3) o.free = true;
+      o.g0 = g;
+    },
+    cam(t, w, o) {
+      const n = o.v.length, tx = n ? o.v.reduce((a, v) => a + v.x, 0) / n : 1240, f = follow(o, Math.max(1240, tx + key(t, [[0, 0], [2, 40], [CLASH, 60]])), 1465, 0.12);
+      return { x: f.cx, y: f.cy, z: key(t, [[0, 2.9], [1.5 * B, 3.5], [4 * B, 3.7], [CLASH, 4.3], [CLASH + 1, 4.6], [6.3, 3.4]]), r: key(t, [[0, 0], [2.4, -0.035], [CLASH, 0.03], [6, 0]]) }; } },
   // 32~36박: 영혼 주술사가 쓰러진 아군을 악령으로
   { id: 'soul', seed: 1, dur: 4 * B, warm: 2.6,
     setup(w, { rnd }) { const m = block(w, 'soulmage', 1130, 1500, 1, 5, 80, 130, 0, rnd); for (const u of m) u.bank = ['viking', 'ape', 'viking', 'rhino', 'viking']; block(w, 'viking', 1330, 1500, 2, 8, 50, 60, 0, rnd); block(w, 'viking', 1650, 1500, 3, 8, 50, 60, 1, rnd); return { m }; },
@@ -73,8 +106,4 @@ export const SCENES = [
       }
     },
     cam(t) { return { x: 1500, y: 2000, z: key(t, [[0, 2.5], [2.8, 0.98], [3.1, 0.95]]), r: key(t, [[0, 0.08], [2.8, 0]]) }; } },
-  // 정적 → 로고: 전쟁이 끝난 자리에 닭 한 마리
-  { id: 'last', seed: 3, dur: 4.4, warm: 0.6,
-    setup(w) { const c = w.spawn('chicken', 1500, 1500, 0); c.colorIdx = 0; for (let i = 0; i < 16; i++) { const a = i * 2.4, r = 34 + 9 * i ** 0.75; w.dropHelmet(1500 + Math.cos(a) * r, 1500 + Math.abs(Math.sin(a)) * r * 1.4 - 6); } return { c }; },
-    cam(t) { return { x: 1500, y: key(t, [[0, 1490], [1.0, 1490], [1.25, 1420]]), z: key(t, [[0, 5.5], [1.0, 6], [1.25, 5]]) }; } },
 ];
