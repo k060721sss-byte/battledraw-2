@@ -68,7 +68,7 @@ export const DEFS = {
     spring: { f: 3.0, z: 0.55 },
     colors: {
       uniform: '#7a8a4e', uniformFar: '#5f6d3b', pants: '#5d6a3c', pantsFar: '#48532e',
-      skin: '#efc49c', skinFar: '#d2a77f', helmet: '#56633a', boot: '#3a3330', belt: '#4a3a2a',
+      skin: '#efc49c', skinFar: '#d2a77f', hair: '#5a4332', helmet: '#56633a', boot: '#3a3330', belt: '#4a3a2a',
       wood: '#9a6438', metal: '#3d3d42',
     },
   },
@@ -158,7 +158,7 @@ export const DEFS = {
     spring: { f: 3.0, z: 0.5 },
     colors: {
       tunic: '#9a4a34', tunicFar: '#7a3826', pants: '#6a5a44', pantsFar: '#52463a', fur: '#8a7356',
-      skin: '#efc49c', beard: '#c4682e', helm: '#8b9096', helmBand: '#6c737b', horn: '#ece3cf', hornFar: '#cfc4ad',
+      skin: '#efc49c', beard: '#c4682e', hair: '#a4531f', helm: '#8b9096', helmBand: '#6c737b', horn: '#ece3cf', hornFar: '#cfc4ad',
       boot: '#4a3a2a', belt: '#3e3326', wood: '#8a5a32', steel: '#b4bac0',
     },
   },

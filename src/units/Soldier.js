@@ -1,7 +1,8 @@
 import { Unit } from './Unit.js';
 import { charColors } from '../ai/Burn.js';
 import { Spring } from '../anim/Spring.js';
-import { solve2 } from '../anim/IK.js';
+import { View, PoseMix, legIK, armIK, reachDown, nearFoot } from '../anim/View.js';
+import { OUT, OW, seg, limb, hand, boot, backHair, eyes } from './parts.js';
 import { Gait } from '../anim/Gait.js';
 import { clamp, lerp } from '../anim/Ease.js';
 import { dodge } from '../ai/Dodge.js';
@@ -11,8 +12,16 @@ import * as FX from '../fx/effects.js';
 import { initMorale, updateMorale, addFear, scareAllies, MORALE } from '../ai/Morale.js';
 import * as SFX from '../audio/Sfx.js';
 
-const OUT = '#1a1a1a';
-const OW = 3.2;                 // 외곽선 굵기 (월드 단위)
+// 상태별 자세 (단위 H, 어깨 기준). rx·ry·rs = 방아쇠 쪽 손 위치(앞·아래·오른쪽), a = 총 기울기, side = 총구가 몸 안쪽으로 비낀 정도,
+//  lean = 상체 숙임, hip = 무릎 굽힘, head = 고개, st = 앞뒤로 벌린 발, one = 한 손으로 듦(다른 팔은 흔듦)
+const POSE = {
+  carry: { rx: 0.06, ry: 0.15, rs: 0.04, a: -1.0, side: 0.42, lean: 0, hip: 0, head: 0, st: 0, one: 0 },
+  aim: { rx: 0.13, ry: 0.0, rs: 0.06, a: -0.03, side: 0, lean: 0.07, hip: 0.025, head: 0.13, st: 1, one: 0 },
+  reload: { rx: 0.1, ry: 0.075, rs: 0.04, a: -0.3, side: 0.12, lean: 0.03, hip: 0.015, head: 0.24, st: 1, one: 0 },
+  flee: { rx: 0.03, ry: 0.23, rs: 0.1, a: -0.12, side: 0, lean: 0.3, hip: 0.02, head: -0.14, st: 0, one: 1 },
+  hit: { rx: 0.05, ry: 0.17, rs: 0.04, a: -0.7, side: 0.4, lean: -0.16, hip: 0.03, head: -0.18, st: 0.6, one: 0 },
+  stun: { rx: 0.05, ry: 0.24, rs: 0.05, a: 0.85, side: 0.1, lean: 0.2, hip: 0.06, head: 0.42, st: 0.5, one: 0 },
+};
 const rnd = (a, b) => a + Math.random() * (b - a);
 const sep = { x: 0, y: 0 };
 const fdir = { x: 0, y: 0 };
@@ -23,6 +32,8 @@ export class Soldier extends Unit {
   constructor(world, x, y) {
     super(world, 'soldier', x, y);
     const H = (this.H = this.def.height * this.variance.scale);
+    this.view = new View(this.facing);
+    this.pose = new PoseMix(POSE.carry);
     this.L = { l1: 0.22 * H, l2: 0.22 * H, a1: 0.16 * H, a2: 0.16 * H };
     this.gait = new Gait([
       { id: 'legN', kind: 'leg', near: true, group: 0 },
@@ -49,9 +60,17 @@ export class Soldier extends Unit {
   setStateKeep(s) { if (this.state !== s) this.setState(s); }
 
   ideal(l) {
-    const H = this.H;
-    // 속도만큼 앞쪽을 기준으로 → 발이 엉덩이 앞뒤로 고르게 딛음
-    return { x: this.x + this.vx * 0.14 + this.facing * (l.near ? 0.02 : -0.02) * H, y: this.y + this.vy * 0.14 + (l.near ? 0.02 : -0.02) * H };
+    const H = this.H, v = this.view, n = l.near ? 1 : -1, sx = -n * 0.075 * this.pose.v.st * H, ss = n * 0.05 * H;
+    // 속도만큼 앞쪽을 기준으로 → 발이 엉덩이 앞뒤로 고르게 딛음. 조준할 땐 왼발을 앞으로 벌려 버팀
+    return { x: this.x + this.vx * 0.14 + v.gx(sx, ss), y: this.y + this.vy * 0.14 + v.gy(sx, ss) };
+  }
+  // 보는 방향: 겨눌 땐 적, 아니면 가는 쪽
+  turn(dt) {
+    const v = this.view, t = this.target, sp = Math.hypot(this.vx, this.vy);
+    if (this.state === 'hit') v.to(dt, v.t, 13);
+    else if (t && (this.engaged || this.attacking)) v.look(dt, t.x - this.x, t.y - this.y);
+    else if (sp > 10) v.look(dt, this.vx, this.vy);
+    else v.look(dt, 0, 0);
   }
 
   update(dt) {
@@ -170,6 +189,7 @@ export class Soldier extends Unit {
       this.starT = 0.7; FX.stars(this.world.particles, this, this.H * 1.15);
     }
 
+    this.turn(dt);
     // --- 걸음 ---
     const speed = Math.hypot(this.vx + this.kx, this.vy + this.ky);
     this.gait.update(dt, (l) => this.ideal(l), {
@@ -191,16 +211,16 @@ export class Soldier extends Unit {
   }
 
   fire() {
-    const P = this.P, f = this.facing, H = this.H, w = this.world, d = this.def;
-    const mx = this.x + f * P.muzzle.x, mz = -P.muzzle.y;
-    FX.muzzleFlash(w.particles, mx, this.y, mz, f, this.variance.scale);
+    const P = this.P, H = this.H, w = this.world, d = this.def, m = P.muzzle, v = this.view;
+    const mx = this.x + m.x, my = this.y + m.d * 0.55, mz = my - this.y - m.y;   // 바닥 위치와 높이로 나눔
+    FX.muzzleFlash(w.particles, mx, my, mz, v.c, this.variance.scale, v.n * 0.55);
     SFX.gunshot(mx);
-    FX.shell(w.particles, this.x + f * P.R.x, this.y, -P.R.y, -f);
+    FX.shell(w.particles, this.x + P.R.x, this.y, -P.R.y, -v.f);
     this.sRecoil.impulse(9);
     this.sLean.impulse(-0.8);
     const t = this.target;
     if (t && t.alive) {
-      w.bullets.fire({ x: mx, y: this.y + 0.001, z: mz, target: t, hit: Math.random() < d.accuracy,
+      w.bullets.fire({ x: mx, y: my + 0.001, z: mz, target: t, hit: Math.random() < d.accuracy,
         dmg: d.damage * rnd(0.85, 1.15), knock: d.knock, speed: d.bulletSpeed, scale: H / 48 });
     }
   }
@@ -228,6 +248,9 @@ export class Soldier extends Unit {
       this.hasHelmet = false;
       const H = this.H;
       FX.helmetProp(this.world.particles, this.x, this.y, 1.0 * H, Math.sign(dx) * (40 + k * 0.3), this.def.colors.helmet, H / 48);
+      // 소총은 손에서 놓쳐 앞쪽 바닥에 떨어짐
+      this.world.particles.spawn({ kind: 'custom', drawFn: drawRifleProp, x: this.x - this.facing * 0.1 * H, y: this.y + 3, z: 0.6 * H, vx: -this.facing * 30, vy: 6, vz: 90,
+        gravity: 800, bounce: 0.2, dir: this.facing, maxLife: 3.4, size: H, colors: this.def.colors, layer: 'ground' });
     }
   }
 
@@ -256,64 +279,73 @@ export class Soldier extends Unit {
     }
     if (t > 2.6) this.alpha = Math.max(0, 1 - (t - 2.6) / 0.8);
     if (t > 3.4) this.remove = true;
+    this.view.side(dt, this.facing, 22);
     this.gait.update(dt, (l) => this.ideal(l), { enabled: false, liftH: 0 });
     this.computePose(dt);
   }
 
-  // 로컬 좌표(앞 = +x, 위 = -y, 원점 = 발밑)로 자세 계산
+  // 몸 기준 좌표(앞 x, 아래 y, 오른쪽 s)로 자세를 잡고 보는 방향(view)으로 돌려 화면 좌표(P)로 바꿈
   computePose(dt) {
-    const H = this.H, f = this.facing, P = this.P, L = this.L;
-    const dying = this.state === 'dying';
+    const H = this.H, P = this.P, L = this.L, v = this.view, st = this.state;
+    const dying = st === 'dying', stun = st === 'hit' && this.stunDur > 0;
     const maxS = this.def.speed * this.variance.speed;
     const speed = Math.hypot(this.vx, this.vy);
     const moveK = dying ? 0 : clamp(speed / maxS, 0, 1);
     const aimT = !dying && (this.engaged || this.attacking) ? 1 : 0;
-    const aim = (this.aim = clamp(this.sAim.update(dt, aimT), -0.2, 1.2));
-    const rec = this.sRecoil.update(dt, 0);
-    const lean = this.sLean.update(dt, moveK * 0.16 * (1 - aim * 0.6) + aim * 0.05 + (this.fleeing ? 0.14 : 0)) - Math.max(0, rec) * 0.012;
+    this.aim = clamp(this.sAim.update(dt, aimT), -0.2, 1.2);
+    const running = !aimT && speed > maxS * 1.15;
+    const q = this.pose.to(dt, POSE[dying || stun ? 'stun' : st === 'hit' ? 'hit' : st === 'recover' ? 'reload' : aimT ? 'aim' : running || this.fleeing && speed > 10 ? 'flee' : 'carry'],
+      st === 'hit' ? 16 : st === 'windup' ? 18 : 11);
+    const rec = this.sRecoil.update(dt, 0), r = Math.max(-0.5, rec);
+    const sway = stun ? Math.sin(this.time * 4.5) : 0, breath = (1 - moveK) * Math.sin(this.time * 2.3) * 0.006 * H;
+    const lean = this.sLean.update(dt, moveK * 0.14 * (1 - q.st * 0.6) + q.lean + sway * 0.1) - Math.max(0, rec) * 0.012;
     const bob = this.sBob.update(dt, 0);
     let lift = 0;
     for (const l of this.gait.limbs) lift = Math.max(lift, l.lift);
-    // 엉덩이 높이: 걸을 때 살짝 낮게, 발을 들면 살짝 올라감, 죽을 때 무릎 꺾임
-    let hipY = -0.42 * H + 0.015 * H * moveK + bob * 0.03 - lift * 0.12;
-    if (dying) hipY += Math.min(1, this.stateTime / 0.15) * 0.07 * H;
-    P.hip = { x: 0.01 * H, y: hipY };
-    const sl = Math.sin(lean), cl = Math.cos(lean);
-    const tl = 0.27 * H;
-    P.neck = { x: P.hip.x + sl * tl, y: P.hip.y - cl * tl };
-    P.S = { x: P.hip.x + sl * tl * 0.86, y: P.hip.y - cl * tl * 0.86 };
+    // 엉덩이 높이: 걸을 때 살짝 낮게, 발을 들면 살짝 올라감, 죽을 때 무릎 꺾임 → 누우면 다시 펴짐
+    const lie = this.deathA / 1.5;
+    let hipY = -0.42 * H + 0.015 * H * moveK + bob * 0.03 - lift * 0.12 + q.hip * H * (dying ? 0 : 1);
+    if (dying) hipY += Math.min(1, this.stateTime / 0.15) * 0.07 * H * (1 - lie);
+    const hx = 0.01 * H;
+    if (!dying) hipY = reachDown(v.gx(hx), hipY + v.gy(hx), this.gait.limbs.map((l) => [...nearFoot(l.x - this.x, l.y - this.y, 0.32 * H), l.lift]), L.l1 + L.l2, 0.1 * H) - v.gy(hx);
+    const sl = Math.sin(lean), cl = Math.cos(lean), tl = 0.27 * H;
+    P.hip = v.p(hx, hipY); P.neck = v.p(hx + sl * tl, hipY - cl * tl + breath);
+    const S = { x: hx + sl * tl * 0.86, y: hipY - cl * tl * 0.86 + breath };
     const hy = this.sHead.update(dt, lean);       // 머리는 몸통 기울기를 살짝 늦게 따라감
-    const hd = lean + (hy - lean) * 0.8 + (dying ? 0.4 : 0);
-    P.headA = hd;
-    P.head = { x: P.neck.x + Math.sin(hd) * 0.12 * H, y: P.neck.y - Math.cos(hd) * 0.12 * H };
+    const hd = lean + (hy - lean) * 0.8 + (dying ? 0.1 : q.head + sway * 0.12);
+    P.headA = hd * v.c;
+    P.head = v.p(hx + sl * tl + Math.sin(hd) * 0.12 * H, hipY - cl * tl + breath - Math.cos(hd) * 0.12 * H);
 
-    // 소총: 들고 걷기(비스듬히 위) ↔ 조준(수평, 개머리판이 어깨에)
-    const S = P.S;
-    const k = clamp(aim, 0, 1);
-    const r = Math.max(-0.5, rec);
-    let ang = lerp(-1.0, -0.03, k) - r * 0.05 + (dying ? 0.6 : 0);
-    const R = {
-      x: lerp(S.x + 0.06 * H, S.x + 0.13 * H, k) - r * 0.006 * H,
-      y: lerp(S.y + 0.15 * H, S.y + 0.005 * H, k) - r * 0.002 * H,
-    };
-    const ux = Math.cos(ang), uy = Math.sin(ang), nx = -uy, ny = ux;
-    P.R = R; P.ru = { x: ux, y: uy };
-    P.muzzle = { x: R.x + ux * 0.45 * H, y: R.y + uy * 0.45 * H };
-    const hN = { x: R.x + nx * 0.035 * H, y: R.y + ny * 0.035 * H };
-    const hF = { x: R.x + ux * 0.19 * H + nx * 0.02 * H, y: R.y + uy * 0.19 * H + ny * 0.02 * H };
-    const armN = solve2(S.x, S.y, hN.x, hN.y, L.a1, L.a2, 1, {});
-    const SF = { x: S.x - 0.025 * H, y: S.y };
-    const armF = solve2(SF.x, SF.y, hF.x, hF.y, L.a1, L.a2, 1, {});
-    P.armN = { s: S, e: { x: armN.jx, y: armN.jy }, h: { x: armN.ex, y: armN.ey } };
-    P.armF = { s: SF, e: { x: armF.jx, y: armF.jy }, h: { x: armF.ex, y: armF.ey } };
+    // 소총
+    const run = running || this.fleeing ? q.one : 0, sw = Math.sin(this.time * 13) * moveK * run;
+    const ang = q.a - r * 0.05 + sw * 0.12;
+    const cs = Math.cos(q.side), ux = Math.cos(ang) * cs, uy = Math.sin(ang), us = -Math.sin(q.side) * Math.cos(ang * 0.6);
+    const R = { x: S.x + (q.rx + 0.1 * sw) * H - r * 0.006 * H, y: S.y + q.ry * H - r * 0.002 * H, s: q.rs * H };
+    const at = (d, k = 0) => ({ x: R.x + ux * d * H - uy * k * H, y: R.y + uy * d * H + ux * k * H, s: R.s + us * d * H });
+    P.R = v.p(R.x, R.y, R.s); P.muzzle = at(0.45); P.muzzle = v.p(P.muzzle.x, P.muzzle.y, P.muzzle.s);
+    let hN = at(0, 0.035), hF = at(0.19, 0.02);
+    if (st === 'recover') {   // 노리쇠: 손을 올려 뒤로 당겼다 밀어 넣음
+      const k = clamp(this.stateTime / this.def.recover, 0, 1), b = Math.sin(Math.PI * clamp((k - 0.15) / 0.7, 0, 1));
+      hN = at(0.05 - 0.13 * b, 0.02 - 0.07 * Math.min(1, b * 2));
+    }
+    if (q.one > 0.01) {       // 도망: 왼팔은 힘껏 흔듦
+      const p = { x: S.x + (0.1 - 0.17 * sw) * H, y: S.y + (0.16 - 0.05 * Math.abs(sw)) * H, s: -0.09 * H }, k = q.one;
+      hF = { x: lerp(hF.x, p.x, k), y: lerp(hF.y, p.y, k), s: lerp(hF.s, p.s, k) };
+    }
+    if (dying) {              // 총을 놓치고 한 팔은 머리 위로, 한 팔은 배 위로 늘어짐
+      const k = Math.min(1, this.stateTime / 0.35);
+      hN = { x: S.x + 0.13 * H, y: S.y + lerp(0.05, 0.17, k) * H, s: 0.03 * H };
+      hF = { x: S.x + lerp(0.2, -0.06, k) * H, y: S.y - 0.3 * k * H, s: -0.08 * H };
+    }
+    P.armN = armIK(v, { x: S.x, y: S.y, s: 0.07 * H }, hN, L.a1, L.a2, 0.35 + q.st * 0.5);
+    P.armF = armIK(v, { x: S.x - 0.015 * H, y: S.y, s: -0.07 * H }, hF, L.a1, L.a2, -0.35 - q.st * 0.5);
 
-    // 다리: 월드에 고정된 발 → 로컬 → IK (무릎은 앞으로)
+    // 다리: 월드에 고정된 발까지 IK. 누우면 가지런히 펴짐
     for (const key of ['N', 'F']) {
-      const l = this.legs[key];
-      const fx = (l.x - this.x) * f, fy = l.y - this.y - l.lift;
-      const hip = { x: P.hip.x + (key === 'N' ? 0.005 : -0.005) * H, y: P.hip.y };
-      const o = solve2(hip.x, hip.y, fx, fy, L.l1, L.l2, -1, {});
-      P['leg' + key] = { h: hip, k: { x: o.jx, y: o.jy }, f: { x: o.ex, y: o.ey } };
+      const l = this.legs[key], n = key === 'N' ? 1 : -1, hip = v.p(hx, hipY, n * 0.04 * H);
+      let [fx, fy] = nearFoot(l.x - this.x, l.y - this.y, 0.32 * H); fy -= l.lift;
+      if (dying) { const g = v.p(hx + (n > 0 ? 0.05 : -0.02) * H, hipY + (n > 0 ? 0.37 : 0.43) * H, 0), k = Math.min(1, lie * 1.2); fx = lerp(fx, g.x, k); fy = lerp(fy, g.y, k); }
+      P['leg' + key] = legIK(v, hip, fx, fy, L.l1, L.l2);
     }
   }
 
@@ -342,55 +374,49 @@ export class Soldier extends Unit {
     ctx.save();
     ctx.globalAlpha = this.alpha;
     ctx.translate(this.x + ox, this.y + oy);
-    ctx.scale(this.facing, 1);
-    if (this.deathA) ctx.rotate(-this.deathA);
+    if (this.deathA) ctx.rotate(-this.deathA * this.facing);
     ctx.lineCap = 'round'; ctx.lineJoin = 'round';
 
-    const legW = 0.1 * H, armW = 0.075 * H;
-    // 먼 쪽 다리·팔 (어둡게)
-    limb(ctx, P.legF, legW, col('pantsFar'));
-    boot(ctx, P.legF, H, col('boot'));
-    limb(ctx, { h: P.armF.s, k: P.armF.e, f: P.armF.h }, armW, col('uniformFar'));
-    hand(ctx, P.armF.h, H, col('skinFar'));
+    const v = this.view, legW = 0.1 * H, armW = 0.075 * H, dead = this.state === 'dying';
+    const back = v.n < -0.35, front = v.n > 0.5;             // 등을 보임 / 얼굴을 보임
+    const nr = v.c >= 0 ? 'N' : 'F', fr = v.c >= 0 ? 'F' : 'N';   // 보는 사람에게 가까운 쪽 / 먼 쪽 팔다리
+    const legNr = P['leg' + nr], legFr = P['leg' + fr], armNr = P['arm' + nr], armFr = P['arm' + fr];
+    const even = Math.abs(v.c) < 0.45;                       // 정면·뒷면에선 양쪽 색이 같음
+    const rifle = () => { if (!dead) drawRifle(ctx, P.R, P.muzzle, v, H, col('wood'), col('metal')); };
+    if (back) { rifle(); limb(ctx, armFr, armW, col('uniformFar')); hand(ctx, armFr.f, H, col('skinFar')); if (even) { limb(ctx, armNr, armW, col('uniform')); hand(ctx, armNr.f, H, col('skin')); } }
+    limb(ctx, legFr, legW, col(even ? 'pants' : 'pantsFar'));
+    boot(ctx, v, legFr.f, H, col('boot'));
+    if (!back && !front) { limb(ctx, armFr, armW, col('uniformFar')); hand(ctx, armFr.f, H, col('skinFar')); }
 
     // 가까운 다리 + 몸통 + 머리: 외곽선 먼저, 채우기 나중 (한 실루엣)
-    const torsoW = 0.2 * H, headR = 0.105 * H;
+    const torsoW = (0.2 + 0.05 * Math.abs(v.n)) * H, headR = 0.105 * H;
     for (const pass of [0, 1]) {
       const ow = pass ? 0 : OW;
       ctx.strokeStyle = pass ? col('pants') : OUT;
-      seg(ctx, P.legN.h, P.legN.k, legW + ow); seg(ctx, P.legN.k, P.legN.f, legW + ow);
+      seg(ctx, legNr.h, legNr.k, legW + ow); seg(ctx, legNr.k, legNr.f, legW + ow);
       ctx.strokeStyle = pass ? col('uniform') : OUT;
       seg(ctx, P.hip, P.neck, torsoW + ow);
       ctx.beginPath(); ctx.arc(P.head.x, P.head.y, headR + ow / 2, 0, Math.PI * 2);
       ctx.fillStyle = pass ? col('skin') : OUT; ctx.fill();
     }
-    boot(ctx, P.legN, H, col('boot'));
+    boot(ctx, v, legNr.f, H, col('boot'));
     // 벨트
-    const sl = Math.sin(P.headA), clA = Math.cos(P.headA);
     ctx.strokeStyle = W ? '#fff' : c.belt; ctx.lineWidth = 0.05 * H; ctx.lineCap = 'butt';
     ctx.beginPath();
     const bx = P.hip.x + (P.neck.x - P.hip.x) * 0.12, by = P.hip.y + (P.neck.y - P.hip.y) * 0.12;
-    ctx.moveTo(bx - 0.1 * H, by); ctx.lineTo(bx + 0.1 * H, by); ctx.stroke();
+    ctx.moveTo(bx - torsoW / 2, by); ctx.lineTo(bx + torsoW / 2, by); ctx.stroke();
     ctx.lineCap = 'round';
-    // 눈 (점 하나)
-    const ex = P.head.x + clA * 0.05 * H, ey = P.head.y + sl * 0.05 * H + 0.005 * H;
-    ctx.fillStyle = OUT;
-    if (this.state === 'dying') {
-      const r = 0.022 * H;
-      ctx.strokeStyle = OUT; ctx.lineWidth = 1.6;
-      ctx.beginPath(); ctx.moveTo(ex - r, ey - r); ctx.lineTo(ex + r, ey + r); ctx.moveTo(ex + r, ey - r); ctx.lineTo(ex - r, ey + r); ctx.stroke();
-    } else { ctx.beginPath(); ctx.arc(ex, ey, 0.022 * H, 0, Math.PI * 2); ctx.fill(); }
+    if (!W) backHair(ctx, v, P.head, headR, c.hair);
+    eyes(ctx, v, P.head, H, dead ? 'dead' : this.state === 'hit' && this.stunDur > 0 ? 'dizzy' : '', this.time);
     // 헬멧
     if (this.hasHelmet) {
       ctx.save(); ctx.translate(P.head.x, P.head.y); ctx.rotate(P.headA);
-      FX.drawHelmet(ctx, 0.005 * H, -0.02 * H, H / 48, col('helmet'));
+      FX.drawHelmet(ctx, 0.005 * H * v.c, -0.02 * H, H / 48, col('helmet'), v);
       ctx.restore();
     }
-    // 소총
-    drawRifle(ctx, P.R, P.ru, H, W ? '#fff' : c.wood, W ? '#fff' : c.metal);
-    // 가까운 팔
-    limb(ctx, { h: P.armN.s, k: P.armN.e, f: P.armN.h }, armW, col('uniform'));
-    hand(ctx, P.armN.h, H, col('skin'));
+    if (front) { limb(ctx, armFr, armW, col('uniform')); limb(ctx, armNr, armW, col('uniform')); rifle(); hand(ctx, armFr.f, H, col('skin')); hand(ctx, armNr.f, H, col('skin')); }
+    else if (!back) { rifle(); limb(ctx, armNr, armW, col('uniform')); hand(ctx, armNr.f, H, col('skin')); }
+    else if (!even) { limb(ctx, armNr, armW, col('uniform')); hand(ctx, armNr.f, H, col('skin')); }
     ctx.restore();
   }
 
@@ -405,46 +431,35 @@ export class Soldier extends Unit {
   }
 }
 
-// --- 도형 그리기 ---
-function seg(ctx, a, b, w) {
-  ctx.lineWidth = w; ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.stroke();
+// 소총: 나무 개머리판+몸통 (사다리꼴) + 쇠 총열 (직선). R = 방아쇠 위치, M = 총구 (화면 좌표). 보는 쪽으로 향하면 짧아 보임
+function drawRifle(ctx, R, M, v, H, wood, metal) {
+  const dx = M.x - R.x, dy = M.y - R.y;
+  ctx.save(); ctx.translate(R.x, R.y); ctx.rotate(Math.atan2(dy, dx)); ctx.scale(1, v.f);
+  rifleShape(ctx, H, clamp(Math.hypot(dx, dy) / (0.45 * H), 0.3, 1.1), wood, metal);
+  ctx.restore();
 }
-// 2관절 팔다리: 외곽선 → 채우기
-function limb(ctx, L, w, color) {
-  ctx.strokeStyle = OUT;
-  ctx.beginPath(); ctx.moveTo(L.h.x, L.h.y); ctx.lineTo(L.k.x, L.k.y); ctx.lineTo(L.f.x, L.f.y);
-  ctx.lineWidth = w + OW; ctx.stroke();
-  ctx.strokeStyle = color; ctx.lineWidth = w; ctx.stroke();
-}
-function hand(ctx, p, H, color) {
-  ctx.beginPath(); ctx.arc(p.x, p.y, 0.045 * H, 0, Math.PI * 2);
-  ctx.fillStyle = color; ctx.fill(); ctx.lineWidth = OW * 0.7; ctx.strokeStyle = OUT; ctx.stroke();
-}
-// 군화: 발끝이 앞으로 나온 둥근 사각형
-function boot(ctx, L, H, color) {
-  const x = L.f.x, y = L.f.y;
-  ctx.beginPath();
-  ctx.roundRect(x - 0.05 * H, y - 0.055 * H, 0.14 * H, 0.07 * H, 0.03 * H);
-  ctx.fillStyle = color; ctx.fill(); ctx.lineWidth = OW * 0.8; ctx.strokeStyle = OUT; ctx.stroke();
-}
-// 소총: 나무 개머리판+몸통 (사다리꼴) + 쇠 총열 (직선). R = 방아쇠 위치, u = 총구 방향
-function drawRifle(ctx, R, u, H, wood, metal) {
-  ctx.save();
-  ctx.translate(R.x, R.y); ctx.rotate(Math.atan2(u.y, u.x));
-  const s = H, ow = OW * 0.55;
+function rifleShape(ctx, s, k, wood, metal) {
+  const ow = OW * 0.55, l = s * k;
   ctx.lineJoin = 'round'; ctx.strokeStyle = OUT;
   // 총열 (쇠, 얇은 직선)
   ctx.lineCap = 'butt';
-  ctx.lineWidth = 0.03 * s + ow; ctx.beginPath(); ctx.moveTo(0.2 * s, -0.015 * s); ctx.lineTo(0.48 * s, -0.015 * s); ctx.stroke();
+  ctx.lineWidth = 0.03 * s + ow; ctx.beginPath(); ctx.moveTo(0.2 * l, -0.015 * s); ctx.lineTo(0.48 * l, -0.015 * s); ctx.stroke();
   ctx.strokeStyle = metal; ctx.lineWidth = 0.03 * s; ctx.stroke();
   // 나무 개머리판 + 총몸 (한 도형)
   ctx.beginPath();
-  ctx.moveTo(-0.15 * s, -0.045 * s);
-  ctx.lineTo(0.34 * s, -0.04 * s);
-  ctx.lineTo(0.34 * s, 0.02 * s);
-  ctx.lineTo(0.05 * s, 0.025 * s);
-  ctx.lineTo(-0.15 * s, 0.075 * s);
+  ctx.moveTo(-0.15 * l, -0.045 * s);
+  ctx.lineTo(0.34 * l, -0.04 * s);
+  ctx.lineTo(0.34 * l, 0.02 * s);
+  ctx.lineTo(0.05 * l, 0.025 * s);
+  ctx.lineTo(-0.15 * l, 0.075 * s);
   ctx.closePath();
   ctx.fillStyle = wood; ctx.fill(); ctx.lineWidth = ow; ctx.strokeStyle = OUT; ctx.stroke();
+}
+// 떨어뜨린 소총 (파티클 custom): 돌면서 떨어져 바닥에 납작하게 누움
+function drawRifleProp(ctx, p, x, y, t) {
+  const k = Math.min(1, p.life / 0.3);
+  ctx.globalAlpha = t > 0.76 ? (1 - t) / 0.24 : 1;
+  ctx.save(); ctx.translate(x, y); ctx.scale(p.dir, 1); ctx.rotate(-1 + 1.12 * k);
+  rifleShape(ctx, p.size, 1, p.colors.wood, p.colors.metal);
   ctx.restore();
 }

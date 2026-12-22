@@ -72,10 +72,11 @@ function drawFeather(ctx, p, x, y, t) {
 }
 
 // --- 솔져(소총) 효과 ---
-export function muzzleFlash(P, x, y, z, dir, scale = 1) {
+// (dir, diry): 총구가 향한 화면 방향
+export function muzzleFlash(P, x, y, z, dir, scale = 1, diry = 0) {
   P.spawn({ kind: 'flash', x, y: y + 0.01, z, size: 7 * scale, maxLife: 0.07, rot: nativeRandom() * 6, dir });
   for (let i = 0; i < 2; i++) {
-    P.spawn({ kind: 'dust', x, y, z, vx: dir * R(40, 90), vy: R(-6, 6), vz: R(5, 25), drag: 5, size: R(2, 3.5) * scale, sizeVel: R(8, 14),
+    P.spawn({ kind: 'dust', x, y, z, vx: dir * R(40, 90), vy: diry * R(40, 90) + R(-6, 6), vz: R(5, 25), drag: 5, size: R(2, 3.5) * scale, sizeVel: R(8, 14),
       maxLife: R(0.3, 0.5), color: '#ddd8cf' });
   }
 }
@@ -210,14 +211,16 @@ export function drawStrawHat(ctx, x, y, s, color) {
 }
 
 // 헬멧: 반원 돔 + 챙 (s = 1이면 키 48 솔져 크기)
-export function drawHelmet(ctx, x, y, s, color) {
+// v(보는 방향)를 주면 챙이 그쪽으로 나옴: 정면이면 가운데가 살짝 내려오고, 뒷면이면 올라감
+export function drawHelmet(ctx, x, y, s, color, v = null) {
+  const c = v ? v.c : 1, n = v ? v.n : 0, R = (7.8 + 0.4 * c) * s, L = (7.8 - 0.4 * c) * s, sag = (n > 0 ? 2.2 : 0.9) * n * s;
   ctx.lineWidth = 2.4; ctx.strokeStyle = OUT; ctx.fillStyle = color; ctx.lineJoin = 'round';
   ctx.beginPath();
   ctx.moveTo(x - 6.4 * s, y + 0.5 * s);
   ctx.arc(x, y + 0.5 * s, 6.4 * s, Math.PI, 0);
-  ctx.lineTo(x + 8.2 * s, y + 1.2 * s);
-  ctx.lineTo(x + 8.2 * s, y + 2.4 * s);
-  ctx.lineTo(x - 7.4 * s, y + 2.4 * s);
+  ctx.lineTo(x + R, y + 1.2 * s);
+  ctx.lineTo(x + R, y + 2.4 * s);
+  ctx.quadraticCurveTo(x, y + 2.4 * s + sag * 1.6, x - L, y + 2.4 * s);
   ctx.closePath(); ctx.fill(); ctx.stroke();
 }
 
