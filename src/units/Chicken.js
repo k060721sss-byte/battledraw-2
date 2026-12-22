@@ -6,6 +6,9 @@ import { clamp, lerp } from '../anim/Ease.js';
 import { findTarget, separation } from '../ai/Steering.js';
 import * as FX from '../fx/effects.js';
 import * as SFX from '../audio/Sfx.js';
+import { View } from '../anim/View.js';
+import { hull } from '../anim/Hull.js';
+import { quadProj } from '../anim/Quad.js';
 
 const OUT = '#1a1a1a';
 const rnd = (a, b) => a + Math.random() * (b - a);
@@ -56,10 +59,24 @@ export class Chicken extends Unit {
     this.idleAct = null; this.idleWait = rnd(0.3, 1.5);   // 대기 동작(땅 쪼기·고개 갸웃)
     this.L = LOOKS[this.def.look || 1];
     this.P = {};
+    this.view = new View(this.facing);
+    this.fv = { c: 1, n: 0, f: 1 };   // 그릴 때 쓰는 방향: 왼쪽은 좌우로 뒤집어 그리므로 오른쪽 반만
     this.computePose(1 / 60);
   }
   get attacking() { return this.state === 'windup' || this.state === 'strike' || this.state === 'recover'; }
   get colors() { return charColors(this, this.def.colors[this.colorIdx % this.def.colors.length]); }
+
+  // 보는 방향: 가는 쪽, 쫄 땐 목표, 쉴 땐 옆모습
+  turn(dt) {
+    const v = this.view, H = this.H, t = this.target && this.target.alive ? this.target : null, sp = Math.hypot(this.vx, this.vy);
+    if (this.state === 'hit') v.to(dt, v.t, 14);
+    else if (t && (this.attacking || (sp < 12 && Math.hypot(t.x - this.x, t.y - this.y) < 6 * H))) {
+      const dx = t.x - this.x;
+      v.look(dt, Math.abs(dx) < 0.1 * H ? 0.01 * v.f : dx, t.y - this.y, 14);
+    } else if (sp > 12) v.look(dt, this.vx, this.vy, 14);
+    else if (!t) v.side(dt, this.facing, 14);
+    else v.to(dt, v.t, 14);
+  }
 
   update(dt) {
     this.prevX = this.x; this.prevY = this.y;
@@ -141,12 +158,13 @@ export class Chicken extends Unit {
     const speed = Math.hypot(this.vx + this.kx, this.vy + this.ky);
     this.runK = lerp(this.runK, clamp((speed - d.speed) / (d.runSpeed - d.speed), 0, 1), Math.min(1, dt * 8));
     this.phase = (this.phase + (speed * BETA) / (2 * this.stepA()) * dt) % 1;
+    this.turn(dt);
     this.computePose(dt);
   }
   // 배치 중(전투 전)에도 호출됨: 등장 연출 + 대기 동작만 진행
   idleTick(dt) {
     this.time += dt; this.popT += dt; this.stateTime += dt;
-    this.tickIdle(dt);
+    this.tickIdle(dt); this.view.side(dt, this.facing, 14);
     this.computePose(dt);
   }
   tickIdle(dt) {
@@ -193,6 +211,7 @@ export class Chicken extends Unit {
     if (!this.ghosted && t > 0.5) { this.ghosted = true; FX.ghost(this.world.particles, this.x, this.y, 0.5 * this.H, null, this.variance.scale * 0.5); }
     if (t > 1.6) this.alpha = Math.max(0, 1 - (t - 1.6) / 0.6);
     if (t > 2.3) this.remove = true;
+    this.view.side(dt, this.facing, 20);
     this.computePose(dt);
   }
 
@@ -230,13 +249,15 @@ export class Chicken extends Unit {
         } else if (ia.kind === 'turn' && !ia.done && this.team == null) { ia.done = true; this.facing *= -1; }
       }
     }
+    else if (st === 'hit' && this.stunDur > 0.3) { hx = 0.08 + 0.07 * Math.sin(this.time * 8); hy = 0.2 + 0.05 * Math.cos(this.time * 8); pitch = 0.08; rigid = 1; }   // 기절: 고개를 떨구고 빙글
+    else if (st === 'hit') { hx = -0.14; hy = 0.04; pitch = -0.12; }
     P.hx = hx; P.hy = hy; P.rigid = rigid;
     P.pitch = pitch;
     const bob = this.sBob.update(dt, 0);
     const running = this.runK > 0.2 ? Math.abs(Math.sin(this.phase * Math.PI * 2)) * 0.05 : 0;
     const fk = this.fly ? Math.sin(Math.PI * clamp(this.fly.t / this.fly.dur, 0, 1)) : 0;
     this.flyLift = fk * 0.85 * H;
-    P.wing = this.sWing.update(dt, this.runK * 0.5 + (st === 'strike' ? 0.2 : 0)) + (this.fly ? 0.9 + 0.7 * Math.sin(this.time * 38) : 0);
+    P.wing = this.sWing.update(dt, this.runK * 0.5 + (st === 'strike' ? 0.2 : 0) + (st === 'hit' ? 0.5 : 0)) + (this.fly ? 0.9 + 0.7 * Math.sin(this.time * 38) : 0);
     P.dy = clamp(bob * 0.4, -0.1 * H, 0.1 * H) + crouch * H - running * H + this.deathK * 0.1 * H
       + (st === 'idle' ? Math.sin(this.time * 3) * 0.008 * H : 0) - this.flyLift;
     const c = Math.cos(P.pitch), s = Math.sin(P.pitch), py = -0.6 * H;
@@ -246,7 +267,7 @@ export class Chicken extends Unit {
     for (let i = 0; i < 2; i++) {
       const [rx, ry] = P.tb(LEG[i].root[0], this.L.LEGY);
       let [fx, fy] = this.foot(i);
-      if (this.deathK) { fx = lerp(fx, LEG[i].root[0] * H + (i ? 0.25 : -0.1) * H, this.deathK); fy = lerp(fy, -0.2 * H, this.deathK); }
+      if (this.deathK) { fx = lerp(fx, (i ? 0.3 : -0.12) * H, this.deathK); fy = lerp(fy, 0.02 * H, this.deathK); }   // 뒤집힌 채 다리 뻣뻣
       const o = solve2(rx, ry, fx, fy, this.L.LEG[0] * H, this.L.LEG[1] * H, -1, {});
       P.legs[i] = [[rx, ry], [o.jx, o.jy], [o.ex, o.ey]];
     }
@@ -261,7 +282,7 @@ export class Chicken extends Unit {
     const { ox, oy } = this.interp(a);
     const up = clamp((this.flyLift || 0) / this.H, 0, 1), sk = (1 - 0.45 * up) * this.popScale();   // 날아오르면 그림자가 작고 옅어짐
     ctx.globalAlpha = 0.12 * (1 - 0.5 * up) * this.alpha; ctx.fillStyle = '#000';
-    ctx.beginPath(); ctx.ellipse(this.x + ox, this.y + oy, 0.6 * this.H * sk, 0.08 * this.H * sk, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.ellipse(this.x + ox, this.y + oy, (0.6 - 0.12 * Math.abs(this.view.n)) * this.H * sk, (0.08 + 0.12 * Math.abs(this.view.n)) * this.H * sk, 0, 0, Math.PI * 2); ctx.fill();
     ctx.globalAlpha = 1;
   }
 
@@ -280,8 +301,13 @@ export class Chicken extends Unit {
     const ps = this.popScale(), sq = this.popT < 0.28 ? 1 + 0.12 * Math.sin(Math.PI * clamp(this.popT / 0.28, 0, 1)) : 1;
     ctx.scale(ps * sq, ps / sq);
     // 닭이 많을 땐 몸통(외곽선 포함)을 미리 그린 이미지로 찍음 — 선 그리기가 렉의 대부분이라서. 다리·날개는 그대로 움직임
+    // 왼쪽은 뒤집어 그림. 닭이 많으면 방향을 다섯 단계로 끊어 이미지 수를 줄임
+    const v = this.fv, many = (this.world.chickN || 0) >= CACHE_MIN && !this.deathK && !(this.char > 0.02);
+    let e = Math.asin(clamp(this.view.n, -1, 1));
+    if (many) e = clamp(Math.round(e / 0.72), -2, 2) * 0.72;
+    v.c = Math.cos(e); v.n = Math.sin(e);
     let img = null;
-    if ((this.world.chickN || 0) >= CACHE_MIN && !this.deathK && !(this.char > 0.02)) {
+    if (many) {
       const tf = ctx.getTransform(), sf = Math.max(0.5, Math.ceil(Math.hypot(tf.a, tf.b) * 2) / 2);
       img = this.bodySprite(sf);
     }
@@ -290,10 +316,10 @@ export class Chicken extends Unit {
   }
   bodySprite(sf) {
     const P = this.P, H = this.H, q = (v, n) => Math.round(v * n);
-    const key = `${this.def.look}|${this.colorIdx}|${this.flash > 0}|${q(H, 2)}|${sf}|${q(P.hx, 25)}|${q(P.hy, 25)}|${q(P.pitch, 25)}|${q(P.rigid || 0, 4)}|${this.state === 'strike'}`;
+    const key = `${this.def.look}|${this.colorIdx}|${this.flash > 0}|${q(H, 1)}|${q(this.fv.n, 10)}|${sf}|${q(P.hx, 20)}|${q(P.hy, 20)}|${q(P.pitch, 20)}|${q(P.rigid || 0, 4)}|${this.state === 'strike'}|${this.state === 'hit' && this.stunDur > 0.3}`;
     let cv = SPRITES.get(key);
     if (cv) return cv;
-    if (SPRITES.size >= 600) { let n = 0; for (const k of SPRITES.keys()) { SPRITES.delete(k); if (++n >= 150) break; } }
+    if (SPRITES.size >= 900) { let n = 0; for (const k of SPRITES.keys()) { SPRITES.delete(k); if (++n >= 150) break; } }
     cv = document.createElement('canvas');
     const w = (BX0 + BX1) * H, h = (BY0 + BY1) * H;
     cv.width = Math.ceil(w * sf); cv.height = Math.ceil(h * sf);
@@ -306,68 +332,94 @@ export class Chicken extends Unit {
     SPRITES.set(key, cv);
     return cv;
   }
+  proj() {
+    const P = this.P;
+    return quadProj(this.fv, this.H, P.tb, P.th, HP, { depth: 0.75, headDepth: 0.45, headBack: 0.5, squash: 0 });
+  }
   // 닭 그림 본체 (원점 = 발밑). img가 있으면 몸통은 캐시 이미지로
   figure(ctx, img) {
-    const P = this.P, H = this.H, c = this.colors, W = this.flash > 0, L = this.L;
-    ctx.scale(this.facing, 1);
-    if (this.deathK) { ctx.translate(0, -0.45 * H); ctx.rotate(this.deathK * 1.45); ctx.translate(0, 0.45 * H); }
+    const P = this.P, H = this.H, c = this.colors, W = this.flash > 0, L = this.L, v = this.fv, { flat, body: B, lat } = this.proj();
+    ctx.scale(this.view.f, 1);
+    if (this.deathK) {          // 죽으면 뒤로 발라당: 등을 대고 누워 다리가 하늘로
+      const k = this.deathK; ctx.translate(0, -0.62 * H + 0.12 * H * k); ctx.rotate(-k * 2.5); ctx.translate(0, 0.62 * H);
+    }
     ctx.lineCap = 'round'; ctx.lineJoin = 'round';
-    // 다리 (가는 주황 선 + 발가락 3개) — 다리+발가락을 한 경로로
-    const leg = (js, color) => {
-      const [ex, ey] = js[2];
-      ctx.beginPath(); ctx.moveTo(js[0][0], js[0][1]); ctx.lineTo(js[1][0], js[1][1]); ctx.lineTo(ex, ey);
-      ctx.moveTo(ex, ey); ctx.lineTo(ex + .14 * H, ey);
-      ctx.moveTo(ex, ey); ctx.lineTo(ex + .1 * H, ey + .04 * H);
-      ctx.moveTo(ex, ey); ctx.lineTo(ex - .07 * H, ey + .02 * H);
+    const front = v.n > 0.5, back = v.n < -0.5;
+    // 다리 (가는 주황 선 + 발가락) — 다리+발가락을 한 경로로. sd: 이쪽(1)·저쪽(-1)
+    const leg = (js, color, sd) => {
+      const s = 0.17 * lat * sd * H, J = js.map(([x, y]) => flat(x - 0.04 * sd * lat * H, y, s)), [ex, ey] = J[2];
+      ctx.beginPath(); ctx.moveTo(J[0][0], J[0][1]); ctx.lineTo(J[1][0], J[1][1]); ctx.lineTo(ex, ey);
+      const toe = (x, z) => { const q = flat(x * H, 0, z * H); ctx.moveTo(ex, ey); ctx.lineTo(ex + q[0], ey + q[1]); };
+      toe(.14, 0); toe(.1, .07); toe(-.07, .035); if (lat > 0.5) toe(.1, -.07);
       ctx.strokeStyle = OUT; ctx.lineWidth = 4.2; ctx.stroke();
       ctx.strokeStyle = W ? '#fff' : color; ctx.lineWidth = 2.2; ctx.stroke();
     };
-    const wing = (tx, ty, ang, fill, sc = 1) => {
-      ctx.save(); ctx.translate(tx, ty); ctx.rotate(ang); if (sc !== 1) ctx.scale(sc, sc);
+    const wing = (tx, ty, ang, fill, sx = 1) => {
+      ctx.save(); ctx.translate(tx, ty); ctx.rotate(ang * Math.sign(sx)); ctx.scale(sx, 1);
       ctx.beginPath(); ctx.moveTo(.3 * H, -.04 * H);
       ctx.quadraticCurveTo(.22 * H, -.22 * H, -.15 * H, -.2 * H);
       ctx.quadraticCurveTo(-.4 * H, -.1 * H, -.42 * H, .06 * H);
       ctx.quadraticCurveTo(-.1 * H, .26 * H, .3 * H, -.04 * H);
-      ctx.fillStyle = fill; ctx.fill(); ctx.lineWidth = 1.4; ctx.strokeStyle = OUT; ctx.stroke();
       ctx.restore();
+      ctx.fillStyle = fill; ctx.fill(); ctx.lineWidth = 1.4; ctx.strokeStyle = OUT; ctx.stroke();
     };
-    leg(P.legs[1], c.legFar);
-    if (this.fly && !W) {
+    const sx = Math.max(0.5, v.c), nearWing = () => { if (W) return; const q = B(L.WING[0], L.WING[1], 0.5 * lat); wing(q[0], q[1], -P.wing * 0.6 - (front ? 0.5 : back ? -0.3 : 0) * lat, c.wing, sx); };
+    const farWing = () => { if (W) return; const q = B(L.WING[0], L.WING[1], -0.5 * lat); wing(q[0], q[1], -P.wing * 0.6 - (front ? 0.5 : -0.3) * lat, c.wing, -sx); };
+    const legN = () => leg(P.legs[0], c.leg, 1), legF = () => leg(P.legs[1], lat > 0.5 ? c.leg : c.legFar, -1);
+    legF(); if (front || back) legN();
+    if (this.fly && !W && !front && !back) {
       // 날 때 반대쪽 날개: 등 위로 솟아 엇박자로 퍼덕임
-      const [tx, ty] = P.tb(L.WING[0] + 0.2, L.WING[1] - 0.5);
-      wing(tx, ty, 0.7 + 0.8 * (0.5 + 0.5 * Math.sin(this.time * 38 + Math.PI)), c.far);
+      const q = B(L.WING[0] + 0.2, L.WING[1] - 0.5, -0.2 * lat);
+      wing(q[0], q[1], 0.7 + 0.8 * (0.5 + 0.5 * Math.sin(this.time * 38 + Math.PI)), c.far);
     }
     if (img) {
       const w = (BX0 + BX1) * H, h = (BY0 + BY1) * H;
       ctx.drawImage(img, -BX0 * H, -BY0 * H + P.dy, w, h);
     } else this.drawBody(ctx);
-    // 날개: 몸통 위 둥근 깃 (달릴 때 살짝 들림)
-    if (!W) { const [tx, ty] = P.tb(L.WING[0], L.WING[1]); wing(tx, ty, -P.wing * 0.6, c.wing); }
-    leg(P.legs[0], c.leg);
+    // 날개: 몸통 위 둥근 깃 (달릴 때 살짝 들림). 앞·뒷모습에선 양옆에
+    if (Math.abs(v.n) > 0.85) farWing();
+    nearWing();
+    if (!front && !back) legN();
   }
   // 몸통·머리·볏·부리·눈 (외곽선 포함)
   drawBody(ctx) {
-    const P = this.P, H = this.H, c = this.colors, W = this.flash > 0, L = this.L;
-    const col = (k) => (W ? '#fff' : c[k]);
-    const T = (pts) => pts.map(([x, y]) => P.tb(x, y));
-    const TH = (pts) => pts.map(([x, y]) => P.th(x, y));
-    drawMerged(ctx, [
-      { t: T(L.TAIL), color: col('far') },
-      { t: T(L.BODY), color: col('body') },
-      { t: TH(L.NECK_HEAD), color: col('body') },
-      { t: TH(L.COMB), color: W ? '#fff' : c.comb },
-      { t: TH(L.WATTLE), color: W ? '#fff' : c.comb },
-    ], 2.4);
-    // 부리 (입 벌림: 쪼는 순간)
-    const open = this.state === 'strike';
-    const bk = TH(L.BEAK);
-    ctx.beginPath(); ctx.moveTo(bk[0][0], bk[0][1]); ctx.lineTo(bk[1][0], bk[1][1]); ctx.lineTo(bk[2][0], bk[2][1] + (open ? 0.03 * H : 0)); ctx.closePath();
-    ctx.fillStyle = W ? '#fff' : c.beak; ctx.fill(); ctx.lineWidth = 1.6; ctx.strokeStyle = OUT; ctx.stroke();
-    // 눈: 흰자 + 앞쪽으로 쏠린 검은 눈동자
-    const [ex, ey] = P.th(L.EYE[0], L.EYE[1]);
-    ctx.fillStyle = W ? '#fff' : '#f7f3ea'; ctx.beginPath(); ctx.ellipse(ex, ey, L.ER * H, L.ER * 0.92 * H, 0, 0, Math.PI * 2); ctx.fill();
-    ctx.lineWidth = 1.1; ctx.strokeStyle = OUT; ctx.stroke();
-    ctx.fillStyle = OUT; ctx.beginPath(); ctx.ellipse(ex + 0.02 * H, ey, L.ER * 0.52 * H, L.ER * 0.62 * H, 0, 0, Math.PI * 2); ctx.fill();
+    const H = this.H, c = this.colors, W = this.flash > 0, L = this.L, v = this.fv, n = v.n;
+    const { body: B, head: D, ring, lat } = this.proj();
+    const col = (k) => (W ? '#fff' : c[k]), front = n > 0.5, back = n < -0.5, big = L === V2;
+    // 납작한 부위(꼬리·볏·턱볏)는 앞·뒤에서 봐도 폭이 남게
+    const fan = (f, src, cx, m, s = 0) => src.map(([x, y]) => { const q = f(cx + (x - cx) * (1 - lat * 0.5), y, s), k = Math.max(0, m - v.c); return [q[0] + (x - cx) * H * k, q[1]]; });
+    const bodyP = [{ t: L.BODY.map(([x, y]) => B(x * (1 - 0.65 * lat), y)), color: col('body') }], headP = [{ t: L.NECK_HEAD.map(([x, y]) => D(x, y)), color: col('body') }];
+    if (lat > 0.1) {
+      bodyP.push({ t: ring(B, big ? [[-.02, -.72, .58, .42], [.3, -.7, .46, .34], [-.4, -.72, .46, .32]] : [[0, -.68, .42, .3], [.3, -.68, .36, .24], [-.35, -.7, .34, .22]]), color: col('body') });
+      headP.push({ t: ring(D, big ? [[.6, -1.32, .34, .3], [.5, -1.02, .38, .12]] : [[.6, -1.28, .2, .18], [.5, -1.0, .2, .12]]), color: col('body') });
+    }
+    const red = W ? '#fff' : c.comb, tail = { t: fan(B, L.TAIL, -.82, 0.75), color: col('far') }, comb = { t: fan(D, L.COMB, .6, 0.6), color: red }, wat = { t: fan(D, L.WATTLE, .92, 0.7), color: red };
+    if (back) { this.drawBeak(ctx, D, lat); drawMerged(ctx, [wat, ...headP, comb], 2.4); if (n > -0.9) this.drawEyes(ctx, D, lat); drawMerged(ctx, bodyP, 2.4); drawMerged(ctx, [tail], 2.4); return; }
+    if (front) { drawMerged(ctx, [tail, ...bodyP], 2.4); drawMerged(ctx, [comb, ...headP], 2.4); drawMerged(ctx, [wat], 2); } else drawMerged(ctx, [tail, ...bodyP, ...headP, comb, wat], 2.4);
+    this.drawBeak(ctx, D, lat); this.drawEyes(ctx, D, lat);
+  }
+  // 부리 (입 벌림: 쪼는 순간)
+  drawBeak(ctx, D, lat) {
+    const H = this.H, W = this.flash > 0, open = this.state === 'strike' ? 0.03 : 0, b = this.L.BEAK, my = (b[0][1] + b[2][1]) / 2;
+    let q = b.map(([x, y], i) => D(x, y + (i === 2 ? open : 0)));
+    if (lat > 0.2) q = hull([...q, D(b[0][0], my, 0.1 * lat), D(b[0][0], my, -0.1 * lat)]);
+    ctx.beginPath(); ctx.moveTo(q[0][0], q[0][1]); for (let i = 1; i < q.length; i++) ctx.lineTo(q[i][0], q[i][1]); ctx.closePath();
+    ctx.fillStyle = W ? '#fff' : this.colors.beak; ctx.fill(); ctx.lineWidth = 1.6; ctx.strokeStyle = OUT; ctx.stroke();
+  }
+  // 눈: 흰자 + 앞쪽으로 쏠린 검은 눈동자. 기절은 빙글빙글, 죽으면 X
+  drawEyes(ctx, D, lat) {
+    const H = this.H, L = this.L, W = this.flash > 0, r = L.ER * H, stun = this.state === 'hit' && this.stunDur > 0.3, n = this.fv.n;
+    for (const sd of n > 0.6 ? [-1, 1] : [1]) {
+      const [ex, ey] = D(L.EYE[0], L.EYE[1], 0.21 * lat * sd);
+      ctx.strokeStyle = OUT;
+      if (this.deathK > 0.3) {
+        const k = r * 0.8; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.moveTo(ex - k, ey - k); ctx.lineTo(ex + k, ey + k); ctx.moveTo(ex + k, ey - k); ctx.lineTo(ex - k, ey + k); ctx.stroke(); continue;
+      }
+      ctx.fillStyle = W ? '#fff' : '#f7f3ea'; ctx.beginPath(); ctx.ellipse(ex, ey, r, r * 0.92, 0, 0, Math.PI * 2); ctx.fill();
+      ctx.lineWidth = 1.1; ctx.stroke();
+      if (stun) { ctx.beginPath(); ctx.arc(ex, ey, r * 0.45, 0.4, 4.8); ctx.stroke(); continue; }
+      ctx.fillStyle = OUT; ctx.beginPath(); ctx.ellipse(ex + 0.02 * H * sd * (1 - 0.3 * lat), ey + 0.012 * H * Math.max(0, n), r * 0.52, r * 0.62, 0, 0, Math.PI * 2); ctx.fill();
+    }
   }
   drawDebug(ctx) { ctx.fillStyle = '#333'; ctx.font = '9px system-ui'; ctx.fillText(`${Math.ceil(this.hp)}`, this.x - 6, this.y + 10); }
 }

@@ -8,7 +8,8 @@ import * as FX from '../fx/effects.js';
 import * as SFX from '../audio/Sfx.js';
 import { drawShield } from './Tanker.js';
 import { View, K } from '../anim/View.js';
-import { hull, even, RING } from '../anim/Hull.js';
+import { hull } from '../anim/Hull.js';
+import { quadProj } from '../anim/Quad.js';
 const NEAR = [];   // chargeHits 후보 목록 재사용
 
 const OUT = '#1a1a1a';
@@ -455,22 +456,16 @@ export class Rhino extends Unit {
     const P = this.P, H = this.H, c = this.def.colors, v = this.view, n = v.n;
     const W = this.flash > 0, dead = this.state === 'dying' && this.deathK > 0.5;
     const col = (k) => (W ? '#fff' : c[k]);
-    // 몸 기준 자세(옆 평면) + 옆으로 벌어진 거리 s(H) → 화면
-    const B = (x, y, s = 0) => { const q = P.tb(x, y), o = v.p(q[0], q[1], s * H); return [o.x, o.y - q[0] * n * K * 0.2]; };   // 몸이 길어 앞뒤 깊이는 조금 덜 누름
-    // 머리는 목에서부터 깊이를 더 줄임 → 앞에서 봐도 주둥이가 땅에 박힌 것처럼 길어지지 않게
-    const hp = P.tb(HP[0], HP[1]), hb = B(HP[0], HP[1]), hk = n > 0 ? 0.35 : 0.8;
-    const DP = (X, Y, s) => { const dx = X - hp[0]; return [hb[0] + dx * v.c - s * n, hb[1] + (Y - hp[1]) * (1 - 0.18 * Math.max(0, n)) + (dx * n * hk + s * v.c) * K]; };
-    const D = (x, y, s = 0) => { const q = P.th(x, y); return DP(q[0], q[1], s * H); };
+    const { flat, body: B, head: D, ring, lat } = quadProj(v, H, P.tb, P.th, HP);   // 몸 기준 점 → 화면
     const T = (pts) => pts.map(([x, y]) => B(x, y));
-    const lat = Math.min(1, Math.abs(n) * 1.25), sN = 0.25 * lat * v.f, front = n > 0.28, back = n < -0.28;
+    const sN = 0.25 * lat * v.f, front = n > 0.28, back = n < -0.28;
     // 몸통·머리의 두께 (옆모습에선 윤곽 안에 숨음)
-    const ring = (f, list) => { const pts = []; for (const [x, y, w, h] of list) for (const [a, b] of RING) pts.push(f(x, y + b * h, a * w * lat)); return even(hull(pts), 14); };
     const torso = [{ t: T(TORSO2), color: col('body') }, { t: ring(B, [[0.4, -0.72, 0.36, 0.33], [-0.3, -0.64, 0.37, 0.31], [-0.8, -0.67, 0.31, 0.29]]), color: col('body') }];
     const ear = (sd) => ({ t: EAR2.map(([x, y]) => D(x, y, 0.19 * sd * lat)), color: col('body') });
     const head = [{ t: HEAD2.map(([x, y]) => D(x, y)), color: col('body') }, { t: ring(D, [[0.68, -0.62, 0.26, 0.2], [1.0, -0.4, 0.23, 0.19], [1.28, -0.25, 0.2, 0.14]]), color: col('body') }];
     const ears = lat > 0.2 ? [ear(-v.f), ear(v.f)] : [ear(0)];
     const leg = (id, color) => {
-      const L = P.legs[id], sd = LEGS[id].near ? 1 : -1, dx = 0.09 * sd * lat * H, q = (k) => { const o = v.p(L[k][0] + dx, L[k][1], sN * sd * H); return [o.x, o.y - L[k][0] * n * K * 0.2]; };
+      const L = P.legs[id], sd = LEGS[id].near ? 1 : -1, dx = 0.09 * sd * lat * H, q = (k) => flat(L[k][0] + dx, L[k][1], sN * sd * H);
       return { t: legPart({ r: q('r'), k: q('k'), f: q('f'), front: L.front }, H, v), color };
     };
     const farC = col(lat > 0.45 ? 'body' : 'far');

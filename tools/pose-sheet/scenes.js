@@ -53,6 +53,7 @@ export const SHEETS = {
     { n: '대기', when: after(60) }, { n: '달리기', at: [2500, 0], when: after(60) }, { n: '달리기2', at: [2500, 0], when: after(66) },
     { n: '웅크림', at: [40, 0], when: st('windup', .14) }, { n: '도약', at: [40, 0], when: st('strike', .1) }, { n: '물고 뺌', at: [40, 0], when: st('recover', .15) },
     { n: '기절', at: [300, 0], init: (u) => u.stun(3), when: after(40), fx: 1 },
+    { n: '도망', at: [60, 0], init: (u) => { u.packT = 0; }, when: (u) => u.fleeing && u.runK > .5 }, { n: '쓰러지는 중', init: kill(1), when: (u) => u.stateTime > .22 },
     ...dirs('달리기', 2500, after(62)), ...dirs('도약', 40, st('strike', .1)),
     { n: '쓰러짐', cx: .3, fx: 1, init: kill(1), when: (u) => u.stateTime > 1.6 },
   ] },
@@ -60,6 +61,7 @@ export const SHEETS = {
     { n: '대기', when: after(60) }, { n: '걷기', at: [100, 0], when: after(40) }, { n: '달리기', at: [2500, 0], when: after(60) },
     { n: '쪼기 준비', at: [22, 0], when: st('windup', .06) }, { n: '쪼기', at: [22, 0], when: st('strike', .05) },
     { n: '기절', at: [300, 0], init: (u) => u.stun(3), when: after(40), fx: 1 }, { n: '쓰러짐', cx: .3, fx: 1, init: kill(1), when: (u) => u.stateTime > 1.2 },
+    { n: '날기', at: [2500, 0], init: (u) => { u.fly = { t: 0, dur: .8 }; }, when: (u) => u.fly && u.fly.t > .4, max: 200 },{ n: '땅 쪼기', init: (u) => { u.idleAct = { kind: 'peck', t: 0, dur: .5, n: 1 }; }, when: after(15) }, { n: '많을 때(아래)', at: [0, 2500], when: (u, t, w, k) => { w.chickN = 50; return k > 60; } }, { n: '많을 때(위)', at: [0, -2500], when: (u, t, w, k) => { w.chickN = 50; return k > 60; } },
     ...dirs('달리기', 2500, after(62)), ...dirs('쪼기', 22, st('strike', .05)),
   ] },
   dragon: { w: 330, h: 250, cols: 4, cy: .8, cells: [
