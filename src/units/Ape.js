@@ -665,27 +665,29 @@ export class Ape extends Unit {
     const legN = this.legPart(P.hipN, P.footN, body, wL), legF = this.legPart(P.hipF, P.footF, front || back ? body : far, -wL);
     const armN = this.armPart(shN, P.handN, body, wA), armF = this.armPart(shF, P.handF, front || back ? body : far, -wA);
     const torso = { t: this.torsoPath(P), color: body }, head = [{ t: this.headPath(P), color: body }, this.browPart(P, body)];
-    const silver = () => {      // 실버백: 등 위쪽의 밝은 털 (몸통 안으로 잘라 그림)
-      if (white || v.n > 0.6) return;
+    const belly = () => {       // 배 쪽의 밝은 털 (몸통 안으로 잘라 그림). 등을 보이면 안 보임
+      const k = clamp(1 + v.n * 2.5, 0, 1);
+      if (white || !k) return;
+      const ux = (P.chest.x - P.hips.x) * f, uy = P.chest.y - P.hips.y, d = Math.hypot(ux, uy) || 1, bx = -uy / d * 0.17 * H * f, by = ux / d * 0.17 * H;   // 몸통 축에서 배 쪽으로
+      const A = this.flat(P.hips.x + bx, P.hips.y + by), B = this.flat(P.chest.x + bx, P.chest.y + by);
       ctx.save();
       smoothPath(ctx, torso.t); ctx.clip();
-      const A = this.flat(P.hips.x, P.hips.y - 0.17 * H), B = this.flat(P.chest.x, P.chest.y - 0.17 * H);
       ctx.fillStyle = this.def.colors.silver;
       ctx.beginPath();
-      ctx.ellipse((A.x + B.x) / 2 - v.c * 0.02 * H, (A.y + B.y) / 2 + 0.05 * lat * H, Math.hypot(0.2 * v.c, 0.17 * v.n) * H, (0.09 + 0.08 * lat) * H, Math.atan2(B.y - A.y, Math.abs(B.x - A.x) + 0.12 * lat * H) * v.f, 0, Math.PI * 2);
+      ctx.ellipse((A.x + B.x) / 2, (A.y + B.y) / 2, Math.hypot(B.x - A.x, B.y - A.y) / 2 + 0.1 * H, (0.09 + 0.07 * lat) * k * H, Math.atan2(B.y - A.y, B.x - A.x), 0, Math.PI * 2);
       ctx.fill();
       ctx.restore();
     };
     if (front) {                // 얼굴이 이쪽: 뒷다리 → 몸통 → 팔 → 머리
-      drawMerged(ctx, [legF]); drawMerged(ctx, [legN]); drawMerged(ctx, [torso]); silver();
+      drawMerged(ctx, [legF]); drawMerged(ctx, [legN]); drawMerged(ctx, [torso]); belly();
       drawMerged(ctx, [armF]); drawMerged(ctx, [armN]); drawMerged(ctx, head); this.drawFace(ctx, P, face);
     } else if (back) {          // 등이 이쪽: 얼굴 → 머리 → 팔 → 몸통 → 뒷다리
       this.drawFace(ctx, P, face); drawMerged(ctx, head); drawMerged(ctx, [armF]); if (lat > 0.9) drawMerged(ctx, [armN]);
-      drawMerged(ctx, [torso]); silver();
+      drawMerged(ctx, [torso]); belly();
       drawMerged(ctx, [legF]); drawMerged(ctx, lat > 0.9 ? [legN] : [legN, armN]);
     } else {
       // 뒤쪽 팔다리 + 몸통 + 머리를 하나의 실루엣으로 (외곽선 먼저, 채우기 나중)
-      drawMerged(ctx, [legF, armF, torso, ...head]); silver(); this.drawFace(ctx, P, face);
+      drawMerged(ctx, [legF, armF, torso, ...head]); belly(); this.drawFace(ctx, P, face);
       // 앞쪽 다리·팔 (몸통 위에 겹치므로 따로 외곽선)
       drawMerged(ctx, [legN, armN]);
     }

@@ -31,6 +31,22 @@ export function backHair(ctx, v, p, r, color) {
   ctx.beginPath(); ctx.arc(p.x - v.c * r * 0.75, p.y - r * 0.12, r * Math.min(1.05, -v.n * 1.6), 0, Math.PI * 2);
   ctx.fillStyle = color; ctx.fill(); ctx.restore();
 }
+// 뒤에서 본 머리: 뒤통수 머리카락은 목덜미에서 끝나 목이 보이고, 옆으로 귀가 나옴. 비스듬하면 귀 앞쪽으로 뺨이 보임
+export function backHead(ctx, v, p, r, hair, skin) {
+  const n = -v.n, g = Math.min(1, (n - 0.12) / 0.4);
+  if (g <= 0) return;
+  const X = -1.1 + (1.1 + n) * g;                               // 머리카락과 뺨의 경계 (뒤 → 귀)
+  ctx.save(); ctx.translate(p.x, p.y); ctx.scale(v.f * r, r);
+  if (g > 0.6) for (const s of n > 0.93 ? [-1, 1] : [1]) {      // 귀는 머리 옆으로 살짝 삐져나옴
+    ctx.beginPath(); ctx.arc(s * Math.min(1.02, n + 0.14), 0.14, 0.26, 0, Math.PI * 2); ctx.lineWidth = OW / r; ctx.strokeStyle = OUT; ctx.stroke(); ctx.fillStyle = skin; ctx.fill();
+  }
+  ctx.save(); ctx.beginPath(); ctx.arc(0, 0, 1, 0, Math.PI * 2); ctx.clip();
+  ctx.fillStyle = skin; ctx.fill();
+  ctx.beginPath(); ctx.moveTo(-1.2, -1.2); ctx.lineTo(X, -1.2); ctx.lineTo(X, 0.1); ctx.quadraticCurveTo(X - 0.08, 0.42, X - 0.5, 0.5); ctx.quadraticCurveTo(X - 1.2, 0.56, -1.2, 0.2); ctx.closePath();
+  ctx.fillStyle = hair; ctx.fill();
+  ctx.restore();
+  ctx.restore();
+}
 // 점 눈 두 개: 보이는 쪽만. dead면 X, dizzy면 빙글 눈
 export function eyes(ctx, v, p, H, mode, t = 0) {
   ctx.fillStyle = EYE; ctx.strokeStyle = OUT;
