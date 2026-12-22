@@ -465,9 +465,13 @@ export class Rhino extends Unit {
     const head = [{ t: HEAD2.map(([x, y]) => D(x, y)), color: col('body') }, { t: ring(D, [[0.65, -0.64, 0.36, 0.18 + 0.07 * lat], [0.99, -0.41, 0.3, 0.17 + 0.05 * lat], [1.28, -0.25, 0.27, 0.13 + 0.04 * lat]]), color: col('body') }];
     const ears = lat > 0.2 ? [ear(-v.f), ear(v.f)] : [ear(0)];
     const leg = (id, color) => {
-      const L = P.legs[id], sd = LEGS[id].near ? 1 : -1, dx = 0.09 * sd * lat * H, q = (k) => flat(L[k][0] + dx, L[k][1], sN * sd * H);
-      return { t: legPart({ r: q('r'), k: q('k'), f: q('f'), front: L.front }, H, v, 1 + 0.18 * lat), color };
+      const L = P.legs[id], sd = LEGS[id].near ? 1 : -1, dx = 0.09 * sd * lat * H, run = 0.45 * lat * this.runK * (1 - this.deathK);      // 돌진 보폭은 앞·뒤에서 볼 때 줄임 (발이 배 위로 올라가 뭉쳐 보이지 않게)
+      const q = (k) => flat(lerp(L[k][0], LEGS[id].home * H, k === 'f' ? run : 0) + dx, L[k][1], sN * sd * H);
+      const r = q('r'), k = q('k'), f = q('f'), st = 0.7 * lat;      // 앞·뒤에서 보면 무릎 굽힘이 거의 안 보임
+      k[0] = lerp(k[0], (r[0] + f[0]) / 2, st); k[1] = lerp(k[1], (r[1] + f[1]) / 2, st);
+      return { t: legPart({ r, k, f, front: L.front }, H, v, lat), color };
     };
+    const open = clamp((Math.abs(n) - 0.28) / 0.25, 0, 1);   // 돌아설수록 허벅지 윗선을 지워 몸에서 이어져 내려오게
     const farC = col(lat > 0.45 ? 'body' : 'far');
     ctx.save();
     ctx.globalAlpha = this.alpha;
@@ -481,13 +485,13 @@ export class Rhino extends Unit {
       for (const sd of lat > 0.2 ? [-1, 1] : [0]) { smoothPath(ctx, [[.52, -.95], [.53, -1.14], [.6, -1.13], [.61, -.95]].map(([x, y]) => D(x, y, 0.28 * sd * lat))); ctx.fill(); }
     };
     if (front) {               // 얼굴이 이쪽: 뒷다리 → 몸통 → 앞다리 → 머리
-      this.drawTail(ctx, B); drawMerged(ctx, [leg('HF', farC), leg('FF', farC), ...torso]); drawMerged(ctx, [leg('HN', col('body'))]); drawMerged(ctx, [leg('FN', col('body'))]);
+      this.drawTail(ctx, B); drawLimbs(ctx, [leg('HF', farC), leg('FF', farC), ...torso], [leg('HN', col('body')), leg('FN', col('body'))], open);
       drawMerged(ctx, [...ears, ...head]); inner(); this.drawFace(ctx, D, W, dead);
     } else if (back) {         // 엉덩이가 이쪽: 머리 → 앞다리 → 몸통 → 뒷다리 → 꼬리
       this.drawFace(ctx, D, W, dead, true); drawMerged(ctx, [...ears, ...head]); this.drawFace(ctx, D, W, dead);
       const both = n < -0.45;      // 많이 돌아서면 엉덩이 아래로 뒷다리 둘 다 보임
-      drawMerged(ctx, both ? [leg('FF', farC), ...torso] : [leg('FF', farC), leg('HF', farC), ...torso]);
-      drawMerged(ctx, [leg('FN', col('body'))]); if (both) drawMerged(ctx, [leg('HF', farC)]); drawMerged(ctx, [leg('HN', col('body'))]); this.drawTail(ctx, B);
+      const FN = leg('FN', col('body')), HN = leg('HN', col('body')), HF = leg('HF', farC), FF = leg('FF', farC);
+      drawLimbs(ctx, both ? [FF, ...torso] : [FF, HF, ...torso], both ? [FN, HF, HN] : [FN, HN], open); this.drawTail(ctx, B);
     } else {
       // 먼 다리 + 몸통 + 머리 + 귀를 한 실루엣으로 (외곽선 먼저, 채우기 나중)
       drawMerged(ctx, [leg('FF', farC), leg('HF', farC), ...torso, ...ears, ...head]); inner();
@@ -499,8 +503,11 @@ export class Rhino extends Unit {
   }
 
   drawTail(ctx, B) {
-    const wag = Math.sin(this.time * 3) * 0.03, bk = Math.max(0, -this.view.n), [x0, y0] = B(-0.92, -0.84), [x1, y1] = B(-1.04 + wag, -0.6 + 0.1 * bk, wag * 2 * bk);
+    // 뒤에서 보면 두 뒷다리 사이로 늘어지고 끝에 털 뭉치가 보임
+    const wag = Math.sin(this.time * 3) * 0.03, bk = Math.max(0, -this.view.n), s = 0.36 * bk * this.view.f;
+    const [x0, y0] = B(-0.92, -0.84 - 0.08 * bk, s), [x1, y1] = B(-1.04 + wag, -0.6 - 0.04 * bk, s + wag * 2 * bk);
     ctx.strokeStyle = OUT; ctx.lineWidth = 1.8; ctx.beginPath(); ctx.moveTo(x0, y0); ctx.lineTo(x1, y1); ctx.stroke();
+    if (bk > 0.4) { ctx.lineWidth = 4; ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(x1 + (x1 - x0) * 0.2, y1 + 0.07 * this.H); ctx.stroke(); }
   }
 
   // 뿔·콧구멍·눈·입. hornsOnly = 뒷모습에서 머리 뒤에 가려질 뿔만 먼저
@@ -590,12 +597,28 @@ function drawMerged(ctx, parts) {
     if (pass) { ctx.fillStyle = p.color; ctx.fill(); } else { ctx.lineWidth = 3.6; ctx.strokeStyle = OUT; ctx.stroke(); }
   }
 }
+// 몸통과 다리를 한 덩어리로 그리고, 다리 양옆 선만 안쪽에 그음. open 1이면 허벅지 윗선(둥근 캡)이 사라짐
+function drawLimbs(ctx, base, legs, open) {
+  drawMerged(ctx, [...base, ...legs]);
+  ctx.strokeStyle = OUT; ctx.lineWidth = 3.6;                  // 바깥 반만 보임 (채우기가 안쪽을 덮음)
+  for (const { t, color } of legs) {
+    const n = t.length, m = (i) => [(t[i % n][0] + t[(i + 1) % n][0]) / 2, (t[i % n][1] + t[(i + 1) % n][1]) / 2];
+    const line = (from, to) => {
+      const q = m(from); let len = 0, px = q[0], py = q[1]; ctx.beginPath(); ctx.moveTo(px, py);
+      for (let i = from + 1; i <= to; i++) { const e = m(i), c = t[i % n]; ctx.quadraticCurveTo(c[0], c[1], e[0], e[1]); len += Math.hypot(e[0] - px, e[1] - py); px = e[0]; py = e[1]; }
+      return len;
+    };
+    line(0, 9); ctx.stroke();                                  // 허벅지 옆 → 발 → 반대쪽 옆
+    if (open < 1) { const len = line(9, n) * 1.03, d = len * (1 - open) / 2; ctx.setLineDash([d, len - 2 * d, d, len]); ctx.stroke(); ctx.setLineDash([]); }   // 윗선은 가운데부터 끊김
+    smoothPath(ctx, t); ctx.fillStyle = color; ctx.fill();
+  }
+}
 // 굵은 기둥 다리: 뿌리(둥근 캡) → 무릎 → 살짝 넓어지는 뭉툭한 발
-function legPart(L, H, v, fat = 1) {
+function legPart(L, H, v, lat = 0) {
   const [ax, ay] = L.r, [jx, jy] = L.k, [ex, ey] = L.f;
   // 굵은 허벅지 → 가는 발목 → 넓적한 발 (코끼리 발처럼 바닥으로 퍼짐)
   const w = L.front ? [0.36 * H, 0.2 * H, 0.15 * H] : [0.44 * H, 0.21 * H, 0.15 * H];
-  for (let i = 0; i < 3; i++) w[i] *= fat;      // 앞·뒤에서 보면 다리가 더 굵은 기둥
+  w[0] *= 1 + 0.06 * lat; w[1] *= 1 + 0.45 * lat; w[2] *= 1 + 0.35 * lat;      // 앞·뒤에서 보면 허벅지부터 발목까지 고르게 굵은 기둥
   const n = (dx, dy) => { const d = Math.hypot(dx, dy) || 1; return [-dy / d, dx / d]; };
   const n1 = n(jx - ax, jy - ay), n2 = n(ex - jx, ey - jy);
   let nj = [n1[0] + n2[0], n1[1] + n2[1]]; const dj = Math.hypot(nj[0], nj[1]) || 1; nj = [nj[0] / dj, nj[1] / dj];
