@@ -36,9 +36,11 @@ export const SHEETS = {
   ape: { w: 190, h: 150, cols: 7, cells: [
     { n: '대기', when: after(60) }, { n: '걷기', at: [200, 0], when: after(40) }, { n: '질주', at: [2500, 0], when: after(70) }, { n: '질주2', at: [2500, 0], when: after(85) },
     { n: '팔 들기', at: [70, 0], when: st('windup', .36) }, { n: '내려찍기', at: [70, 0], when: st('strike', .06) }, { n: '찍은 뒤', at: [70, 0], when: st('recover', .05) },
-    ...dirs('팔 들기', 75, st('windup', .36)), ...dirs('찍은 뒤', 75, st('recover', .05)), ...dirs('질주', 2500, after(75)),
-    { n: '기절', at: [300, 0], init: (u) => u.stun(3), when: after(40), fx: 1 },
-    { n: '쓰러짐', cx: .3, fx: 1, init: kill(1), when: (u) => u.stateTime > 1.6 },
+    { n: '팔 들기 비스듬히 아래', at: [70, 22], when: st('windup', .36) }, { n: '찍은 뒤 비스듬히 아래', at: [70, 22], when: st('recover', .05) }, { n: '팔 들기 비스듬히 위', at: [-70, -22], when: st('windup', .36) }, { n: '찍은 뒤 비스듬히 위', at: [-70, -22], when: st('recover', .05) },
+    { n: '반격당함', init: (u) => { u.takeHit(5, 1, 0, 60); }, when: after(4) }, { n: '정지 아래', at: [0, 300], when: after(1) }, { n: '정지 위', at: [0, -300], when: after(1) },
+    ...dirs('질주', 2500, after(75)),
+    ...dirs('걷기', 200, after(40)),
+    { n: '쓰러지는 중', init: kill(1), when: (u) => u.stateTime > .35 }, { n: '쓰러짐', init: kill(1), when: (u) => u.stateTime > 1.6 },
   ] },
   rhino: { w: 210, h: 120, cols: 5, cells: [
     { n: '대기', when: after(60) }, { n: '걷기', at: [2500, 0], when: after(70) }, { n: '땅 긁기', at: [500, 0], when: st('aim', .5) }, { n: '돌진', at: [900, 0], when: (u) => u.state === 'charge' && u.stateTime > .6 }, { n: '멈춤', at: [500, 0], when: st('brake', .1) },
