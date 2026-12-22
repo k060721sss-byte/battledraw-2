@@ -14,7 +14,11 @@ function ramp(parts) {
 }
 const L = (ko, en) => ({ ko, en });
 const WIN = L('드래곤 승', 'DRAGON WINS');
+const R10K = '&n=10000';   // 시드 1000: 36.4초에 닭 승(79마리 남음) → 36.2초에서 끊음. 결과는 영상에서 말하지 않음
 export const SEGMENTS = [
+  { id: 'a_hook', vo: [[0.05, 'hook']], q: R10K, nochip: true, frames: ramp([[9.9, 10.5, 0.25]]),
+    cam: { mode: 'ape', w: 0, z: [{ u: 0, z: 1.5 }, { u: 1, z: 1.8 }], stiff: 10 }, fx_at: [[0, 'place_dragon', 1]],
+    caps: [[0, 9, L('닭 몇 마리면\n드래곤을 이길까?', 'How many chickens\nbeat one dragon?'), 'title']] },
   { id: 'b_r1', vo: [[0.1, '1'], [1.9, '1b']], q: '&n=1', frames: ramp([[1.9, 2.7, 1.0], [2.7, 6.2, 1.3]]),
     cam: { mode: 'ape', w: 0.35, z: [{ u: 0, z: 1.7 }, { u: 1, z: 1.9 }], stiff: 9 },
     card: L('1마리', '1'), fx_at: [[0, 'place_chicken', 1], [1.8, 'fx_wah', 0.8]],
@@ -29,4 +33,10 @@ export const SEGMENTS = [
     card: L('1,000마리', '1,000'), fx_at: [[0, 'place_chicken', 1.3], [4.25, 'fx_boing', 1]],
     caps: [[1.0, 2.8, L('이건 이기겠는데?', 'Surely now?'), 'cap'], [4.4, 6.3, L('아니, 거길 왜 깔고 앉아', 'Dude, he just sat on them'), 'cap']],
     shake: [[4.2, 0.35]], stamp: [6.8, WIN, 'win'] },
+  { id: 'e_r10k', vo: [[0.1, '10k'], [3.5, 'end'], [6.9, 'low'], [9.5, 'who']], q: R10K,
+    frames: ramp([[3.6, 6.6, 1.5], [9.4, 16.2, 2.0], [24.3, 27.3, 2.0], [33.4, 35.4, 1.2], [35.4, 36.2, 0.35], { hold: 36.2, dur: 0.9 }]),
+    cam: { mode: 'ape', w: [{ u: 0, w: 0.35 }, { u: 0.15, w: 0.1 }, { u: 1, w: 0.05 }], z: [{ u: 0, z: 1.0 }, { u: 0.2, z: 1.7 }, { u: 0.55, z: 1.6 }, { u: 0.75, z: 2.3 }, { u: 1, z: 2.8 }], stiff: 9 },
+    card: L('10,000마리', '10,000'), fx_at: [[0, 'place_chicken', 1.5], [0.05, 'fx_thud', 1]],
+    caps: [[0.9, 3.2, L('1,000마리까진 전패\n10,000마리면?', '1,000 lost.\n10,000?'), 'cap'], [3.5, 5.6, L('닭이... 끝이 없어요', 'They just keep coming'), 'cap'],
+           [6.9, 9.3, L('어? 드래곤 체력 바닥', 'Wait. The dragon is almost dead'), 'cap'], [9.5, 99, L('누가 이길까요?', 'Who wins?'), 'big']] },
 ];
