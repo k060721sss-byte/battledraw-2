@@ -28,14 +28,16 @@ let arena = null, natural = { x0: 0, y0: 0, x1: 800, y1: 600 };
 
 function resize() {
   dpr = Math.max(1, DPR_MAX * quality);
-  SW = window.innerWidth; SH = window.innerHeight;
+  // 캔버스가 실제로 보이는 크기 기준. (폰에선 100vh가 주소창 높이만큼 innerHeight보다 커서, 섞어 쓰면 그림이 늘어나 터치 위치와 어긋남)
+  SW = canvas.clientWidth || window.innerWidth; SH = canvas.clientHeight || window.innerHeight;
   canvas.width = SW * dpr; canvas.height = SH * dpr;
   W = SW / ZOOM; H = SH / ZOOM;
   // 노치/다이내믹 아일랜드/홈바 안전영역만큼 전투 영역을 안쪽으로 (모바일은 카운터 줄도 상단에 있음)
   const si = safeInsets();
   const mobile = window.matchMedia('(max-width: 700px), (max-height: 500px)').matches;
-  const top = (mobile ? 135 : 110) + si.top, bottom = 90 + si.bottom;
-  natural = { x0: (30 + si.left) / ZOOM, y0: top / ZOOM, x1: W - (30 + si.right) / ZOOM, y1: H - bottom / ZOOM };
+  // 모바일은 화면이 작으니 여백을 줄여 배치 영역을 넓게 (가로로 눕히면 위쪽을 조금 더)
+  const top = (mobile ? (SH < 500 ? 98 : 110) : 110) + si.top, bottom = (mobile ? 62 : 90) + si.bottom, side = mobile ? 16 : 30;
+  natural = { x0: (side + si.left) / ZOOM, y0: top / ZOOM, x1: W - (side + si.right) / ZOOM, y1: H - bottom / ZOOM };
   applyArena();
 }
 function applyArena() {
@@ -68,6 +70,8 @@ function buildPaper() {
   g.fillStyle = v; g.fillRect(0, 0, SW, SH);
 }
 window.addEventListener('resize', () => { resize(); buildPaper(); });
+// 주소창이 접히거나 펴질 때 resize 이벤트 없이 캔버스 크기만 바뀌는 경우도 따라감
+if (window.ResizeObserver) new ResizeObserver(() => { if (canvas.clientWidth !== SW || canvas.clientHeight !== SH) { resize(); buildPaper(); } }).observe(canvas);
 // 모바일에서 앱 전환·메모리 부족 시 캔버스 내용이 날아가면(context lost) 바닥이 투명해져 잔상이 남음 → 다시 그림
 paper.addEventListener('contextrestored', buildPaper);
 canvas.addEventListener('contextrestored', buildPaper);
@@ -240,7 +244,7 @@ function sceneN(nApe, nDummy) {
 
 // --- 입력: 클릭/드래그 배치 ---
 let down = false, lastPlace = { x: -999, y: 0 };
-function act(x, y, first) {
+function act(x, y, first, touch) {
   const b = world.bounds;
   if (online.active && !online.canEdit(x)) return;   // 온라인: 배치 중 + 내 진영만
   if (tool === 'erase') {
@@ -268,6 +272,12 @@ function act(x, y, first) {
     }
     return;
   }
+  if (touch) {
+    // 손가락: 발끝이 아니라 유닛 몸 가운데가 터치한 곳에 오게. 영역을 살짝 벗어난 터치는 가장자리에 놓음
+    y += (DEFS[tool]?.height || 0) * 0.5;
+    const m = 40;
+    if (y > b.y0 - m && y < b.y1 + m) y = Math.max(b.y0, Math.min(b.y1, y));
+  }
   if (y < b.y0 || y > b.y1) return;
   // 드래그 배치: 유닛 크기에 맞춰 간격 확보 (큰 유닛이 세로로 겹쳐 쌓이지 않게)
   const td = DEFS[tool], gap = td && td.personal ? 2.2 * td.height : td && td.radius ? Math.max(28, 2 * td.radius * td.height) : 28;
@@ -277,8 +287,14 @@ function act(x, y, first) {
   cost.tag(world.place(tool, x, y), tool);
   SFX.place(tool, x);
 }
-canvas.addEventListener('pointerdown', (e) => { SFX.unlock(e); down = true; act(e.clientX / ZOOM - view.x, e.clientY / ZOOM - view.y, true); });
-canvas.addEventListener('pointermove', (e) => { if (down) act(e.clientX / ZOOM - view.x, e.clientY / ZOOM - view.y, false); });
+// 화면 좌표 → 월드 좌표 (캔버스의 실제 위치·크기로 환산)
+function pointAct(e, first) {
+  const r = canvas.getBoundingClientRect();
+  act(((e.clientX - r.left) * SW) / r.width / ZOOM - view.x, ((e.clientY - r.top) * SH) / r.height / ZOOM - view.y, first, e.pointerType === 'touch');
+}
+canvas.addEventListener('pointerdown', (e) => { SFX.unlock(e); down = true; pointAct(e, true); });
+canvas.addEventListener('pointermove', (e) => { if (down) pointAct(e, false); });
+window.addEventListener('pointercancel', () => (down = false));
 window.addEventListener('pointerup', () => (down = false));
 
 // --- 팀전 토글 (오른쪽 아래) ---
