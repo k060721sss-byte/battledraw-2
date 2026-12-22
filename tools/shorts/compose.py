@@ -250,7 +250,24 @@ def load_sample(name):
     raw = subprocess.run(['ffmpeg', '-v', 'error', '-i', p, '-f', 'f32le', '-ac', '1', '-ar', str(SR), '-'], capture_output=True).stdout
     return np.frombuffer(raw, np.float32).copy()
 _samples = {}
+def synth(name):   # 영상 전용 효과음 (낮고 단순하게, 쇳소리 없음)
+    if name == 'fx_boing':   # 띠용
+        t = np.arange(int(0.55 * SR)) / SR; f = 170 + 90 * np.exp(-t * 5) + 28 * np.sin(2 * np.pi * 13 * t) * np.exp(-t * 3)
+        return (0.55 * np.sin(2 * np.pi * np.cumsum(f) / SR) * np.exp(-t * 6) * np.minimum(1, t * 200)).astype(np.float32)
+    if name == 'fx_pop':     # 뽁 (카드 등장)
+        t = np.arange(int(0.12 * SR)) / SR; f = 260 + 380 * t / 0.12
+        return (0.5 * np.sin(2 * np.pi * np.cumsum(f) / SR) * np.exp(-t * 28) * np.minimum(1, t * 400)).astype(np.float32)
+    if name == 'fx_thud':    # 쿵 (도장)
+        t = np.arange(int(0.3 * SR)) / SR; f = 60 + 90 * np.exp(-t * 30)
+        return (0.9 * np.sin(2 * np.pi * np.cumsum(f) / SR) * np.exp(-t * 12) * np.minimum(1, t * 500)).astype(np.float32)
+    if name == 'fx_wah':     # 빠밤.. 처지는 소리
+        t = np.arange(int(0.9 * SR)) / SR; f = np.where(t < 0.3, 196, np.where(t < 0.55, 175, 147 - 30 * np.maximum(0, t - 0.55)))
+        ph = 2 * np.pi * np.cumsum(f) / SR
+        return (0.3 * (np.sin(ph) + 0.4 * np.sin(2 * ph) + 0.2 * np.sin(3 * ph)) * np.minimum(1, t * 60) * np.minimum(1, (0.9 - t) * 5)).astype(np.float32)
+    return None
+
 def smp(name):
+    if name.startswith('fx_') and name not in _samples: _samples[name] = synth(name)
     if name not in _samples: _samples[name] = load_sample(name)
     return _samples[name]
 
@@ -270,6 +287,13 @@ def main():
         sid = seg['id']
         for (vt, vid) in seg.get('vo', []):
             vo.append((vf / FPS + vt, f"{TTS}/{VO}_{vid}.wav"))
+        fx = [[t0, nm, g] for t0, nm, g in seg.get('fx_at', [])]
+        if seg.get('card'): fx.append([0, 'fx_pop', 1])
+        if seg.get('stamp'): fx.append([seg['stamp'][0], 'fx_thud', 1])
+        for t0, nm, g in fx:
+            q = smp(nm)
+            if q is not None:
+                a = int((vf / FPS + t0) * SR); q = q[:max(0, len(audio) - a)]; audio[a:a + len(q)] += q * g
         if seg.get('nf'):
             md = json.load(open(f'{SRC}/{sid}/meta.json'))
             meta, sfx = md['meta'], md['sfx']
