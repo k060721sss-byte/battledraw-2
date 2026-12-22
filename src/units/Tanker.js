@@ -30,6 +30,7 @@ const BARE = {
 };
 const rnd = (a, b) => a + Math.random() * (b - a);
 const sep = { x: 0, y: 0 };
+const FRONT = 0.2, BACK = -0.35;   // 공격이 온 쪽과 보는 쪽 사이 각도(cos): FRONT보다 크면 방패로 막음, BACK보다 작으면 등
 const GP = { x: 0, y: 0, threat: null, engage: false };
 const GUARD_FAR = 2.5;   // ×H, 호위가 원거리 유닛 무리 앞으로 나가 서는 최대 거리
 const GUARD_VS = { dog: 1, ape: 1, viking: 1, rhino: 1, dragon: 1, chicken: 1 };   // 호위가 막아서는 적 (근접)
@@ -83,14 +84,18 @@ export class Tanker extends Unit {
     const sx = -n * (0.015 + 0.07 * c) * H, ss = n * (0.06 + 0.02 * c) * H;
     return { x: this.x + this.vx * 0.14 + v.gx(sx, ss), y: this.y + this.vy * 0.14 + v.gy(sx, ss) };
   }
-  // 보는 방향: 경계·공격·숨기 중엔 적, 아니면 가는 쪽
+  // 보는 방향: 방패를 들었으면 뒷걸음질·옆걸음질을 하더라도 늘 적 쪽(등을 보이지 않게). 방패가 없으면 공격·숨기 중엔 적, 아니면 가는 쪽
   turn(dt) {
-    const v = this.view, t = this.target, sp = Math.hypot(this.vx, this.vy);
+    const v = this.view, sp = Math.hypot(this.vx, this.vy);
+    const t = this.target && this.target.alive ? this.target : this.shieldOn ? findTarget(this, this.world.units) : null;
     if (this.state === 'hit') v.to(dt, v.t, 10);
-    else if (t && t.alive && (this.attacking || this.alert || this.hiding)) v.look(dt, t.x - this.x, t.y - this.y, this.shieldOn ? 8 : 13);
-    else if (sp > 6) v.look(dt, this.vx, this.vy, this.shieldOn ? 8 : 13);
+    else if (t && (this.shieldOn || this.attacking || this.alert || this.hiding)) v.look(dt, t.x - this.x, t.y - this.y, this.shieldOn ? this.def.turnRate : 13);
+    else if (sp > 6) v.look(dt, this.vx, this.vy, this.shieldOn ? this.def.turnRate : 13);
     else v.look(dt, 0, 0);
   }
+
+  // 보는 방향과 바닥 방향 (dx, dy)이 얼마나 같은지: 1 = 정면, 0 = 옆, -1 = 등
+  toward(dx, dy) { const y = dy / K, l = Math.hypot(dx, y); return l > 0.001 ? (dx * this.view.c + y * this.view.n) / l : 1; }
 
   update(dt) {
     this.prevX = this.x; this.prevY = this.y;
@@ -133,16 +138,17 @@ export class Tanker extends Unit {
     } else if (this.role === 'guard' && this.guardPlan(dt, GP) && this.state !== 'hit') {
       // 호위: 원거리 유닛 곁을 지키며, 원거리 유닛에게 다가오는 근접 적의 길목(적과 원거리 유닛 사이)에 끼어들어 막음
       const T = GP.threat;
-      if (T) this.target = T;
       if (!this.attacking) {
-        if (T) this.facing = Math.sign(T.x - this.x) || this.facing;
+        // 붙은 적이 없으면 자리를 옮기는 동안에도 가장 가까운 적을 봄
+        const c = this.gClose, see = !GP.engage && c && c.alive ? c : T;
+        if (see) { this.target = see; this.facing = Math.sign(see.x - this.x) || this.facing; }
         if (GP.engage) {   // 붙은 적: 평소처럼 웅크리고 밀치기 (고릴라는 버티기만)
           const dx = T.x - this.x, dy = T.y - this.y;
           this.alert = true;
           const inR = Math.hypot(dx, dy * 1.2) < d.range * H + (T.radius ? effR(this, T) : 0);
           if (T.type === 'ape') { /* 버팀 */ }
           else if (!inR) { const l = Math.hypot(dx, dy) || 1; dvx = (dx / l) * d.guardSpeed * this.variance.speed; dvy = (dy / l) * d.guardSpeed * this.variance.speed; }
-          else if (this.cooldown <= 0 && this.crouch > 0.6) this.setState('windup');
+          else if (this.cooldown <= 0 && this.crouch > 0.6 && this.toward(dx, dy) > 0.5) this.setState('windup');
         } else {
           const gx = GP.x - this.x, gy = GP.y - this.y, gl = Math.hypot(gx, gy);
           const near = T && Math.hypot(T.x - this.x, T.y - this.y) < d.alertR * H * 0.6;
@@ -164,7 +170,7 @@ export class Tanker extends Unit {
         } else if (!inRange) {
           const l = Math.hypot(dx, dy) || 1;
           dvx = (dx / l) * maxS; dvy = (dy / l) * maxS;
-        } else if (this.cooldown <= 0 && this.crouch > 0.6) this.setState('windup');
+        } else if (this.cooldown <= 0 && this.crouch > 0.6 && this.toward(dx, dy) > 0.5) this.setState('windup');
       }
     } else if (!t) this.alert = false;
     separation(this, this.world.grid, sep);
@@ -239,6 +245,8 @@ export class Tanker extends Unit {
       forRanged(w, this.team, (o) => { if (Math.hypot(o.x - this.x, o.y - this.y) < 8 * H) { n++; cx += o.x; cy += o.y; } });
       if (!n) { this.role = 'front'; this.gThreat = null; return false; }
       this.gAx = cx / n; this.gAy = cy / n;
+      const near = findTarget(this, w.units), was = this.gClose;
+      if (!(was && was.alive && near && Math.hypot(was.x - this.x, was.y - this.y) < 1.3 * Math.hypot(near.x - this.x, near.y - this.y))) this.gClose = near;   // 비슷하게 가까우면 보던 적 유지 (두리번 방지)
       // 적 고르기: 근접 적 중 아군 원거리 유닛에게 가장 가까운 것 (원거리 유닛를 노리는 적은 더 위급)
       const keep = this.gThreat && this.gThreat.alive && this.gHold > w.clock ? this.gThreat : null;
       let best = keep, bs = keep ? -1e9 : 1e9, bw = keep ? this.gWard : null;
@@ -260,6 +268,9 @@ export class Tanker extends Unit {
       if (best !== this.gThreat) this.gHold = w.clock + 2;
       this.gThreat = best; this.gWard = bw;
     }
+    // 바로 곁에 붙은 적이 있으면 길목으로 가던 것보다 그 적을 먼저 상대 (맡은 적만 보다가 등을 내주지 않게)
+    const c = this.gClose;
+    if (c && c.alive && Math.hypot(c.x - this.x, (c.y - this.y) * 1.2) < this.def.range * H + effR(this, c) + 0.6 * H) { out.threat = c; out.engage = true; return true; }
     const T = this.gThreat && this.gThreat.alive ? this.gThreat : null, W = this.gWard && this.gWard.alive ? this.gWard : null;
     out.threat = T; out.engage = false;
     if (T && W) {
@@ -297,7 +308,7 @@ export class Tanker extends Unit {
       if (o === this || !o.alive || !isFoe(this, o)) continue;
       const dx = (o.x - this.x) * f, dy = Math.abs(o.y - this.y);
       if (dx > -0.1 * H && dx < d.range * H * 1.4 + (o.radius ? effR(this, o) : 0) && dy < 0.45 * H) {
-        o.takeHit(d.damage * (this.shieldOn ? 1 + d.packAtk * this.packN() : d.nakedDamage) * rnd(0.85, 1.15), f, (o.y - this.y) * 0.02, d.knock);
+        o.takeHit(d.damage * (this.shieldOn ? 1 + d.packAtk * this.packN() : d.nakedDamage) * rnd(0.85, 1.15), f, (o.y - this.y) * 0.02, d.knock, false, o.x - this.x, o.y - this.y);
         if (o.alive && o.type !== 'ape') o.stun?.(d.bashStun);
         o.freeze = Math.max(o.freeze, 4);
         hit = true;
@@ -313,11 +324,14 @@ export class Tanker extends Unit {
     }
   }
 
-  // 앞에서 오는 공격은 방패가 막음
-  takeHit(dmg, dirx, diry, force, light = false) {
+  // 앞에서 오는 공격은 방패가 막음. 등에 맞으면 뭉침 효과 없이 더 아픔
+  //  (ax, ay): 공격이 날아온 바닥 방향. 넉백 방향(dirx, diry)은 위아래를 눌러 쓴 값이 많아서 따로 받음
+  takeHit(dmg, dirx, diry, force, light = false, ax = dirx, ay = diry) {
     if (!this.alive) return;
-    if (this.shieldOn) { const k = 1 + this.def.packDef * this.packN(); dmg /= k; force /= Math.sqrt(k); }   // 뭉칠수록 단단
-    const front = this.shieldOn && dirx * this.facing < -0.2 && this.state !== 'hit';
+    const face = this.toward(-ax, -ay), back = this.shieldOn && face < BACK;
+    if (back) dmg *= this.def.backTaken;
+    else if (this.shieldOn) { const k = 1 + this.def.packDef * this.packN(); dmg /= k; force /= Math.sqrt(k); }   // 뭉칠수록 단단
+    const front = this.shieldOn && face > FRONT && this.state !== 'hit';
     if (front) {
       const d = this.def, H = this.H;
       dmg *= light ? d.blockBullet : d.blockMelee;

@@ -172,6 +172,8 @@ export const DEFS = {
     bashPush: 160,       // 방패 앞으로 튀어나가는 양 (스프링 충격)
     blockBullet: 0.2,    // 앞에서 온 총알 데미지 배수
     blockMelee: 0.5,     // 앞에서 온 근접 데미지 배수
+    backTaken: 2,        // 등에 맞은 데미지 배수 (방패를 들고 있어도, 뭉침 효과 없음)
+    turnRate: 6,         // rad/s, 방패 들고 돌아서는 속도 (뒤로 도는 데 약 0.5초)
     blockKnock: 2.0,     // 방패로 막은 근접 넉백 배수 (고릴라 한 방에 약 0.5H 밀림, 이전 0.5)
     meleeKnock: 2.5,     // 방패 없이 맞은 근접 넉백 배수
     shieldBreakMin: 3,   // 고릴라 근접을 앞에서 막을 수 있는 횟수 (탱커마다 min~max 랜덤)

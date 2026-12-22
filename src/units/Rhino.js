@@ -330,7 +330,7 @@ export class Rhino extends Unit {
       const ax = (o.x - this.x) * f, ay = Math.abs(o.y - this.y) * 1.6;
       if (ax > -0.1 * H - o.radius && ax < (d.range + 1.1) * H + touchR(this, o) - this.radius && ay < 0.7 * H + o.radius) {
         const zone = ax < 0 ? d.goreBack : ay > 0.35 * H ? d.goreSide : d.damage;   // 뒤 25 / 옆 30 / 정면 40
-        o.takeHit(zone * matchup('rhino', o.type) * rnd(0.9, 1.0), f, (o.y - this.y) * 0.02, d.knock);
+        o.takeHit(zone * matchup('rhino', o.type) * rnd(0.9, 1.0), f, (o.y - this.y) * 0.02, d.knock, false, o.x - this.x, o.y - this.y);
         if (o.alive && !o.blocked && o.type !== 'ape') o.stun?.(0.4);
         o.freeze = 3; hit++;
       }

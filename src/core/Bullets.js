@@ -31,7 +31,7 @@ export class Bullets {
         const dx = t.x - b.x, dy = t.y - b.y, dz = tz - b.z;
         const L = Math.hypot(dx, dy, dz);
         if (L <= b.sp * dt) {
-          t.takeHit(b.dmg, b.vx, b.vy * 0.3, b.knock, true);
+          t.takeHit(b.dmg, b.vx, b.vy * 0.3, b.knock, true, b.vx, b.vy);
           t.freeze = Math.max(t.freeze, 1);
           FX.impact(P, t.x - Math.sign(b.vx) * 0.12 * (t.H ?? 48), t.y + 0.001, tz, b.scale);
           b.dead = true; continue;
