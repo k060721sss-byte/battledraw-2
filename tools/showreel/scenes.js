@@ -140,6 +140,7 @@ export const SCENES = [
   { id: 'deck', seed: 1, dur: 9 * B, warm: 1.2, punch: [4 * B], speed: slow([[4 * B, 0.25, 0.5]]),
     setup(w, { rnd }) {
       const o = { g: -9, T: gAt(this.speed, 4 * B), run: [], big: [], rh: [] };
+      const st = w.bolts.stickIn.bind(w.bolts); w.bolts.stickIn = (b, u, shield) => { if (shield) st(b, u, shield); };   // 석궁 화살이 코뿔소·고릴라 몸에 박혀 남지 않게
       o.men = [...block(w, 'tanker', 1330, 1500, 1, 15, 60, 92, 0, rnd), ...block(w, 'soldier', 1190, 1500, 3, 20, 50, 68, 0, rnd), ...block(w, 'grenadier', 1125, 1500, 1, 11, 50, 120, 0, rnd)];
       o.bal = block(w, 'ballista', 1000, 1500, 1, 7, 60, 190, 0, rnd);
       for (const u of o.men) { const h = u.takeHit.bind(u); u.takeHit = (...a) => { if (o.g >= o.T) h(...a); }; if (u.type === 'tanker') u.neverFlee = true; }   // 코뿔소가 닿는 순간까지 대열이 버팀
@@ -164,6 +165,7 @@ export const SCENES = [
         r.vx = g < o.T ? -(r.x - X) / Math.max(1 / 60, o.T - g) : -300 + 160 * (g - o.T);
         if (g >= o.T) for (const m of o.men) { const ax = r.x - m.x, ay = m.y - r.y; if (m.alive && ax > -20 && ax < 104 && Math.abs(ay) < 52) { if (m.shieldOn) m.loseShield(); m.takeHit(999, -60, ay * 1.6 + (Math.random() - 0.5) * 50, 420 + Math.random() * 300); } }
       }
+      for (const b of w.bolts.list) for (const r of o.rh) if (!b.dead && Math.abs(b.y - r.y) < 60 && b.x > r.x - 78 && b.x < r.x + 60) w.bolts.strike(b, r);   // 화살은 뿔끝에서 튕겨 사라짐 (몸 위로 겹쳐 보이지 않게)
       if (g >= o.T + 0.55 && !o.loose) { o.loose = true; for (const r of o.rh) delete r.chargeHits; }
       if (g >= o.T && !o.hit) { o.hit = true; w.camera.shake(14); }
     },
@@ -181,5 +183,6 @@ export const SCENES = [
         col('ape', 540, 8, 250); col('rhino', 620, 7, 290); col('grenadier', 580, 12, 170); col('soulmage', 690, 5, 400); col('dragon', 760, 4, 520);
       }
     },
-    cam(t) { return { x: 1500, y: 2000, z: key(t, [[0, 2.75], [2.0, 2.3], [4.2, 0.9], [5.2, 0.86]]), r: key(t, [[0, 0.05], [4.2, 0]]) }; } },   // 한가운데를 천천히 물러나며 보여주다 → 쭉 빠져 전체 전장
+    // 한가운데를 가만히 보여주다 → 한 번에 쭉 빠져 전체 전장 → 그대로 멈춤
+    cam(t) { const k = key(t, [[0, 0], [2 * B, 0], [5 * B, 1]]); return { x: 1500, y: 2000, z: 2.75 * (0.8 / 2.75) ** k, r: 0.04 * (1 - k) }; } },
 ];
