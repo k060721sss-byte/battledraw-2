@@ -1,11 +1,14 @@
 import { drawFlame } from '../units/Dragon.js';
 import * as FX from '../fx/effects.js';
+import { nativeRandom } from '../core/rng.js';
 
 // 불 피격 시스템. 열 게이지(u.heat, 화면에 표시 안 함) · 불붙음(u.burnT) · 그을림/털 벗겨짐(u.char 0~1)
 //  - def.fireMode: 'burn'(기본: 맞으면 탐) / 'shield'(방패병: 앞에서 오는 불은 방패가 막고 방패만 달궈짐) /
 //                  'sweat'(코뿔소: 안 타고 땀, 열 차면 도망갔다가 식혀서 복귀) / 'immune'(드래곤)
 //  - def.burn: { time 불 지속(초), pct 초당 체력 비율, charTime 그을음 완성까지 타는 시간(초), panic 허둥대는 정도, look 'soot'|'bare'|'raw' }
 const rnd = (a, b) => a + Math.random() * (b - a);
+// 불꽃·땀·연기 전용: 파티클 수(기기마다 조금씩 다름)에 따라 뽑는 횟수가 달라지므로 전투 난수를 쓰면 온라인 대전 결과가 갈림
+const vis = (a, b) => a + nativeRandom() * (b - a);
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 const BURN = { time: 4.5, pct: 0.07, charTime: 4, panic: 0.5, look: 'soot' };
 const HEAT_TICK = { shield: 0.07, sweat: 0.07 };   // 불 한 번(0.1초) 맞을 때 열 게이지 증가
@@ -92,7 +95,7 @@ export function burnTick(u, dt) {
     if (u.patT <= 0 && u.state !== 'hit') {
       u.patT = rnd(0.4, 0.75);
       u.onLightHit?.(Math.random() < 0.5 ? -1 : 1, 0, 1.4);
-      if (busy > 0.5) FX.dust(P, u.x + rnd(-0.2, 0.2) * H, u.y, 2, 0.45);
+      if (busy > 0.5) FX.dust(P, u.x + vis(-0.2, 0.2) * H, u.y, 2, 0.45);
     }
     // 옮겨붙기: 닿은 유닛에게 낮은 확률로
     u.spreadT = (u.spreadT || 0) - dt;
@@ -107,13 +110,13 @@ export function burnTick(u, dt) {
   }
   // 불꽃·연기
   const rate = (alive ? 16 : 9) * Math.min(1.6, Math.max(0.6, H / 45)) * busy;
-  let n = rate * dt; n = Math.floor(n) + (Math.random() < n % 1 ? 1 : 0);
+  let n = rate * dt; n = Math.floor(n) + (nativeRandom() < n % 1 ? 1 : 0);
   for (let i = 0; i < n; i++) {
-    P.spawn({ kind: 'custom', drawFn: drawFlame, k: 0, x: u.x + rnd(-0.28, 0.28) * H, y: u.y + 0.001 + rnd(-1, 1), z: rnd(0.1, 0.85) * H,
-      vx: u.vx * 0.5 + rnd(-12, 12), vy: rnd(-6, 6), vz: rnd(25, 70), drag: 1.2, gravity: -rnd(60, 120), bounce: 0, maxLife: rnd(0.4, 0.8), size: rnd(0.055, 0.09) * H, layer: 'top' });
+    P.spawn({ kind: 'custom', drawFn: drawFlame, k: 0, x: u.x + vis(-0.28, 0.28) * H, y: u.y + 0.001 + vis(-1, 1), z: vis(0.1, 0.85) * H,
+      vx: u.vx * 0.5 + vis(-12, 12), vy: vis(-6, 6), vz: vis(25, 70), drag: 1.2, gravity: -vis(60, 120), bounce: 0, maxLife: vis(0.4, 0.8), size: vis(0.055, 0.09) * H, layer: 'top' });
   }
-  if (Math.random() < dt * 7 * busy) {
-    P.spawn({ kind: 'dust', x: u.x + rnd(-0.2, 0.2) * H, y: u.y + 0.001, z: rnd(0.5, 1.0) * H, vx: rnd(-8, 8), vy: 0, vz: rnd(25, 45), drag: 1, size: 0.07 * H, sizeVel: 0.08 * H, maxLife: rnd(0.7, 1.1), color: '#4a4440', layer: 'top' });
+  if (nativeRandom() < dt * 7 * busy) {
+    P.spawn({ kind: 'dust', x: u.x + vis(-0.2, 0.2) * H, y: u.y + 0.001, z: vis(0.5, 1.0) * H, vx: vis(-8, 8), vy: 0, vz: vis(25, 45), drag: 1, size: 0.07 * H, sizeVel: 0.08 * H, maxLife: vis(0.7, 1.1), color: '#4a4440', layer: 'top' });
   }
 }
 
@@ -122,17 +125,17 @@ export function burnTick(u, dt) {
 function sweat(u, H) {
   const f = u.facing, P = u.world.particles, hot = Math.min(1, u.heat || 1);
   const at = u.def.sweatAt || { x: 0.9, z: 1.0 };
-  const n = 5 + (Math.random() * 4 | 0);
+  const n = 5 + (nativeRandom() * 4 | 0);
   for (let i = 0; i < n; i++) {
-    const lead = i === 0, a = rnd(0.35, 1.25);   // 튀는 각도(라디안, 위쪽 기준 앞으로 쏠림)
-    const sp = lead ? rnd(150, 190) : rnd(90, 190);
-    P.spawn({ kind: 'custom', drawFn: drawSweat, x: u.x + f * at.x * H + rnd(-2, 2), y: u.y + 0.002 + rnd(-3, 3), z: at.z * H + rnd(-3, 3),
-      vx: f * Math.sin(a) * sp * rnd(0.7, 1.1) + u.vx * 0.4, vy: rnd(-22, 22), vz: Math.cos(a) * sp * rnd(0.8, 1.15), gravity: 520, bounce: 0, drag: 0.25, land: undefined,
-      size: (lead ? 0.085 : rnd(0.03, 0.06)) * H * (0.9 + 0.2 * hot), maxLife: 1.6, layer: 'top' });
+    const lead = i === 0, a = vis(0.35, 1.25);   // 튀는 각도(라디안, 위쪽 기준 앞으로 쏠림)
+    const sp = lead ? vis(150, 190) : vis(90, 190);
+    P.spawn({ kind: 'custom', drawFn: drawSweat, x: u.x + f * at.x * H + vis(-2, 2), y: u.y + 0.002 + vis(-3, 3), z: at.z * H + vis(-3, 3),
+      vx: f * Math.sin(a) * sp * vis(0.7, 1.1) + u.vx * 0.4, vy: vis(-22, 22), vz: Math.cos(a) * sp * vis(0.8, 1.15), gravity: 520, bounce: 0, drag: 0.25, land: undefined,
+      size: (lead ? 0.085 : vis(0.03, 0.06)) * H * (0.9 + 0.2 * hot), maxLife: 1.6, layer: 'top' });
   }
-  if (hot > 0.45 && u.def.fireMode === 'sweat' && Math.random() < 0.35) {
-    P.spawn({ kind: 'custom', drawFn: drawSteam, x: u.x + rnd(-0.7, 0.5) * H, y: u.y + 0.002, z: rnd(0.75, 1.0) * H,
-      vx: rnd(-6, 6), vy: rnd(-3, 3), vz: rnd(22, 40), gravity: 0, drag: 0.3, size: rnd(0.12, 0.18) * H, maxLife: rnd(0.9, 1.4), layer: 'top' });
+  if (hot > 0.45 && u.def.fireMode === 'sweat' && nativeRandom() < 0.35) {
+    P.spawn({ kind: 'custom', drawFn: drawSteam, x: u.x + vis(-0.7, 0.5) * H, y: u.y + 0.002, z: vis(0.75, 1.0) * H,
+      vx: vis(-6, 6), vy: vis(-3, 3), vz: vis(22, 40), gravity: 0, drag: 0.3, size: vis(0.12, 0.18) * H, maxLife: vis(0.9, 1.4), layer: 'top' });
   }
 }
 function blob(stops) {   // 가운데 밝고 가장자리 투명한 둥근 스프라이트
