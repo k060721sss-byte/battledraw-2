@@ -18,6 +18,7 @@ world.phase = 'fight';
 world.bounds = { x0: 0, y0: 0, x1: 3000, y1: 3000, ...sc.bounds };
 world.midX = 1500;
 world.drawTeamRing = () => {};   // 편 구분 고리는 게임 UI라 영상에선 숨김
+const { drawParticle } = await import('../../src/fx/effects.js');
 const FX = await import('../../src/fx/effects.js');
 world.placeFx = (x, y) => { sfxLog.push({ t: globalThis.__vt, name: 'place_viking', gain: 2, x }); FX.dust(world.particles, x, y, 12, 1.3); FX.slamRing(world.particles, x, y, 46); world.camera.shake(5); };   // 유닛을 놓는 순간
 if (qs.get('dur')) sc.dur = +qs.get('dur');
@@ -47,6 +48,24 @@ function vignette() {
   }
   ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.drawImage(vig, 0, 0);
 }
+// 주인공만 또렷하게: 나머지 전장은 흐리고 옅게 깔고, 주인공과 발밑 먼지를 그 위에 다시 그림
+let soft = null;
+function spotlight(k, heroes) {
+  const M = ctx.getTransform(), hs = [...heroes].sort((a, b) => a.y - b.y), own = hs.map((h) => [h.draw, h.drawShadow]);
+  for (const h of hs) h.draw = h.drawShadow = () => {};
+  world.render(ctx, 1, false);
+  hs.forEach((h, i) => { [h.draw, h.drawShadow] = own[i]; });
+  soft ||= Object.assign(document.createElement('canvas'), { width: VW / 4, height: VH / 4 });
+  const g = soft.getContext('2d'); g.filter = `blur(${2.2 * k}px)`; g.drawImage(cv, 0, 0, soft.width, soft.height);
+  ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.globalAlpha = Math.min(1, k * 1.6); ctx.drawImage(soft, 0, 0, VW, VH);
+  ctx.globalAlpha = 0.62 * k; ctx.fillStyle = '#f4f0e6'; ctx.fillRect(0, 0, VW, VH); ctx.globalAlpha = 1;
+  ctx.setTransform(M); ctx.translate(world.camera.ox, world.camera.oy);
+  const near = (p) => p.on && hs.some((h) => Math.hypot(p.x - h.x, p.y - h.y) < 70), pool = world.particles.pool;
+  for (const p of pool) if (p.layer === 'ground' && near(p)) drawParticle(ctx, p);
+  for (const h of hs) h.drawShadow(ctx, 1);
+  for (const h of hs) h.draw(ctx, 1);
+  for (const p of pool) if (p.layer !== 'ground' && near(p)) drawParticle(ctx, p);
+}
 function render(q = 0.93, camOver) {
   const c = camOver || cam, z = c.z, r = c.r || 0;
   ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.globalAlpha = 1; ctx.fillStyle = '#f4f0e6'; ctx.fillRect(0, 0, VW, VH);
@@ -57,7 +76,8 @@ function render(q = 0.93, camOver) {
   for (let x = Math.floor((c.x - R) / g) * g; x <= c.x + R; x += g) { ctx.moveTo(x + sx, c.y - R); ctx.lineTo(x + sx, c.y + R); }
   for (let y = Math.floor((c.y - R) / g) * g; y <= c.y + R; y += g) { ctx.moveTo(c.x - R, y + sy); ctx.lineTo(c.x + R, y + sy); }
   ctx.stroke();
-  world.render(ctx, 1, false);
+  const fo = sc.focus?.(Math.max(0, f - 1) / FPS, refs);
+  if (fo && fo.k > 0.01) spotlight(fo.k, fo.heroes); else world.render(ctx, 1, false);
   vignette();
   return cv.toDataURL('image/jpeg', q);
 }
