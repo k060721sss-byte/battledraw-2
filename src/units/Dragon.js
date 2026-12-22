@@ -370,7 +370,7 @@ export class Dragon extends Unit {
           const ox = o.x - this.x, oy = (o.y - this.y) * 1.6, dd = Math.hypot(ox, oy);
           if (dd > LD.r * H2 + o.radius) return;
           const fall = 1 - 0.5 * clamp(dd / (LD.r * H2), 0, 1);
-          o.takeHit(LD.damage * fall * rnd(0.9, 1.1), Math.sign(ox) || this.facing, (o.y - this.y) / (dd || 1) * 0.6, LD.knock * fall);
+          o.takeHit(LD.damage * fall * rnd(0.9, 1.1), Math.sign(ox) || this.facing, (o.y - this.y) / (dd || 1) * 0.6, LD.knock * fall, false, o.x - this.x, o.y - this.y);
           if (o.alive && !o.blocked && o.type !== 'ape') o.stun?.(LD.stun * (o.type === 'rhino' ? 0.35 : 1));   // 코뿔소는 기절 짧게 (곧바로 반격)
           o.freeze = 3; lh++;
         });
@@ -505,7 +505,7 @@ export class Dragon extends Unit {
       if (c < 2) return;
       f = f > 0 ? 1 : -1;
       o.fireDmg = true;   // (방패병: 방패 없을 때 한 방 사망 규칙을 불에는 적용 안 함)
-      o.takeHit(d.fire.damage * (o.def.fireResist ?? 1) * rnd(0.9, 1.1), f, (o.y - this.y) * 0.01, d.fire.knock * (o.def.fireKnock ?? 1), true);
+      o.takeHit(d.fire.damage * (o.def.fireResist ?? 1) * rnd(0.9, 1.1), f, (o.y - this.y) * 0.01, d.fire.knock * (o.def.fireKnock ?? 1), true, f * Math.max(Math.abs(o.x - this.x), 1), o.y - this.y);
       o.fireDmg = false;
       if (o.fear !== undefined && o.alive) addFear(o, d.fire.fear);
       o.freeze = Math.max(o.freeze, 1); hit++;
@@ -524,7 +524,7 @@ export class Dragon extends Unit {
       const dx = o.x - cx, dy = (o.y - this.y) * 1.6;
       if (Math.abs(dx) > T.reach * H + o.radius || Math.abs(dy) > 1.3 * H + o.radius) return;
       const sd = Math.sign(dx) || -f;
-      o.takeHit(T.damage * rnd(0.9, 1.05), sd, (o.y - this.y) * 0.02, T.knock);
+      o.takeHit(T.damage * rnd(0.9, 1.05), sd, (o.y - this.y) * 0.02, T.knock, false, o.x - this.x, o.y - this.y);
       if (o.alive && !o.blocked && o.type !== 'ape') o.stun?.(T.stun * (o.type === 'rhino' ? 0.35 : 1));   // 코뿔소는 기절 짧게 (곧바로 반격)
       o.freeze = 3; hit++;
     });
@@ -544,7 +544,7 @@ export class Dragon extends Unit {
       if (o === this || !o.alive || !isFoe(this, o)) return;
       const ax = (o.x - mx) * f;
       if (ax < -0.75 * H - o.radius || ax > 0.55 * H + o.radius || Math.abs(o.y - this.y) * 1.6 > 1.4 * H + o.radius) return;
-      o.takeHit(B.damage * rnd(0.9, 1.05), f, (o.y - this.y) * 0.02, B.knock);
+      o.takeHit(B.damage * rnd(0.9, 1.05), f, (o.y - this.y) * 0.02, B.knock, false, o.x - this.x, o.y - this.y);
       if (o.alive && !o.blocked && o.type !== 'ape') o.stun?.(B.stun * (o.type === 'rhino' ? 0.35 : 1));   // 코뿔소는 기절 짧게 (곧바로 반격)
       o.freeze = 3; hit++;
     });
