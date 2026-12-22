@@ -1,7 +1,7 @@
 // 코스트 모드: 팀마다 코스트 100 안에서 배치 (지우면 돌려받음, 전투 시작 후엔 잠금)
 // 가격은 한 번 배치(클릭) 기준. 들개(3마리)·닭(5마리)도 한 번에 한 값.
 export const COST_MAX = 100;
-export const UNIT_COST = { soldier: 2, grenadier: 5, ballista: 10, chicken: 2, dog: 4, viking: 5, tanker: 3, ape: 10, rhino: 15, dragon: 90 };
+export const UNIT_COST = { soldier: 2, grenadier: 5, ballista: 10, chicken: 2, dog: 4, viking: 5, tanker: 3, ape: 10, rhino: 15, dragon: 90, soulmage: 10 };
 
 let gid = 0;
 

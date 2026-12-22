@@ -2,7 +2,7 @@ import { Unit } from './Unit.js';
 import { charColors } from '../ai/Burn.js';
 import { Spring } from '../anim/Spring.js';
 import { View, PoseMix, legIK, armIK, reachDown, nearFoot, K } from '../anim/View.js';
-import { OUT, OW, seg, limb, hand, boot } from './parts.js';
+import { OUT, OW, seg, limb, hand, boot, EYE } from './parts.js';
 import { Gait } from '../anim/Gait.js';
 import { clamp, lerp } from '../anim/Ease.js';
 import { findTarget, separation, isFoe, effR } from '../ai/Steering.js';
@@ -715,8 +715,8 @@ function drawHelm(ctx, H, W, c, n = 0) {
   ctx.beginPath(); ctx.moveTo(hx - 0.14 * H, hy - 0.035 * H); ctx.quadraticCurveTo(hx, hy - 0.055 * H, hx + 0.16 * H, hy - 0.03 * H); ctx.stroke();
   if (!W && e1 > e0) {
     ctx.beginPath(); ctx.rect(hx + e0, hy - 0.025 * H, e1 - e0, 0.05 * H);
-    ctx.fillStyle = c.skin; ctx.fill();
-    ctx.fillStyle = 'rgba(60,40,30,.45)'; ctx.fillRect(hx + e0, hy - 0.025 * H, e1 - e0, 0.018 * H);
+    ctx.fillStyle = ctx.ghost ? EYE : c.skin; ctx.fill();   // 악령은 눈 트임이 빛남
+    ctx.fillStyle = 'rgba(60,40,30,.45)'; if (!ctx.ghost) ctx.fillRect(hx + e0, hy - 0.025 * H, e1 - e0, 0.018 * H);
     ctx.lineJoin = 'miter'; ctx.lineWidth = OW * 0.4; ctx.strokeStyle = OUT; ctx.stroke(); ctx.lineJoin = 'round';
   }
   ctx.restore();

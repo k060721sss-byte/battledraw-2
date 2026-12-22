@@ -343,6 +343,7 @@ export const DEFS = {
     ],
   },
   chicken: {
+    soul: 2,             // 악령 하나에 필요한 영혼 수 (사용자 지정: 닭 2마리당 악령 하나). 안 적으면 1, 0이면 영혼 없음
     fireResist: 0.03,     // 한 방에 죽지 않고 잠깐 타면서 깃털이 빠짐
     burn: { time: 4.5, pct: 0.12, charTime: 1.2, panic: 1, look: 'raw' },    // 깃털이 빠지며 생닭 모습
     name: '닭',
@@ -372,6 +373,7 @@ export const DEFS = {
     ],
   },
   dragon: {
+    soul: 0,             // 악령이 되면 너무 강해서 되살릴 수 없음
     fireMode: 'immune',
     name: '드래곤',
     bigUnit: { y: 2.35, w: 1.2 },   // 빅유닛: 피격 시 머리 위 체력바 (뿔·접은 날개와 안 겹치게)
@@ -407,7 +409,40 @@ export const DEFS = {
     spring: { f: 1.6, z: 0.5 },
     colors: { body: '#42424c', far: '#2b2b33', wing: '#b0293d', wingFar: '#6e1826', spike: '#15151a', horn: '#ece0bf', eye: '#c9c2ea' },
   },
+  soulmage: {
+    soul: 0,
+    fireResist: 0.4,
+    name: '영혼 주술사',
+    ranged: true,        // 방패병 호위 대상
+    height: 66,          // 발밑~머리뼈 (뿔은 이보다 위로 나옴). 솔져(60)보다 조금 큼
+    hover: 0.045,        // ×H, 떠 있는 높이
+    hp: 70,
+    mass: 1,
+    speed: 40,           // px/s 느림 (솔져 52)
+    accel: 150,
+    decel: 170,
+    radius: 0.3,         // ×H
+    range: 9,            // ×H, 이 거리까지만 다가감 (혼불 사거리)
+    nearR: 4.5,          // ×H, 적이 이 안이면 물러남
+    nearFar: 6,
+    nearSpeed: 1.3,
+    tooClose: 1.4,       // ×H, 붙잡혔을 땐
+    closeMax: 0.8,       //  이만큼(초) 벗어나지 못하면 그냥 쏨
+    bolt: { damage: 9, knock: 25, speed: 330, windup: 0.4, strike: 0.12, recover: 0.4, cooldown: 1.3 },   // 혼불 (약함)
+    // 되살리기: 한 번에 load만큼. weight = 유닛별 무게 (없으면 1)
+    raise: { windup: 0.55, strike: 0.15, recover: 0.4, cooldown: 0.5, load: 1, weight: { chicken: 0.25, dog: 0.34, soldier: 0.5, grenadier: 0.5 } },
+    raiseMove: 0.35,     // 되살리는 동안 이동 속도 배수
+    wraithHp: 0.5,       // 악령 체력 (원래 최대 체력의)
+    wraithTime: 15,      // 악령이 사라지기까지 (초)
+    wraithRise: 0.7,     // 땅에서 솟아오르는 시간
+    spring: { f: 2.4, z: 0.6 },
+    colors: {
+      robe: '#5b4636', robeFar: '#45352a', sleeve: '#5b4636', fur: '#a8977c', bone: '#e9e0c8', antler: '#dccfae', antlerFar: '#b3a582',
+      hand: '#a08c78', handFar: '#83715f', wood: '#6d5238',
+    },
+  },
   dummy: {
+    soul: 0,
     name: '허수아비',
     height: 48,          // 사람 크기 기준 (고릴라가 사람의 약 1.5배)
     hp: 90,

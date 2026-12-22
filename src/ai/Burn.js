@@ -18,6 +18,7 @@ const SPREAD = { every: 0.25, chance: 0.04 };       // 불붙은 유닛에 닿�
 
 // 드래곤 불이 닿을 때마다 (0.1초 간격) 호출
 export function fireHit(o, f, src) {
+  if (o.wraith) return;   // 악령은 불에 타지 않음 (직접 피해만)
   const m = o.def.fireMode;
   o.fireScareT = o.world.clock + 4;   // 불에 놀라 도망치는 동안 빨리 뜀 (fireRush)
   if (m === 'immune' || !o.alive) return;
@@ -40,7 +41,7 @@ export function fireHit(o, f, src) {
 
 export function ignite(o) {
   const m = o.def.fireMode;
-  if (m === 'immune' || m === 'sweat' || !o.alive) return;
+  if (m === 'immune' || m === 'sweat' || !o.alive || o.wraith) return;
   const b = o.def.burn || BURN;
   if (!(o.burnT > 0)) o.burnPhase = Math.random() * 9;
   o.burnT = Math.max(o.burnT, b.time ?? BURN.time);
@@ -80,7 +81,7 @@ export function burnTick(u, dt) {
     u.hp -= u.maxHp * (b.pct ?? BURN.pct) * dt;
     u.burnShow = (u.burnShow || 0) - dt;
     if (u.burnShow <= 0) { u.burnShow = 0.3; u.showHp(); }
-    if (u.hp <= 0) { u.hp = 0; u.setState('dying'); u.onDie?.(-u.facing, 0.3); }
+    if (u.hp <= 0) u.die(-u.facing, 0.3);
     // 허둥대기: 공포를 채워 도망 + 제멋대로 뛰어다님
     if (u.fear !== undefined) u.fear = 100;
     const pn = b.panic ?? BURN.panic;
