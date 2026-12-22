@@ -85,9 +85,9 @@ export const DEFS = {
     radius: 0.55,        // ×H, 석궁까지 포함한 몸 반경
     range: 25,           // ×H, 극원거리 (솔져 12.3의 약 2배)
     turnRate: 1.5,       // rad/s 석궁을 돌리는 속도
-    damage: 16,          // 한 발 (관통 없음)
+    damage: 9,           // 한 발 (관통 없음). 고릴라·코뿔소엔 core/Matchup.js에서 더 약하게
     shieldChip: 0.13,    // 방패에 막힌 화살 한 발이 내는 금 (방패는 금 3~5에서 부서짐 → 약 25~40발)
-    knock: 60,
+    knock: 40,
     boltSpeed: 1150,     // px/s
     mag: 24,             // 탄창 한 통 발수
     interval: 0.11,      // 연발 간격(초)
