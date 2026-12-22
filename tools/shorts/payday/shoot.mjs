@@ -1,23 +1,40 @@
 // 프레임 렌더: node tools/shorts/payday/shoot.mjs <출력폴더> [--draft]   (--draft: 0.5초마다 한 장)
+// 브라우저 4개가 같은 전투를 똑같이 돌리면서 프레임을 번갈아 나눠 그림
 import { createRequire } from 'node:module';
 import { createServer } from 'vite';
 import fs from 'node:fs';
 import { fileURLToPath } from 'node:url';
 const { chromium } = createRequire(import.meta.url)('playwright');
-const OUT = process.argv[2], DRAFT = process.argv.includes('--draft'), SEED = process.env.SEED || 0;
-fs.rmSync(OUT, { recursive: true, force: true }); fs.mkdirSync(OUT, { recursive: true });
+const OUT = process.argv[2], DRAFT = process.argv.includes('--draft'), SEED = process.env.SEED || 0, JOBS = 4, EVERY = DRAFT ? 30 : 1;
+fs.mkdirSync(OUT, { recursive: true });
+for (const f of fs.readdirSync(OUT)) if (/^\d{5}\.jpg$/.test(f)) fs.unlinkSync(`${OUT}/${f}`);
 const srv = await createServer({ configFile: fileURLToPath(new URL('./vite.config.js', import.meta.url)), logLevel: 'error' }); await srv.listen();
-const b = await chromium.launch(), p = await b.newPage({ viewport: { width: 1080, height: 1920 } });
-p.on('pageerror', (e) => console.log('ERR', e.stack)); p.on('console', (m) => m.type() === 'error' && console.log(m.text()));
-await p.goto(`http://localhost:5199/tools/shorts/payday/index.html?seed=${SEED}`);
-await p.waitForFunction(() => window.R?.ready, null, { timeout: 60000 });
-let i = 0, last = '';
-for (; i < 60 * 45; i++) {
-  const r = await p.evaluate(([shot]) => { if (window.R.frame) window.R.tick(); window.R.frame = 1; if (!shot) return { d: window.R.done(), i: window.R.info() }; window.R.render(); return { d: window.R.done(), i: window.R.info(), u: window.R.shot(0.93) }; }, [!DRAFT || i % 30 === 0]);
-  if (r.d) break;
-  if (r.i.phase !== last) { console.log(r.i.phase, r.i.vt.toFixed(2), JSON.stringify(r.i)); last = r.i.phase; }
-  if (r.u) fs.writeFileSync(`${OUT}/${String(DRAFT ? i / 30 : i).padStart(5, '0')}.jpg`, Buffer.from(r.u.split(',')[1], 'base64'));
+async function job(k) {
+  const b = await chromium.launch(), p = await b.newPage({ viewport: { width: 1080, height: 1920 } });
+  p.on('pageerror', (e) => console.log('ERR', e.stack));
+  await p.goto(`http://localhost:5199/tools/shorts/payday/index.html?seed=${SEED}`);
+  await p.waitForFunction(() => window.R?.ready, null, { timeout: 60000 });
+  let i = 0;
+  for (;;) {
+    // 내 차례 프레임까지 전투만 진행한 뒤 한 장 그림
+    const r = await p.evaluate(([i, k, JOBS, EVERY]) => {
+      for (; i < 2700; i++) {
+        if (i) window.R.tick();
+        if (window.R.done()) return { i, end: 1 };
+        if (i % EVERY === 0 && (i / EVERY) % JOBS === k) { window.R.render(); return { i, u: window.R.shot(0.93) }; }
+      }
+      return { i, end: 1 };
+    }, [i, k, JOBS, EVERY]);
+    i = r.i + 1;
+    if (r.end) { i = r.i; break; }
+    fs.writeFileSync(`${OUT}/${String(r.i / EVERY).padStart(5, '0')}.jpg`, Buffer.from(r.u.split(',')[1], 'base64'));
+  }
+  const meta = await p.evaluate(() => ({ marks: window.R.marks, sfx: window.R.sfx, info: window.R.info() }));
+  await b.close();
+  return { frames: i, ...meta };
 }
-const meta = await p.evaluate(() => ({ marks: window.R.marks, sfx: window.R.sfx }));
-fs.writeFileSync(`${OUT}/meta.json`, JSON.stringify({ frames: i, ...meta }));
-console.log('frames', i, (i / 60).toFixed(2) + 's'); await b.close(); await srv.close();
+const res = await Promise.all([0, 1, 2, 3].map(job));
+if (new Set(res.map((r) => JSON.stringify(r))).size !== 1) throw new Error('브라우저마다 전투 결과가 달라요');
+fs.writeFileSync(`${OUT}/meta.json`, JSON.stringify(res[0]));
+console.log('frames', res[0].frames, (res[0].frames / 60).toFixed(2) + 's', JSON.stringify(res[0].marks));
+await srv.close();

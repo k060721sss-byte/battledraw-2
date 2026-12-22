@@ -14,35 +14,22 @@ const out3 = (k) => 1 - (1 - clamp(k)) ** 3;
 const won = (n) => Math.round(n).toLocaleString('en-US');
 
 // ---- 세계: 싸우는 곳(world)과 줄 서서 기다리는 곳(wait). 기다리는 유닛은 적이 없어 가만히 서 있음 ----
-const mk = () => { const w = new World(); w.teamMode = false; w.phase = 'fight'; w.bounds = { x0: 60, y0: 575, x1: 420, y1: 690 }; w.drawTeamRings = () => {}; w.drawHpBar = () => {}; return w; };
+const mk = () => { const w = new World(); w.teamMode = false; w.phase = 'fight'; w.bounds = { x0: -500, y0: 590, x1: 1100, y1: 680 }; w.drawTeamRings = () => {}; w.drawHpBar = () => {}; return w; };
 const world = mk(), wait = mk();
-wait.bounds = { x0: -400, y0: 0, x1: 900, y1: 1200 };
+wait.bounds = { x0: -900, y0: 0, x1: 1500, y1: 1200 };
 wait.particles = world.particles;
 wait.camera = world.camera;
 const ape = world.spawn('ape', 190, 640, 0);
 ape.introDone = true;
-const put = (type, list) => list.map(([x, y]) => wait.spawn(type, x, y, 1));
-const chicks = put('chicken', [[330, 612], [362, 628], [350, 590], [384, 606], [398, 634], [416, 598], [430, 622]]);
-let dogs = put('dog', [[62, 560], [40, 582], [92, 584]]);
-let rhino = put('rhino', [[370, 548]])[0];
-let dragon = put('dragon', [[250, 482]])[0];
-const drop1 = (u) => { for (const w of [world, wait]) { const i = w.units.indexOf(u); if (i >= 0) w.units.splice(i, 1); } };
-// 하드컷: 남은 적을 치우고 고릴라를 새 자리에, 다음 적을 새로 세움
-function cut(us, type, list, ax, ay, face = 1) {
-  for (const u of [...world.units]) if (u !== ape) drop1(u);
-  us.forEach(drop1); world.particles.clear();
-  ape.x = ape.prevX = ax; ape.y = ape.prevY = ay; ape.vx = ape.vy = ape.kx = ape.ky = 0; ape.facing = face; ape.target = null; ape.setState('idle'); ape.stunDur = 0;
-  for (let i = 0; i < 20; i++) ape.update(DT);
-  snap = true;
-  return list.map(([x, y]) => world.spawn(type, x, y, 1));
+let chicks = [], dogs = [], rhino = null, dragon = null, sub = null, bait = null;
+// 입장: 남은 적은 쓰러뜨리고, 다음 적을 화면 밖(고릴라 기준 dx)에 세움 → 스스로 달려 들어옴
+function enter(type, list) {
+  for (const u of world.units) if (u !== ape && u.alive) u.die(Math.sign(u.x - ape.x) || 1, 60);
+  ape.target = null;
+  return list.map(([dx, dy]) => world.spawn(type, ape.x + dx, clamp(ape.y + dy, world.bounds.y0, world.bounds.y1), 1)).map((u, i) => { if (type === 'chicken') u.colorIdx = i % 2; return u; });   // 검은 닭은 고릴라와 헷갈려서 뺌
 }
-let snap = false;
-let sub = null, bait = null;
-function release(us) { for (const u of us) { wait.units.splice(wait.units.indexOf(u), 1); u.world = world; world.units.push(u); } }
 function hold(u) { world.units.splice(world.units.indexOf(u), 1); u.world = wait; u.target = null; u.setState('idle'); wait.units.push(u); }
 
-for (let i = 0; i < 90; i++) wait.update(DT);   // 줄 선 유닛은 첫 프레임부터 자리에 서 있게
-sfx.length = 0;
 // ---- 화면 상태 ----
 let vt = 0, acc = 0, phase = 'in', pt = 0, speed = 1, done = false, slow = 0;
 let bal = 4500, balTo = 4500, balRate = 0, clock = '09:00', shakeBal = 0;
@@ -56,44 +43,46 @@ const pay = (to, dur = 0.7) => { balTo = to; balRate = Math.abs(to - bal) / dur;
 const go = (p) => { phase = p; pt = 0; marks[p] = vt; };
 const alive = (us) => us.filter((u) => u.alive).length;
 const heard = (name, since) => sfx.find((e) => e.name === name && e.t >= since);
-const cam = { x: 235, y: 555, z: 2.35 };
-let camTo = { ...cam }, camK = 5, flag = {};
+const cam = { x: 190, y: 590, z: 3 };
+const flag = {};
 
 function direct() {
   if (phase === 'in') {
     if (!flag.land && pt >= 0.2) { flag.land = 1; FX.dust(world.particles, ape.x, ape.y, 16, 1.6); FX.slamRing(world.particles, ape.x, ape.y, 60); world.camera.shake(7); sfx.push({ t: vt, name: 'ape_slam', gain: 1.1 }); }
     if (!flag.inN && pt >= 0.3) { flag.inN = 1; notify('입금 · 월급', '+2,500,000원', { plus: true, dur: 1.7 }); pay(2504500, 0.6); }
     if (!flag.inS && pt >= 0.75) { flag.inS = 1; speak('이번 달은 다르다', 1.5); }
-    if (pt > 2.3) { go('chick'); release(chicks); camTo = { z: 2.55 }; }
+    if (pt > 2.3) { go('chick'); chicks = enter('chicken', [[205, 0], [225, -18], [232, 16], [250, -4], [262, 22], [272, -20], [288, 6]]); }
   } else if (phase === 'chick') {
     ape.hp = ape.maxHp;
     if (!flag.c1 && (heard('ape_slam', marks.chick) || pt > 1.6)) { flag.c1 = 1; notify('출금 · 커피값 7잔', '-38,500원'); pay(2466000); }
     if (!flag.c2 && flag.c1 && vt > note.t0 + 0.7) { flag.c2 = 1; speak('커피값쯤이야', 1.5); }
     speed = pt > 3 ? 1.6 : 1;
-    if ((alive(chicks) === 0 && pt > 3.2) || pt > 4.3) { speed = 1; go('dog'); clock = '09:01'; dogs = cut(dogs, 'dog', [[330, 630], [352, 612], [356, 652]], 170, 630); }
+    if ((alive(chicks) === 0 && pt > 3.2) || pt > 4.3) { speed = 1; go('dog'); clock = '09:01'; dogs = enter('dog', [[-215, 0], [-240, -20], [-248, 20]]); }
   } else if (phase === 'dog') {
     ape.hp = ape.maxHp;
     if (!flag.d1 && (heard('bite', marks.dog) || pt > 1.6)) { flag.d1 = 1; notify('출금 · 배달비 3건', '-76,000원'); pay(2390000); }
     if (!flag.d2 && flag.d1 && vt > note.t0 + 0.7) { flag.d2 = 1; speak('배달비도 뭐', 1.4); }
     speed = pt > 3 ? 1.6 : 1;
-    if ((alive(dogs) === 0 && pt > 2.6) || pt > 3.4) { speed = 1; go('rhino'); clock = '09:02'; world.bounds.x0 = 20; world.bounds.x1 = 480; rhino = cut([rhino], 'rhino', [[430, 622]], 95, 638)[0]; }
+    if ((alive(dogs) === 0 && pt > 2.6) || pt > 3.4) { speed = 1; go('rhino'); clock = '09:02'; rhino = enter('rhino', [[300, -8]])[0]; }
   } else if (phase === 'rhino') {
     ape.hp = ape.maxHp;
     if (!flag.r1 && heard('rhino_ram', marks.rhino)) { flag.r1 = vt; slow = vt + 0.55; world.camera.shake(12); notify('출금 · 카드값', '-1,685,500원', { sub: '쓴 사람: 지난달의 나', dur: 2.9 }); pay(704500, 0.9); }
     speed = vt < slow ? 0.25 : 1;
-    if (flag.r1 && !flag.r2 && vt > flag.r1 + 1.3) { flag.r2 = 1; speak('이걸 누가 썼어', 1.6); hold(rhino); }
-    if (flag.r2 && vt > flag.r1 + 2.8) { go('dragon'); clock = '09:03'; drop1(rhino); dragon = cut([dragon], 'dragon', [[345, 640]], 88, 632)[0]; dragon.flyCD = 99; dragon.fireCD = 0.7; }
+    if (flag.r1 && !flag.r2 && vt > flag.r1 + 1.3) { flag.r2 = 1; speak('이걸 누가 썼어', 1.6); hold(rhino); const b = wait.spawn('dummy', rhino.x + 900, rhino.y, 0); b.draw = b.drawShadow = () => {}; }
+    if (flag.r2 && vt > flag.r1 + 2.8) { go('dragon'); clock = '09:03'; dragon = enter('dragon', [[470, 6]])[0]; dragon.def = { ...dragon.def, fireMin: 0.6, biteRange: 0.1, tailR: 0 }; dragon.flyCD = 0; dragon.fireCD = 99; }
   } else if (phase === 'dragon') {
-    if (!flag.g0) { flag.g0 = 1; speak('잠깐만요', 1.3, 0.2); }
+    if (!flag.g0) { flag.g0 = 1; speak('잠깐만요', 1.4, 0.9); }
+    // 날아와서 내려앉은 뒤에야 불을 뿜음 (화면 밖에서 쏘지 않게)
+    if (!flag.g4 && dragon.alt < 2 && Math.abs(dragon.x - ape.x) < 250) { flag.g4 = vt; dragon.fireCD = 0; dragon.cooldown = 0; dragon.flyCD = 99; }
     const f = heard('dragon_fire', marks.dragon);
     if (!flag.g1) { ape.hp = ape.maxHp; if (ape.state !== 'hit') ape.stun(9); }
     if (!flag.g1 && f && vt > f.t + 0.35) { flag.g1 = vt; ape.hp = 60; notify('출금 · 월세', '-700,000원', { dur: 2.6 }); pay(4500, 1.3); }
     if (flag.g1 && !flag.g2) { ape.hp = Math.max(ape.hp, vt < flag.g1 + 1.1 ? 30 : 0); if (vt > flag.g1 + 1.5 && ape.alive) { ape.hp = 0; ape.die(-1, 40); } }
-    if (!ape.alive && !flag.g2) { flag.g2 = vt; marks.dead = vt; camTo = { x: 'ape', y: 'ape', z: 3.3 }; }
+    if (!ape.alive && !flag.g2) { flag.g2 = vt; marks.dead = vt; }
     if (flag.g2 && !flag.g3 && vt > flag.g2 + 0.7) { flag.g3 = 1; stamp.t0 = vt; sfx.push({ t: vt, name: 'place_ape', gain: 0.9 }); }
     if (flag.g2 && vt > flag.g2 + 2.2) { hold(dragon); ape.update = () => {}; go('sub'); marks.quiet = vt;
       bait = world.spawn('dummy', ape.x + 40, ape.y + 20, 0); bait.draw = bait.drawShadow = () => {}; bait.takeHit = () => {};
-      sub = world.spawn('chicken', ape.x + 165, ape.y + 22, 1); }
+      sub = world.spawn('chicken', ape.x + 165, ape.y + 22, 1); sub.colorIdx = 0; }
   } else if (phase === 'sub') {
     const p = heard('chicken_peck', marks.sub);
     if (!flag.s1 && (p && vt > p.t + 0.25)) { flag.s1 = vt; notify('결제 실패 · 구독료 14,900원', '잔액 부족', { bad: true, dur: 9, sub: '내일 다시 결제할게요' }); shakeBal = vt; }
@@ -114,18 +103,16 @@ function tick() {
   }
   // 카메라: 주인공을 따라가되 부드럽게
   const foe = phase === 'chick' ? chicks : phase === 'dog' ? dogs : phase === 'rhino' ? [rhino] : phase === 'dragon' ? [dragon] : [];
-  let tx = 235, ty = 555, z = camTo.z;
+  let tx = 190, ty = 590, z = 3;
   if (phase !== 'in') {
-    const fs = foe.filter((u) => u.alive); let fx = ape.x, fy = ape.y;
-    if (fs.length) { fx = fs.reduce((s, u) => s + u.x, 0) / fs.length; fy = fs.reduce((s, u) => s + u.y, 0) / fs.length; }
-    const w = flag.g2 ? 0 : phase === 'dragon' ? 0.5 : 0.35;
-    tx = lerp(ape.x, fx, w); ty = lerp(ape.y, fy, w) - (phase === 'dragon' ? 55 : 84);
-    if (phase === 'dragon' && !flag.g2) z = clamp(1000 / (Math.abs(ape.x - dragon.x) + 190), 1.9, 2.4);
-    if (phase !== 'dragon') ty = Math.min(ty, 552);
-    if (phase === 'rhino') z = clamp(960 / (Math.abs(ape.x - rhino.x) + 110), 2, 2.5);
+    const near = foe.filter((u) => u && u.alive && here(u) && Math.abs(u.x - ape.x) < (phase === 'dragon' ? 400 : 260)), n = near.length;
+    const fx = n ? near.reduce((a, u) => a + u.x, 0) / n : ape.x, fy = n ? near.reduce((a, u) => a + u.y, 0) / n : ape.y;
+    const w = flag.g2 ? 0 : phase === 'dragon' ? 0.55 : 0.35;
+    tx = lerp(ape.x, fx, w); ty = lerp(ape.y, fy, w) - 50;
+    z = phase === 'dragon' ? (flag.g2 ? 3.2 : 2.35) : phase === 'rhino' ? 2.7 : 2.9;
   }
   if (phase === 'sub' || phase === 'end') { z = 4.1; tx = ape.x + 14; ty = ape.y - 6; }
-  const k = snap ? 1 : 1 - Math.exp(-(phase === 'in' ? 6 : 4) * DT); snap = false;
+  const k = 1 - Math.exp(-(phase === 'in' ? 6 : 4) * DT);
   cam.x += (tx - cam.x) * k; cam.y += (ty - cam.y) * k; cam.z += (z - cam.z) * k;
 }
 
@@ -147,13 +134,14 @@ function paper() {
 }
 const sx = (x) => W / 2 + (x - cam.x) * cam.z, sy = (y) => 1010 + (y - cam.y) * cam.z;
 function tag(txt, wx, wy, main, a = 1) {
+  if (sx(wx) < -30 || sx(wx) > W + 30) return;
   const x = clamp(sx(wx), 90, W - 90), y = Math.max(570, sy(wy)); if (a <= 0) return;
   const s = main ? 50 : 42, w = wid(txt, s, 'P8') + 40, h = s + 26;
   ctx.save(); ctx.globalAlpha = a; rr(x - w / 2, y - h / 2, w, h, 16); ctx.fillStyle = main ? YEL : '#fff'; ctx.fill(); ctx.lineWidth = 4; ctx.strokeStyle = INK; ctx.stroke();
   text(txt, x, y + 2, s, 'P8', INK); ctx.restore();
 }
 const here = (u) => world.units.includes(u) || wait.units.includes(u);
-const grp = (us, up) => { const l = us.filter((u) => u.alive && here(u)); if (!l.length) return null; return [l.reduce((s, u) => s + u.x, 0) / l.length, Math.min(...l.map((u) => u.y)) - up]; };
+const grp = (us, up) => { const l = us.filter((u) => u && u.alive && here(u)); if (!l.length) return null; return [l.reduce((s, u) => s + u.x, 0) / l.length, Math.min(...l.map((u) => u.y)) - up]; };
 function render() {
   paper();
   const z = cam.z;
@@ -178,7 +166,7 @@ function render() {
   const quiet = phase === 'sub' || phase === 'end';
   let p;
   if (!quiet) {
-    if (here(dragon)) tag('월세', dragon.x + 50, dragon.y - 78 - (dragon.alt || 0)); 
+    if (dragon && here(dragon)) tag('월세', dragon.x + 50, dragon.y - 78 - (dragon.alt || 0)); 
     if ((p = grp([rhino], 82))) tag('카드값', ...p);
     if ((p = grp(dogs, 48))) tag('배달비', ...p);
     if ((p = grp(chicks, 40))) tag('커피값', ...p);
@@ -247,4 +235,6 @@ function hud() {
     text('게임: What If Wars', 540, 610, 48, 'P8', '#6d6a64');
   }
 }
-window.R = { ready: true, tick, render, done: () => done, shot: (q) => cv.toDataURL('image/jpeg', q), info: () => ({ vt, phase, bal: Math.round(bal), ape: [ape.x | 0, ape.y | 0, ape.alive] }), marks, sfx };
+// 그리기가 쓴 난수는 되돌림 → 어떤 프레임을 그리든 전투는 똑같음 (나눠서 동시에 렌더 가능)
+const draw = () => { const k = sd; render(); sd = k; };
+window.R = { ready: true, tick, render: draw, done: () => done, shot: (q) => cv.toDataURL('image/jpeg', q), info: () => ({ vt, phase, bal: Math.round(bal), ape: [ape.x | 0, ape.y | 0, ape.alive] }), marks, sfx };
