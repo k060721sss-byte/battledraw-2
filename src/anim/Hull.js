@@ -9,7 +9,8 @@ export function sample(q, m = 3) {
   }
   return o;
 }
-const RING = []; for (let i = 0; i < 12; i++) RING.push([Math.cos(i / 12 * Math.PI * 2), Math.sin(i / 12 * Math.PI * 2)]);
+export const RING = [];   // 12각 고리
+for (let i = 0; i < 12; i++) RING.push([Math.cos(i / 12 * Math.PI * 2), Math.sin(i / 12 * Math.PI * 2)]);
 // side: 옆모습 윤곽 [[x, y]…], rings: [[x, y, 옆 반지름, 위아래 반지름]…] (몸 기준). 결과는 화면 점 목록
 export function bodyHull(v, side, rings) {
   const pts = [], o = {};

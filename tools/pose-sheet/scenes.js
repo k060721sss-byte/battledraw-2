@@ -45,6 +45,7 @@ export const SHEETS = {
   rhino: { w: 210, h: 120, cols: 5, cells: [
     { n: '대기', when: after(60) }, { n: '걷기', at: [2500, 0], when: after(70) }, { n: '땅 긁기', at: [500, 0], when: st('aim', .5) }, { n: '돌진', at: [900, 0], when: (u) => u.state === 'charge' && u.stateTime > .6 }, { n: '멈춤', at: [500, 0], when: st('brake', .1) },
     { n: '받기 준비', at: [80, 0], when: st('windup', .35) }, { n: '들이받기', at: [80, 0], when: st('strike', .25) },
+    { n: '숨 고르기', at: [500, 0], when: st('rest', .4) }, { n: '기절', at: [300, 0], init: (u) => u.stun(3), when: after(40), fx: 1 }, { n: '쓰러지는 중', init: kill(1), when: (u) => u.stateTime > .35 },
     ...dirs('긁기', 500, st('aim', .5)), ...dirs('돌진', 900, (u) => u.state === 'charge' && u.stateTime > .6), ...dirs('받기', 90, st('strike', .25)),
     { n: '쓰러짐', cx: .3, fx: 1, init: kill(1), when: (u) => u.stateTime > 1.6 },
   ] },
