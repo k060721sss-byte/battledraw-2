@@ -161,12 +161,14 @@ LEAD = {'ape_slam': 0.1, 'axe_swing': 0.13}   # 녹음 앞부분에 뜸이 있�
 def mixk(k, ev):   # 장면마다 주인공 소리만 앞으로
     if k == 'war': return 0.5
     if k == 'charge': return {'place_viking': 1, 'axe_chop': 5.5, 'axe_swing': 1.5}.get(ev['name'], 0.25 if ev['name'] in ('ape_slam', 'bite', 'shield_clang') else 0.4)
-    if ev['name'] in ('ape_slam', 'rhino_ram') and any(abs(ev['t'] - h / FPS) < 0.12 for h in PUNCH[k]): return 2.0   # 박자에 꽂히는 한 방은 크게
-    return 0.6 if k == 'deck' else 1
+    if k != 'deck' and ev['name'] in ('ape_slam', 'rhino_ram') and any(abs(ev['t'] - h / FPS) < 0.12 for h in PUNCH[k]): return 2.0   # 박자에 꽂히는 한 방은 크게
+    if k == 'deck': return 0.6 if ev['t'] > PUNCH[k][0] / FPS + 0.5 else 0.15 if ev['name'] in ('ape_slam', 'rhino_ram', 'bash', 'shield_clang') else 0.4   # 충돌 전후로는 다른 타격음을 죽여 한 방만 남김
+    return 1
 for p in plan[:-1]:
     for h in PUNCH[p['id']]:   # 큰 타격: 음악을 아주 잠깐 낮추고, 도끼에는 묵직한 소리를 겹침
         t = (p['f0'] + h) / FPS; i0 = round((t - 0.02) * SR); m = round(0.3 * SR); music[i0:i0 + m] *= (0.35 + 0.65 * np.linspace(0, 1, m) ** 2).astype('f4')[:, None]
         if p['id'] == 'charge': add(load(f'{SAMP}/rhino_ram.mp3'), t - 0.03, 1.5)
+        if p['id'] == 'deck': add(load(f'{SAMP}/rhino_ram.mp3'), t - 0.02, 2.4); add(load(f'{SAMP}/ape_slam.mp3'), t - 0.1, 1.6)   # 코뿔소 떼가 방패벽에 부딪히는 한 방
     for ev in json.load(open(f"{SRC}/{p['id']}/meta.json"))['sfx']:
         f = f"{SAMP}/{ev['name']}.mp3"
         if not os.path.exists(f): continue

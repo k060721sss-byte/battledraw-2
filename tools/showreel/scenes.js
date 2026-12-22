@@ -139,24 +139,37 @@ export const SCENES = [
   // 27~36박: 인간 덱 vs 동물 덱. 동물 떼와 함께 달리다 → 4박에 인간 진영을 들이받고 → 카메라가 빠지며 전체 전장
   { id: 'deck', seed: 1, dur: 9 * B, warm: 1.2, punch: [4 * B], speed: slow([[4 * B, 0.25, 0.5]]),
     setup(w, { rnd }) {
-      const o = { g: -9, T: gAt(this.speed, 4 * B), run: [], big: [] };
-      block(w, 'tanker', 1330, 1500, 1, 15, 60, 92, 0, rnd); block(w, 'soldier', 1190, 1500, 3, 20, 50, 68, 0, rnd);
-      block(w, 'grenadier', 1125, 1500, 1, 11, 50, 120, 0, rnd); block(w, 'ballista', 1030, 1500, 1, 7, 60, 190, 0, rnd);
-      const add = (us, k) => { for (const u of us) { tough(u, k); u.neverFlee = true; o.run.push(u); u.gap = u.x - 2000; } };
+      const o = { g: -9, T: gAt(this.speed, 4 * B), run: [], big: [], rh: [] };
+      o.men = [...block(w, 'tanker', 1330, 1500, 1, 15, 60, 92, 0, rnd), ...block(w, 'soldier', 1190, 1500, 3, 20, 50, 68, 0, rnd), ...block(w, 'grenadier', 1125, 1500, 1, 11, 50, 120, 0, rnd)];
+      o.bal = block(w, 'ballista', 1000, 1500, 1, 7, 60, 190, 0, rnd);
+      for (const u of o.men) { const h = u.takeHit.bind(u); u.takeHit = (...a) => { if (o.g >= o.T) h(...a); }; if (u.type === 'tanker') u.neverFlee = true; }   // 코뿔소가 닿는 순간까지 대열이 버팀
+      const add = (us, k) => { for (const u of us) { tough(u, k); u.neverFlee = true; o.run.push(u); u.gap = u.x - 2250; if (u.type === 'ape') u.introDone = true; } };
       // 선두는 코뿔소·고릴라 (화면 가운데), 들개와 닭은 그 뒤를 따라옴
-      for (let i = 0; i < 9; i++) { const y = 1500 + (i - 4) * 145; o.big.push(w.spawn('rhino', 2000 + (i % 2) * 26, y, 1)); if (i < 8) o.big.push(w.spawn('ape', 1985 + (i % 2) * 34, y + 72, 1)); }
-      add(o.big, 6);
-      add(block(w, 'dog', 2150, 1500, 3, 20, 70, 66, 1, rnd), 5); const c = block(w, 'chicken', 2190, 1500, 6, 36, 34, 36, 1, rnd); noBlack(c); add(c, 2);
-      block(w, 'dog', 2500, 1500, 3, 20, 90, 66, 1, rnd); block(w, 'ape', 2560, 1500, 1, 7, 60, 190, 1, rnd); noBlack(block(w, 'chicken', 2450, 1500, 5, 34, 40, 38, 1, rnd));   // 뒤따라오는 둘째 물결
+      for (let i = 0; i < 9; i++) { const y = 1500 + (i - 4) * 145; const r = w.spawn('rhino', 2250, y, 1); o.big.push(r); o.rh.push(r); if (i < 8) o.big.push(w.spawn('ape', 2310 + (i % 2) * 34, y + 72, 1)); }
+      add(o.big, 6); for (const u of o.big) Object.defineProperty(u, 'flash', { get: () => 0, set() {} });   // 총알에 하얗게 깜빡이지 않게
+      add(block(w, 'dog', 2400, 1500, 3, 20, 70, 66, 1, rnd), 5); const c = block(w, 'chicken', 2450, 1500, 6, 36, 34, 36, 1, rnd); noBlack(c); add(c, 2);
+      block(w, 'dog', 2750, 1500, 3, 20, 90, 66, 1, rnd); block(w, 'ape', 2810, 1500, 1, 7, 60, 190, 1, rnd); noBlack(block(w, 'chicken', 2700, 1500, 5, 34, 40, 38, 1, rnd));   // 뒤따라오는 둘째 물결
       return o;
     },
     tick(w, o, g) {
-      o.g = g; const SP = { rhino: 240, ape: 160, dog: 200, chicken: 130 };
-      for (const u of o.run) if (g < o.T) arrive(u, u.x - 1385 - u.gap * 0.85, o.T - g, SP[u.type], 0.5, 2.4); else u.variance.speed = 1;
+      o.g = g; const X = 1424;   // 코뿔소 뿔끝이 방패에 닿는 자리
+      if (g < o.T) for (const m of o.men) { m.home ||= m.x; m.x = m.home; }   // 부딪히기 전까지 대열은 제자리
+      for (const u of o.run) if (g < o.T && u.type !== 'rhino' && u.alive && !u.attacking) { u.variance.speed = 1.6; u.vx += (Math.max(-420, (X + u.gap * 0.7 - u.x) / Math.max(0.1, o.T - g)) - u.vx) * 0.25; } else u.variance.speed = 1;
+      // 코뿔소: T에 방패벽에 부딪히고, 그대로 더 밀고 들어가며 앞을 날려버림
+      for (const r of o.rh) if (g < o.T + 0.55) {
+        r.target = o.bal[0]; for (const b of o.bal) if (Math.abs(b.y - r.y) < Math.abs(r.target.y - r.y)) r.target = b;
+        r.retarget = 1; r.chargeLimit = 1e9; r.freeze = 0; r.chargeHits = () => {};
+        if (r.state !== 'charge') { r.facing = -1; r.chargeDist = 0; r.setState('charge'); }
+        r.heading = Math.PI; r.vy *= 0.5; r.kx = r.ky = 0;
+        r.vx = g < o.T ? -(r.x - X) / Math.max(1 / 60, o.T - g) : -300 + 160 * (g - o.T);
+        if (g >= o.T) for (const m of o.men) { const ax = r.x - m.x, ay = m.y - r.y; if (m.alive && ax > -20 && ax < 104 && Math.abs(ay) < 52) { if (m.shieldOn) m.loseShield(); m.takeHit(999, -60, ay * 1.6 + (Math.random() - 0.5) * 50, 420 + Math.random() * 300); } }
+      }
+      if (g >= o.T + 0.55 && !o.loose) { o.loose = true; for (const r of o.rh) delete r.chargeHits; }
+      if (g >= o.T && !o.hit) { o.hit = true; w.camera.shake(14); }
     },
     cam(t, w, o) {
-      const L = o.big, ax = L.reduce((a, u) => a + u.x, 0) / L.length, k = key(t, [[0, 0], [4 * B + 0.4, 0], [7.5 * B, 1]]);
-      const f = follow(o, Math.max(1400, ax - 30) + (1400 - Math.max(1400, ax - 30)) * k, 1490, 0.2);
+      const L = o.rh, ax = L.reduce((a, u) => a + u.x, 0) / L.length, k = key(t, [[0, 0], [4 * B + 0.4, 0], [7.5 * B, 1]]);
+      const f = follow(o, Math.max(1290, ax + 5) + (1260 - Math.max(1290, ax + 5)) * k, 1490, 0.2);
       return { x: f.cx, y: f.cy, z: key(t, [[0, 2.8], [4 * B - 0.02, 3.1], [4 * B + 0.07, 3.35], [4 * B + 0.5, 3.2], [8 * B, 1.5], [9 * B, 1.45]]), r: key(t, [[0, 0.03], [4 * B, 0.02], [8 * B, 0]]) }; } },
   // 36~45.87박: 전부 다
   { id: 'war', seed: 1, dur: 36.0 - 14.13 - 36 * B + WAR_EXT * B, warm: 2.2, bounds: { x0: 0, y0: 0, x1: 3000, y1: 4000 },
@@ -168,5 +181,5 @@ export const SCENES = [
         col('ape', 540, 8, 250); col('rhino', 620, 7, 290); col('grenadier', 580, 12, 170); col('soulmage', 690, 5, 400); col('dragon', 760, 4, 520);
       }
     },
-    cam(t) { return { x: key(t, [[0, 1470], [2.3, 1530], [4.6, 1500]]), y: key(t, [[0, 1700], [2.3, 2180], [4.6, 2000]]), z: key(t, [[0, 2.5], [2.1, 2.1], [4.8, 0.98], [5.2, 0.95]]), r: key(t, [[0, 0.06], [2.3, -0.03], [4.6, 0]]) }; } },   // 전선을 훑고 내려가다 뒤로 쭉 빠짐
+    cam(t) { return { x: 1500, y: 2000, z: key(t, [[0, 2.75], [2.0, 2.3], [4.2, 0.9], [5.2, 0.86]]), r: key(t, [[0, 0.05], [4.2, 0]]) }; } },   // 한가운데를 천천히 물러나며 보여주다 → 쭉 빠져 전체 전장
 ];
