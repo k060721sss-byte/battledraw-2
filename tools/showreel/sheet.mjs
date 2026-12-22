@@ -16,7 +16,7 @@ await Promise.all(process.argv[2].split(',').map(async (id) => {
     const [url, c] = await p.evaluate((e) => { R.advance(); const u = R.render(0.8); const c = JSON.stringify(R.counts()); for (let j = 1; j < e; j++) R.advance(); return [u, c]; }, every);
     fs.writeFileSync(`${dir}/${String(k++).padStart(3, '0')}.jpg`, Buffer.from(url.split(',')[1], 'base64')); console.log(id, (i / 60).toFixed(2), c);
   }
-  const s = await p.evaluate(() => R.sfx().map((e) => `${e.name}@${e.t.toFixed(2)}`)); console.log(id, s.filter((e) => /ram|slam|boom|fire|raise|bow_shot/.test(e)).slice(0, 60).join(' '));
+  const s = await p.evaluate(() => R.sfx().map((e) => `${e.name}@${e.t.toFixed(2)}`)); console.log(id, s.filter((e) => /ram|slam|boom|fire|raise|bow_shot|axe_chop/.test(e)).slice(0, 60).join(' '));
   const cols = Math.min(8, k); execFileSync('ffmpeg', ['-v', 'error', '-y', '-framerate', '1', '-i', `${dir}/%03d.jpg`, '-vf', `scale=270:-1,tile=${cols}x${Math.ceil(k / cols)}`, '-frames:v', '1', `/tmp/sheet_${id}.png`]);
 }));
 await b.close(); process.kill(-srv.pid);

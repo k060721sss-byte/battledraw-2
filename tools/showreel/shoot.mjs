@@ -10,7 +10,7 @@ const srv = spawn('npx', ['vite', '--config', 'tools/showreel/vite.config.js'], 
 await new Promise((r) => setTimeout(r, 2500));
 const b = await chromium.launch();
 // 장면 시작 프레임을 누적 시간에서 반올림 (박자가 밀리지 않게)
-let acc = 0; const plan = SCENES.map((s) => { const f0 = Math.round(acc * 60); acc += s.dur; return { id: s.id, f0, n: Math.round(acc * 60) - f0 }; });
+let acc = 0; const plan = SCENES.map((s) => { const f0 = Math.round(acc * 60); acc += s.dur; return { id: s.id, f0, n: Math.round(acc * 60) - f0, punch: (s.punch || []).map((t) => Math.round(t * 60)) }; });
 const jobs = plan.filter((p) => !only || only.includes(p.id));
 await Promise.all([0, 1, 2, 3].map(async () => {
   while (jobs.length) {

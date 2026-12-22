@@ -86,10 +86,9 @@ AGAIN = HIT + 132   # 끝나기 전 한 번 더 전체를 훑음
 _w = plan[-2]; FREEZE = Image.open(f"{SRC}/{_w['id']}/{_w['n'] - 1:05d}.jpg").convert('RGB')
 SOFT = Image.blend(FREEZE.filter(ImageFilter.GaussianBlur(9)), Image.new('RGB', (W, H), (244, 240, 230)), 0.66)   # 로고 뒤 배경: 흐리고 밝게
 
-# 카메라: 컷은 짧은 줌으로 넘기고, 큰 타격 두 번(고릴라 내려찍기, 바이킹 충돌)에만 줌 펀치
-def meta(k): return json.load(open(f'{SRC}/{k}/meta.json'))['sfx']
-def first(k, name, after=0): return next((round(e['t'] * FPS) for e in meta(k) if e['name'] == name and e['t'] > after), None)
-PUNCH = {'ape': first('ape', 'ape_slam'), 'charge': first('charge', 'axe_chop', 3)}; print('punch', PUNCH)
+# 카메라: 컷은 짧은 줌으로 넘기고, 큰 타격(scenes.js punch)에만 줌 펀치
+PUNCH = {p['id']: p.get('punch', []) for p in plan}   # 장면표의 타격 프레임
+last = lambda k, i: max((h for h in PUNCH[k] if h <= i), default=None)
 def zoom(fr, z, blur=0.0, cy=0.5):   # 가운데로 확대. blur가 있으면 여러 배율을 겹쳐 줌 잔상
     def one(q):
         w, h = W / q, H / q; x, y = (W - w) / 2, (H - h) * cy; return fr.resize((W, H), Image.BILINEAR, box=(x, y, x + w, y + h))
@@ -101,11 +100,11 @@ def camera(fr, p, i, n):
     z, bl, left = 1.0, 0.0, p['n'] - 1 - i
     if n and p is not plan[0] and i < 9: e = np.exp(-i / 2.2); z += 0.10 * e; bl += 0.05 * e   # 들어올 때: 당겨진 채로 시작해 제자리로
     if left < 5 and p is not plan[-2]: e = ((5 - left) / 5) ** 2; z += 0.07 * e; bl += 0.045 * e   # 나갈 때: 살짝 밀고 들어감
-    h = PUNCH.get(p['id'])
-    if h is not None and i >= h: e = np.exp(-(i - h) / 5); z += 0.07 * e; bl += 0.03 * e if i - h < 7 else 0
+    h = last(p['id'], i)
+    if h is not None: e = np.exp(-(i - h) / 5); z += 0.055 * e; bl += 0.03 * e if i - h < 7 else 0
     return zoom(fr, z, bl) if z > 1.001 else fr
 def labels(fr, k, i, left, still):   # 만약에 → 낱말 차례로 톡톡, 컷 직전엔 살짝 떠오르며 사라짐
-    tag, segs = LAB[k]; out = 1 if left >= 6 else left / 6; dy = -26 * (1 - out) ** 2; h = PUNCH.get(k); beat = 0.05 * np.exp(-(i - h) / 5) if h is not None and i >= h else 0
+    tag, segs = LAB[k]; out = 1 if left >= 6 else left / 6; dy = -26 * (1 - out) ** 2; h = last(k, i); beat = 0.05 * np.exp(-(i - h) / 5) if h is not None else 0
     P_ = lambda j: 1.0 if still else (0.0 if j < 0 else pop(j)); A = lambda j: 1.0 if still else min(1, max(0, (j + 1) / 3))
     for q, (im, x) in enumerate(segs):
         j = i - 4 - 5 * q
@@ -156,14 +155,22 @@ S = {}; SAMP = f'{HERE}/../../src/audio/samples'
 G = {'gun': .3, 'grenade_boom': .75, 'ape_slam': 1.0, 'rhino_ram': 1.0, 'dragon_fire': .9, 'soul_raise': .7, 'chicken_peck': .3, 'bow_shot': .5, 'axe_swing': .35, 'axe_chop': .4, 'bite': .5, 'place_viking': 1.1}
 sfx = np.zeros_like(mix); music, mix = mix, sfx
 for q in (0, 1): add(load(f'{SAMP}/place_soldier.mp3'), (END['f0'] + AT[q]) / FPS, 1.0 + 0.2 * q)   # What, If가 놓이는 소리
+LEAD = {'ape_slam': 0.1, 'axe_swing': 0.13}   # 녹음 앞부분에 뜸이 있는 소리는 그만큼 당겨 화면과 맞춤
+def mixk(k, ev):   # 장면마다 주인공 소리만 앞으로
+    if k == 'war': return 0.5
+    if k == 'charge': return {'place_viking': 1, 'axe_chop': 3.2, 'axe_swing': 1.5}.get(ev['name'], 0.25 if ev['name'] in ('ape_slam', 'bite', 'shield_clang') else 0.5)
+    return 1
 for p in plan[:-1]:
+    for h in PUNCH[p['id']]:   # 큰 타격: 음악을 아주 잠깐 낮추고, 도끼에는 묵직한 소리를 겹침
+        t = (p['f0'] + h) / FPS; i0 = round((t - 0.02) * SR); m = round(0.3 * SR); music[i0:i0 + m] *= (0.5 + 0.5 * np.linspace(0, 1, m) ** 2).astype('f4')[:, None]
+        if p['id'] == 'charge': add(load(f'{SAMP}/rhino_ram.mp3'), t - 0.01, 0.7)
     for ev in json.load(open(f"{SRC}/{p['id']}/meta.json"))['sfx']:
         f = f"{SAMP}/{ev['name']}.mp3"
         if not os.path.exists(f): continue
         if f not in S: S[f] = load(f)
         x = S[f]; m = round(((p['f0'] + p['n']) / FPS - p['f0'] / FPS - ev['t'] + 0.35) * SR)   # 장면이 바뀌면 여운만 남기고 자름
         if len(x) > m > 2000: x = x[:m].copy(); q = min(m, SR // 4); x[-q:] *= np.linspace(1, 0, q, dtype='f4')[:, None]
-        add(x, p['f0'] / FPS + ev['t'], ev['gain'] * G.get(ev['name'], .5) * (0.5 if p['id'] == 'war' else 0.6 if p['id'] == 'charge' and ev['name'] != 'place_viking' and ev['t'] < 2 else 1))   # 배치음이 또렷하게 들리도록
+        add(x, p['f0'] / FPS + ev['t'] - LEAD.get(ev['name'], 0), ev['gain'] * G.get(ev['name'], .5) * mixk(p['id'], ev))
 pk = np.abs(mix).max(); print('sfx peak', pk); mix = np.tanh(mix * 0.8) * 0.8
 out = music + mix; out = np.tanh(out * 0.95)[:round(N / FPS * SR)].astype('f4'); out[-SR // 2:] *= np.linspace(1, 0, SR // 2, dtype='f4')[:, None]
 wav = OUT + '.f32'; out.tofile(wav)
