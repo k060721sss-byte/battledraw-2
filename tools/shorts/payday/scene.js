@@ -45,8 +45,86 @@ const pay = (to, dur = 0.7) => { balTo = to; balRate = Math.abs(to - bal) / dur;
 const go = (p) => { phase = p; pt = 0; marks[p] = vt; };
 const alive = (us) => us.filter((u) => u.alive).length;
 const heard = (name, since) => sfx.find((e) => e.name === name && e.t >= since);
-const cam = { x: 190, y: 590, z: 3 };
+const cam = { x: 190, y: 566, z: 3.5 };
 const flag = {};
+
+// ---- 고릴라 연기: 표정(mood) + 팔 들기(cheer) + 폴짝(hop) + 보는 각도(look: 0 옆, 0.7 카메라 쪽) ----
+const act = { mood: '', cheer: 0, cheerTo: 0, hop: 0, look: 0, back: 0, jit: 0 };
+const proto = ape.constructor.prototype;
+function puppet(o) {
+  Object.assign(act, { mood: '', cheerTo: 0, hop: 0, look: 0, back: 0, jit: 0 }, o); act.t0 = vt;
+  if (ape.state !== 'idle') ape.setState('idle');
+  ape.facing = 1; ape.mirror(); ape.gallop = ape.running = false; ape.pounding = false;
+  ape.update = (dt) => {
+    ape.freeze = 0; ape.prevY = ape.y; ape.vx = ape.vy = ape.kx = ape.ky = 0; ape.time += dt; ape.fwd = 0;
+    ape.x -= act.back * dt; ape.prevX = ape.x;
+    ape.view.to(dt, act.look, 9); ape.computePose(dt);
+  };
+}
+const free = () => { delete ape.update; act.mood = ''; act.cheerTo = act.hop = act.jit = 0; ape.target = null; ape.retarget = 0; };
+ape.computePose = function (dt) {
+  proto.computePose.call(this, dt);
+  act.cheer += (act.cheerTo - act.cheer) * (1 - Math.exp(-14 * (dt || DT)));
+  const k = act.cheer; if (k < 0.01) return;
+  const P = this.pose, h = this.H, f = this.facing, R = this.reach * 0.97, w = Math.sin(vt * 17) * 0.13;
+  P.chest.y -= 0.2 * h * k; P.chest.x -= f * 0.13 * h * k; P.chestRot -= f * 0.75 * k; P.hips.y -= 0.03 * h * k;
+  for (const q of ['head', 'shN', 'shF']) { P[q].y -= 0.2 * h * k; P[q].x -= f * 0.15 * h * k; } P.head.y -= 0.05 * h * k; P.head.x -= f * 0.02 * h * k;
+  for (const [H, S, a] of [['handN', P.shN, -Math.PI / 2 - f * (0.55 + w)], ['handF', P.shF, -Math.PI / 2 + f * (0.5 + w)]]) {
+    P[H] = { x: lerp(P[H].x, S.x + Math.cos(a) * R, k), y: lerp(P[H].y, S.y + Math.sin(a) * R, k) };
+  }
+};
+// 카메라 쪽 얼굴: 게임의 얼굴 바탕만 그리고(첫 외곽선에서 멈춤) 웃는 눈·코·입은 새로 그림
+function frontFace(g, P, face) {
+  const h = this.H;
+  g.save();
+  g.stroke = () => { delete g.stroke; g.stroke(); throw frontFace; };
+  try { proto.drawFace.call(this, g, P, face); } catch (e) { if (e !== frontFace) throw e; }
+  delete g.stroke; g.clip();
+  const l = this.onHead(0.15, -0.02, 0.075), r = this.onHead(0.15, -0.02, -0.075), [L, R] = l.x < r.x ? [l, r] : [r, l];
+  g.translate((L.x + R.x) / 2 + 0.012 * h, (L.y + R.y) / 2 + 0.012 * h); g.rotate(Math.atan2(R.y - L.y, R.x - L.x) * 0.45); g.scale(h, h);
+  const joy = act.mood === 'joy'; g.lineCap = g.lineJoin = 'round'; g.strokeStyle = '#1a1a1a';
+  for (const x of [-0.07, 0.07]) {
+    g.fillStyle = 'rgba(214,110,96,.45)'; g.beginPath(); g.ellipse(x * 1.35, 0.065, 0.032, 0.02, 0, 0, 7); g.fill();   // 볼
+    g.lineWidth = 0.036; g.beginPath();
+    if (joy) { g.moveTo(x - 0.04, 0.02); g.quadraticCurveTo(x, -0.055, x + 0.04, 0.02); } else { g.moveTo(x - 0.036, 0); g.quadraticCurveTo(x, 0.04, x + 0.036, 0); }
+    g.stroke();
+  }
+  g.fillStyle = '#6b6158'; g.beginPath(); g.ellipse(0.01, 0.072, 0.05, 0.03, 0, 0, 7); g.fill();
+  g.fillStyle = '#1a1a1a'; for (const x of [-0.008, 0.028]) { g.beginPath(); g.ellipse(x, 0.078, 0.011, 0.009, 0, 0, 7); g.fill(); }
+  g.beginPath();
+  if (joy) {
+    g.moveTo(-0.085, 0.118); g.quadraticCurveTo(0.005, 0.142, 0.095, 0.118); g.quadraticCurveTo(0.085, 0.225, 0.005, 0.225); g.quadraticCurveTo(-0.075, 0.225, -0.085, 0.118); g.closePath();
+    g.fillStyle = '#8e2323'; g.fill(); g.save(); g.clip(); g.fillStyle = '#fff'; g.fillRect(-0.1, 0.1, 0.21, 0.052); g.fillStyle = '#ef8f86'; g.beginPath(); g.ellipse(0.005, 0.225, 0.05, 0.032, 0, 0, 7); g.fill(); g.restore();
+    g.lineWidth = 0.026;
+    g.beginPath(); g.moveTo(-0.085, 0.118); g.quadraticCurveTo(0.005, 0.142, 0.095, 0.118); g.quadraticCurveTo(0.085, 0.225, 0.005, 0.225); g.quadraticCurveTo(-0.075, 0.225, -0.085, 0.118); g.closePath();
+  } else { g.lineWidth = 0.032; g.moveTo(-0.062, 0.135); g.quadraticCurveTo(0.005, 0.195, 0.072, 0.135); }
+  g.stroke(); g.restore();
+}
+ape.drawFace = function (g, P, face) {
+  if ((act.mood === 'joy' || act.mood === 'relief') && this.view.n > 0.4) { frontFace.call(this, g, P, face); return; }
+  proto.drawFace.call(this, g, P, face);
+  const m = act.mood; if (!m || this.view.n < -0.3) return;
+  const h = this.H, at = (x, y, w = 0) => this.onHead(x, y, w), front = this.view.n > 0.4, sides = front ? [-1, 1] : [1];
+  const skin = face; g.lineCap = g.lineJoin = 'round';
+  for (const sd of sides) {   // 눈: 원래 눈을 지우고 다시 그림
+    const e = at(0.15, -0.015, 0.075 * sd), q = 0.036 * h;
+    g.fillStyle = skin; g.beginPath(); g.ellipse(e.x, e.y + 0.004 * h, 0.046 * h, 0.042 * h, 0, 0, 7); g.fill();
+    g.strokeStyle = '#1a1a1a';
+    if (m === 'scared') { g.fillStyle = '#fff'; g.lineWidth = 1.6; g.beginPath(); g.ellipse(e.x, e.y, 0.046 * h, 0.054 * h, 0, 0, 7); g.fill(); g.stroke(); g.fillStyle = '#1a1a1a'; g.beginPath(); g.arc(e.x + 0.008 * h, e.y, 0.013 * h, 0, 7); g.fill(); }
+    else { const up = m === 'joy' ? 1 : -1; g.lineWidth = 2.6; g.beginPath(); g.moveTo(e.x - q, e.y + up * 0.012 * h); g.quadraticCurveTo(e.x, e.y - up * 0.04 * h, e.x + q, e.y + up * 0.012 * h); g.stroke(); }
+  }
+  // 입
+  const a = front ? at(0.22, 0.078, 0.08) : at(0.15, 0.078), b = front ? at(0.22, 0.078, -0.08) : at(0.3, 0.075), cx = (a.x + b.x) / 2, cy = (a.y + b.y) / 2 + 0.018 * h, w = Math.abs(a.x - b.x) / 2;
+  g.fillStyle = skin; g.beginPath(); g.ellipse(cx, cy + 0.008 * h, w * 1.05, 0.036 * h, 0, 0, 7); g.fill();
+  g.strokeStyle = '#1a1a1a'; g.lineWidth = 1.9;
+  if (m === 'joy') {
+    g.beginPath(); g.moveTo(cx - w, cy - 0.012 * h); g.quadraticCurveTo(cx, cy + 0.012 * h, cx + w, cy - 0.012 * h); g.quadraticCurveTo(cx + w * 0.7, cy + 0.058 * h, cx, cy + 0.058 * h); g.quadraticCurveTo(cx - w * 0.7, cy + 0.058 * h, cx - w, cy - 0.012 * h); g.closePath();
+    g.fillStyle = '#8e2323'; g.fill(); g.save(); g.clip(); g.fillStyle = '#fff'; g.fillRect(cx - w, cy - 0.02 * h, 2 * w, 0.036 * h); g.fillStyle = '#ef8f86'; g.beginPath(); g.ellipse(cx, cy + 0.058 * h, w * 0.5, 0.03 * h, 0, 0, 7); g.fill(); g.restore(); g.stroke();
+  } else if (m === 'relief') { g.lineWidth = 2.3; g.beginPath(); g.moveTo(cx - w * 0.75, cy); g.quadraticCurveTo(cx, cy + 0.05 * h, cx + w * 0.75, cy); g.stroke(); }
+  else { g.fillStyle = '#5a1717'; g.beginPath(); g.ellipse(cx, cy + 0.022 * h, w * 0.42, 0.042 * h, 0, 0, 7); g.fill(); g.stroke(); }
+};
+// 식은땀·동전 (화면 좌표로 그림)
+let coins = [];
 
 // 날아가 쓰러지는 연출: 포물선으로 떠서 돌다가 쿵 → 엎어져 떨며 별이 돎 → (rise면) 일어남
 let ko = null, dark = 0, white = 0;
@@ -59,14 +137,21 @@ function knock(o) {
     ape.vx = ape.vy = ape.kx = ape.ky = 0;
     const u = clamp(k.t / k.air), b = clamp((k.t - k.air) / 0.32);
     k.h = 4 * k.up * u * (1 - u) + (u >= 1 ? 4 * k.up * 0.13 * b * (1 - b) : 0);
+    if (k.done) return;
     k.a = k.spin * Math.PI * 2 * u;
     ape.x = k.x0 + k.dx * (1 - (1 - u) ** 1.5) + (u >= 1 && !k.up0 ? Math.sin(k.t * 55) * 0.7 * clamp(1.6 - (k.t - k.air), 0, 1) : 0);
     ape.deathA = 1.45 * clamp(u * 1.5);
     if (u >= 1 && !k.hit) { k.hit = vt; FX.dust(world.particles, ape.x, ape.y, 22, 2); FX.slamRing(world.particles, ape.x, ape.y, 80); world.camera.shake(k.power); boom('fall_heavy', 1.2); boom('ape_slam', 0.9); }
     if (k.hit && k.stars && k.t > k.star) { k.star = k.t + 0.7; FX.stars(world.particles, ape, 58); }
-    if (k.rise && k.t > k.rise) {
-      ape.deathA = 1.45 * (1 - out3((k.t - k.rise) / 0.5));
-      if (k.t > k.rise + 0.5) { ape.deathA = 0; ape.setState('idle'); delete ape.update; ko = null; }
+    k.sw = 0;
+    if (k.rise && k.t > k.rise) {   // 주춤주춤: 일어나다 한 번 주저앉고, 비틀거리며 겨우 섬
+      const v = k.t - k.rise, K = [[0, 1.45], [0.4, 0.75], [0.62, 0.8], [0.85, 1.15], [1.3, 0.35], [1.55, 0.42], [1.9, 0]];
+      let i = 0; while (i < K.length - 2 && v > K[i + 1][0]) i++;
+      const q = clamp((v - K[i][0]) / (K[i + 1][0] - K[i][0]));
+      ape.deathA = lerp(K[i][1], K[i + 1][1], q * q * (3 - 2 * q));
+      k.sw = Math.sin(v * 7) * 0.13 * clamp(v / 0.3) * clamp((2.3 - v) / 0.8); ape.x += Math.sin(v * 7 + 0.6) * 0.35;
+      if (v > 0.85 && !k.s1) { k.s1 = 1; boom('ape_step', 0.9); FX.dust(world.particles, ape.x, ape.y, 4, 0.8); }
+      if (v > 1.9) { ape.deathA = 0; k.done = 1; }
     }
     ape.computePose(dt);
   };
@@ -75,41 +160,51 @@ const mouth = () => { const V = dragon.mouthAt(), h = dragon.H; return [dragon.x
 
 function direct() {
   if (phase === 'in') {
-    if (!flag.land && pt >= 0.2) { flag.land = 1; FX.dust(world.particles, ape.x, ape.y, 16, 1.6); FX.slamRing(world.particles, ape.x, ape.y, 60); world.camera.shake(7); sfx.push({ t: vt, name: 'ape_slam', gain: 1.1 }); }
-    if (!flag.inN && pt >= 0.3) { flag.inN = 1; notify('입금 · 월급', '+2,500,000원', { plus: true, dur: 1.7 }); pay(2504500, 0.6); }
-    if (!flag.inS && pt >= 0.75) { flag.inS = 1; speak('이번 달은 다르다', 1.5); }
-    if (pt > 2.3) { go('chick'); chicks = enter('chicken', [[205, 0], [225, -18], [232, 16], [250, -4], [262, 22], [272, -20], [288, 6]]); }
+    if (!flag.p0) { flag.p0 = 1; puppet({ mood: 'joy', cheerTo: 1, look: 0.72 }); ape.update(DT); }
+    if (!flag.land && pt >= 0.2) { flag.land = 1; act.hop = 1; act.t0 = vt; FX.dust(world.particles, ape.x, ape.y, 16, 1.6); FX.slamRing(world.particles, ape.x, ape.y, 60); world.camera.shake(7); boom('ape_slam', 1.1);
+      for (let i = 0; i < 26; i++) coins.push({ t: vt, x: (Math.random() - 0.5) * 60, vx: (Math.random() - 0.5) * 330, vy: -260 - Math.random() * 260, s: 5 + Math.random() * 3, p: Math.random() * 6 }); }
+    if (!flag.inN && pt >= 0.3) { flag.inN = 1; notify('입금 · 월급', '+2,500,000원', { plus: true, dur: 2 }); pay(2504500, 0.6); speak('월급이다!!', 1.1); }
+    if (!flag.inS && pt >= 1.5) { flag.inS = 1; speak('이번 달은 다르다', 1.2); }
+    if (pt > 2.75) { free(); go('chick'); chicks = enter('chicken', [[205, 0], [225, -18], [232, 16], [250, -4], [262, 22], [272, -20], [288, 6]]); }
   } else if (phase === 'chick') {
     ape.hp = ape.maxHp;
     if (!flag.c1 && (heard('ape_slam', marks.chick) || pt > 1.6)) { flag.c1 = 1; notify('출금 · 커피값 7잔', '-38,500원'); pay(2466000); }
     if (!flag.c2 && flag.c1 && vt > note.t0 + 0.7) { flag.c2 = 1; speak('커피값쯤이야', 1.5); }
     speed = pt > 3 ? 1.6 : 1;
-    if ((alive(chicks) === 0 && pt > 3.2) || pt > 4.3) { speed = 1; go('dog'); clock = '09:01'; dogs = enter('dog', [[-215, 0], [-240, -20], [-248, 20]]); }
+    if ((alive(chicks) === 0 && pt > 3) || pt > 4) { speed = 1; go('dog'); clock = '09:01'; dogs = enter('dog', [[-215, 0], [-240, -20], [-248, 20]]); }
   } else if (phase === 'dog') {
     ape.hp = ape.maxHp;
     if (!flag.d1 && (heard('bite', marks.dog) || pt > 1.6)) { flag.d1 = 1; notify('출금 · 배달비 3건', '-76,000원'); pay(2390000); }
     if (!flag.d2 && flag.d1 && vt > note.t0 + 0.7) { flag.d2 = 1; speak('배달비도 뭐', 1.4); }
     speed = pt > 3 ? 1.6 : 1;
-    if ((alive(dogs) === 0 && pt > 2.6) || pt > 3.4) { speed = 1; go('rhino'); clock = '09:02'; rhino = enter('rhino', [[330, -4]])[0];
-      rhino.def = { ...rhino.def, stopMass: 99, hornSlow: 1, sideSlow: 1, chargeMax: 30, overrun: 30, chargeSpeed: 330, chargeAccel: 620, aimTime: 0.55 };
-      const b = world.spawn('dummy', -499, ape.y, 0); b.draw = b.drawShadow = () => {}; b.takeHit = () => {}; }
+    if ((alive(dogs) === 0 && pt > 2.6) || pt > 3.2) { speed = 1; go('rhino'); enter('dog', []); puppet({ mood: 'relief', look: 0.72 }); speak('휴… 다 막았다', 1.5, 0.15); }
   } else if (phase === 'rhino') {
     ape.hp = ape.maxHp;
-    if (!flag.r1) { if (ape.state !== 'hit') ape.stun(9); ape.facing = 1; }
-    if (!flag.r1 && heard('rhino_ram', marks.rhino)) {
-      flag.r1 = vt; slow = vt + 0.75; world.camera.shake(16); white = 0.55; boom('ape_slam', 1.2); boom('bash', 1.2);
+    if (!rhino && pt > 0.45) { clock = '09:02';
+      for (const u of dogs) if (world.units.includes(u)) { FX.dust(world.particles, u.x, u.y, 5, 0.8); drop1(u); }   // 앞을 가리지 않게 치움
+      rhino = enter('rhino', [[330, 0]])[0];
+      rhino.def = { ...rhino.def, stopMass: 99, hornSlow: 1, sideSlow: 1, chargeMax: 30, overrun: 30, chargeSpeed: 330, chargeAccel: 620, aimTime: 0.55 };
+      const b = world.spawn('dummy', -499, ape.y, 0); b.draw = b.drawShadow = () => {}; b.takeHit = () => {}; }
+    // 부딪히기 직전에야 돌아봄 → 정면으로 받힘
+    if (rhino && !flag.r0 && rhino.x - ape.x < 215 && Math.abs(rhino.vx) > 60) { flag.r0 = 1; puppet({ mood: 'scared', look: 0 }); }
+    if (!flag.r1 && flag.r0 && rhino.x - ape.x < 113) {   // 뿔이 얼굴에 닿는 순간
+      boom('rhino_ram', 1.2);
+      flag.r1 = marks.ram = vt; act.mood = ''; slow = vt + 0.75; world.camera.shake(16); white = 0.55; boom('ape_slam', 1.2); boom('bash', 1.2);
       FX.impact(world.particles, ape.x + 20, ape.y + 1, 40, 4); FX.dust(world.particles, ape.x, ape.y, 16, 1.8);
-      knock({ dx: -120, up: 125, spin: -1, air: 0.95, rise: 2.6, power: 11, stars: true });
+      knock({ dx: -120, up: 125, spin: -1, air: 0.95, rise: 2.2, power: 11, stars: true });
       notify('출금 · 월세', '-700,000원', { dur: 2.8 }); pay(1690000, 0.9);
     }
     speed = vt < slow ? 0.22 : 1;
     if (rhino && here(rhino) && flag.r1 && sx(rhino.x) < -260) drop1(rhino);   // 그대로 달려 화면 밖으로
     if (ko && ko.hit && !flag.r2 && vt > ko.hit + 0.35) { flag.r2 = 1; speak('월세… 너무 아파', 1.6); }
-    if (flag.r1 && !ko) { go('dragon'); clock = '09:03'; drop1(rhino); dragon = enter('dragon', [[480, 4]])[0];
-      dragon.def = { ...dragon.def, fireMin: 0.6, biteRange: 0.1, tailR: 0, landDist: 5, fire: { ...dragon.def.fire, windup: 0.6, rate: 620, knock: 0, damage: 0.01 } }; dragon.flyCD = 0; dragon.fireCD = 99; }
+    // 겨우 일어섰는데… 뭔가 온다
+    if (ko && ko.done) { ko = null; ape.soulOut = true; go('dragon'); clock = '09:03'; drop1(rhino); puppet({ mood: 'scared', look: 0, back: 5, jit: 1, hop: 0.6 }); speak('저… 저게 뭐지…?', 1.9, 0.15); boom('rhino_charge', 1); world.camera.shake(3); }
   } else if (phase === 'dragon') {
-    if (!flag.g0) { flag.g0 = 1; speak('설마… 카드값?', 1.5, 0.7); }
-    if (!ko) { ape.hp = ape.maxHp; if (ape.state !== 'hit') ape.stun(9); ape.facing = 1; }
+    ape.hp = ape.maxHp;
+    if (!dragon && pt > 0.75) { dragon = enter('dragon', [[500, 4]])[0];
+      dragon.def = { ...dragon.def, fireMin: 0.6, biteRange: 0.1, tailR: 0, landDist: 5, fire: { ...dragon.def.fire, windup: 0.6, rate: 620, knock: 0, damage: 0.01 } }; dragon.flyCD = 0; dragon.fireCD = 99; }
+    if (pt > 1.6 && !flag.g0) { flag.g0 = 1; act.back = 0; }
+    if (!dragon) return;
     // 1) 날아와 쿵 내려앉음
     if (!flag.g4 && dragon.alt < 2 && Math.abs(dragon.x - ape.x) < 330) { flag.g4 = vt; world.camera.shake(13); FX.dust(world.particles, dragon.x, dragon.y, 24, 2.4); boom('fall_heavy', 1.2); dragon.flyCD = 99; }
     if (flag.g4 && !flag.g5 && vt > flag.g4 + 0.25) { flag.g5 = vt; dragon.fireCD = 0; dragon.cooldown = 0; }
@@ -123,7 +218,7 @@ function direct() {
       world.camera.shake(7); ape.char = clamp((vt - flag.g1) / 1.3); ape.x = Math.max(ape.x - 14 * DT, -480);
       // 4) 폭발하며 날아감
       if (vt > flag.g1 + 1.45) {
-        flag.g2 = vt; marks.dead = vt; slow = vt + 0.7; white = 1; world.camera.shake(26);
+        flag.g2 = vt; marks.dead = vt; slow = vt + 0.7; white = 1; act.mood = ''; act.jit = 0; world.camera.shake(26);
         FX.explosion(world.particles, ape.x, ape.y, 150); FX.explosion(world.particles, ape.x + 30, ape.y - 6, 90); boom('grenade_boom', 1.3); boom('rhino_ram', 1);
         dragon.setState('recover'); dragon.fireCD = 99; dragon.def = { ...dragon.def, fireMax: 0 };
         knock({ dx: -170, up: 190, spin: -2, air: 1.25, power: 18, burn: 3 });
@@ -132,8 +227,9 @@ function direct() {
     if (flag.g2) { speed = vt < slow ? 0.25 : 1; dark = Math.max(0, dark - DT / 0.6); }
     if (ko && ko.hit && !flag.g3 && vt > ko.hit + 0.4) { flag.g3 = vt; stamp.t0 = vt; boom('place_ape', 0.9); }
     if (flag.g3 && vt > flag.g3 + 1.25) { hold(dragon); dark = 0; ape.update = () => {}; ape.burnT = 0; go('sub'); marks.quiet = vt;
-      bait = world.spawn('dummy', ape.x + 40, ape.y + 20, 0); bait.draw = bait.drawShadow = () => {}; bait.takeHit = () => {};
-      sub = world.spawn('chicken', ape.x + 165, ape.y + 22, 1); sub.colorIdx = 0; }
+      bait = world.spawn('dummy', ape.x + 66, ape.y + 5, 0); bait.draw = bait.drawShadow = () => {}; bait.takeHit = () => {};
+      sub = world.spawn('chicken', ape.x + 190, ape.y + 6, 1); sub.colorIdx = 0; sub.slotT = sub.target = bait; sub.engaged = true;
+      bait.x = ape.x + 88 - (sub.def.range * sub.H + sub.radius + bait.radius); bait.prevX = bait.x; bait.y = sub.y; }
   } else if (phase === 'sub') {
     const p = heard('chicken_peck', marks.sub);
     if (!flag.s1 && (p && vt > p.t + 0.25)) { flag.s1 = vt; notify('결제 실패 · 구독료 14,900원', '잔액 부족', { bad: true, dur: 9, sub: '내일 다시 결제할게요' }); shakeBal = vt; }
@@ -149,6 +245,7 @@ function tick() {
   while (acc >= 1) {
     acc -= 1;
     const pw = wait.particles; world.update(DT);
+    if (sub) { const lx = ape.x + 86; if (sub.x < lx) { sub.x = lx; sub.prevX = Math.max(sub.prevX, lx); sub.vx = Math.max(0, sub.vx); } sub.y = clamp(sub.y, ape.y + 1, ape.y + 9); }   // 닭이 고릴라 몸을 뚫고 들어가지 않게
     wait.particles = { update() {}, spawn: (...a) => pw.spawn?.(...a), pool: pw.pool }; wait.camera = { update() {}, shake() {} };
     wait.update(DT); wait.particles = pw; wait.camera = world.camera;
   }
@@ -157,15 +254,15 @@ function tick() {
   if (dragon) for (const p of dragon.flames) if (!p.big) { p.big = 1; p.size *= 1.75; if (p.vis) p.vis.size *= 1.75; }
   // 카메라: 주인공을 따라가되 부드럽게
   const foe = phase === 'chick' ? chicks : phase === 'dog' ? dogs : phase === 'rhino' ? [rhino] : phase === 'dragon' ? [dragon] : [];
-  let tx = 190, ty = 590, z = 3;
+  let tx = 190, ty = 566, z = 3.5;
   if (phase !== 'in') {
     const near = foe.filter((u) => u && u.alive && here(u) && Math.abs(u.x - ape.x) < (phase === 'dragon' ? 460 : 330)), n = near.length;
     const fx = n ? near.reduce((a, u) => a + u.x, 0) / n : ape.x, fy = n ? near.reduce((a, u) => a + u.y, 0) / n : ape.y;
     const w = flag.g3 ? 0 : flag.g2 ? 0.25 : phase === 'dragon' ? 0.5 : flag.r1 && phase === 'rhino' ? 0 : 0.35;
     tx = lerp(ape.x, fx, w); ty = lerp(ape.y, fy, w) - 50;
-    z = phase === 'dragon' ? (flag.g3 ? 3.2 : flag.g2 ? 2.2 : flag.g1 ? 2.05 : dark > 0 ? 2.35 : 2.0) : phase === 'rhino' ? (flag.r1 && !flag.r2 ? 2.4 : 2.7) : 2.9;
+    z = phase === 'dragon' ? (flag.g3 ? 3.2 : flag.g2 ? 2.2 : flag.g1 ? 2.05 : dark > 0 ? 2.35 : dragon && dragon.x - ape.x < 430 ? 2.0 : 3.6) : phase === 'rhino' ? (flag.r1 && !flag.r2 ? 2.4 : rhino && !flag.r1 ? 2.6 : 3.2) : 2.9;
   }
-  if (phase === 'sub' || phase === 'end') { z = 4.1; tx = ape.x + 14; ty = ape.y - 6; }
+  if (phase === 'sub' || phase === 'end') { z = 3.9; tx = ape.x + 34; ty = ape.y - 6; }
   const k = 1 - Math.exp(-(phase === 'in' ? 6 : 4) * DT);
   cam.x += (tx - cam.x) * k; cam.y += (ty - cam.y) * k; cam.z += (z - cam.z) * k;
 }
@@ -210,6 +307,7 @@ function tag(txt, wx, wy, main, a = 1) {
   ctx.save(); ctx.globalAlpha = a; rr(x - w / 2, y - h / 2, w, h, 16); ctx.fillStyle = main ? YEL : '#fff'; ctx.fill(); ctx.lineWidth = 4; ctx.strokeStyle = INK; ctx.stroke();
   text(txt, x, y + 2, s, 'P8', INK); ctx.restore();
 }
+const hopY = () => { if (!act.hop) return 0; const t = vt - act.t0; return act.hop >= 1 ? Math.abs(Math.sin(t * 7.5)) * 13 : t < 0.28 ? Math.sin(t / 0.28 * Math.PI) * 20 : 0; };
 const here = (u) => world.units.includes(u) || wait.units.includes(u);
 const grp = (us, up) => { const l = us.filter((u) => u && u.alive && here(u)); if (!l.length) return null; return [l.reduce((s, u) => s + u.x, 0) / l.length, Math.min(...l.map((u) => u.y)) - up]; };
 function render() {
@@ -220,9 +318,9 @@ function render() {
   const drop = vt < 0.2 && phase === 'in' ? (1 - (vt / 0.2) ** 2) * 75 : 0;
   // 고릴라: 흰 외곽선으로 강조. 코뿔소 장면에선 코뿔소에 가리지 않게 맨 위에 그림
   const top = phase === 'rhino', body = (g, a) => {
-    og.setTransform(1, 0, 0, 1, 0, 0); og.clearRect(0, 0, W, H); og.setTransform(g.getTransform()); og.translate(0, -drop - (ko ? ko.h : 0)); if (ko && ko.a) { og.translate(ape.x, ape.y - 32); og.rotate(ko.a); og.translate(-ape.x, 32 - ape.y); } og.lineCap = og.lineJoin = 'round';
+    og.setTransform(1, 0, 0, 1, 0, 0); og.clearRect(0, 0, W, H); og.setTransform(g.getTransform()); og.translate(9 * act.cheer + (act.jit ? Math.sin(vt * 70) * 0.9 * act.jit : 0), -drop - (ko ? ko.h : 0) - hopY()); if (ko && ko.sw) { og.translate(ape.x, ape.y); og.rotate(ko.sw); og.translate(-ape.x, -ape.y); } if (ko && ko.a) { og.translate(ape.x, ape.y - 32); og.rotate(ko.a); og.translate(-ape.x, 32 - ape.y); } og.lineCap = og.lineJoin = 'round';
     ape.constructor.prototype.draw.call(ape, og, a);
-    const px = sx(ape.x), py = sy(ape.y - (ko ? ko.h : 0)) + (ko ? 60 : 0), R = 260 * (z / 2.4), o = 4, bx = Math.max(0, px - R) | 0, by = Math.max(0, py - 1.7 * R) | 0, bw = Math.min(W - bx, 2 * R) | 0, bh = Math.min(H - by, 2.2 * R) | 0;
+    const px = sx(ape.x), py = sy(ape.y - (ko ? ko.h : 0) - hopY()) + (ko ? 60 : 0), R = 260 * (z / 2.4), o = 4, bx = Math.max(0, px - R) | 0, by = Math.max(0, py - 1.7 * R) | 0, bw = Math.min(W - bx, 2 * R) | 0, bh = Math.min(H - by, 2.2 * R) | 0;
     g.save(); g.setTransform(1, 0, 0, 1, 0, 0); g.filter = `drop-shadow(${o}px 0 0 #fff) drop-shadow(-${o}px 0 0 #fff) drop-shadow(0 ${o}px 0 #fff) drop-shadow(0 -${o}px 0 #fff)`;
     g.drawImage(oc, bx, by, bw, bh, bx, by, bw, bh); g.restore();
   };
@@ -245,18 +343,27 @@ function render() {
   const quiet = phase === 'sub' || phase === 'end';
   let p;
   if (!quiet) {
-    if (dragon && here(dragon)) tag('카드값', dragon.x + 50, dragon.y - 78 - (dragon.alt || 0)); 
+    if (dragon && here(dragon)) tag(flag.g1 ? '카드값' : '???', dragon.x + 50, dragon.y - 78 - (dragon.alt || 0)); 
     if ((p = grp([rhino], 82))) tag('월세', ...p);
     if ((p = grp(dogs, 48))) tag('배달비', ...p);
     if ((p = grp(chicks, 40))) tag('커피값', ...p);
   }
-  if (ape.alive) tag('월급', ape.x, ape.y - 112 - drop, true);
+  if (ape.alive) tag('월급', ape.x, ape.y - 112 - drop - 26 * act.cheer, true);
   else if (!ko || ko.hit) tag('월급', ape.x, ape.y - (ko && ko.stars ? 84 : 62), true);
-  if (sub) tag('구독료', sub.x + 38, sub.y - 8);
+  if (sub) tag('구독료', sub.x + 8, sub.y - 45);
+  for (const c of coins) {
+    const t = vt - c.t; if (t > 1.7) continue;
+    const X = sx(190 + c.x + c.vx * t), Y = sy(610 + c.vy * t + 430 * t * t), R = c.s * cam.z, q = Math.abs(Math.cos(t * 7 + c.p));
+    ctx.save(); ctx.globalAlpha = clamp((1.7 - t) / 0.3); ctx.translate(X, Y); ctx.scale(Math.max(0.12, q), 1);
+    ctx.beginPath(); ctx.arc(0, 0, R, 0, 7); ctx.fillStyle = '#ffcf3a'; ctx.fill(); ctx.lineWidth = 4; ctx.strokeStyle = INK; ctx.stroke(); text('₩', 0, 2, R * 1.2, 'P9', '#9a6a00'); ctx.restore();
+  }
+  if (act.mood === 'scared' && ape.alive && !flag.g1) {   // 식은땀
+    for (let i = 0; i < 3; i++) { const t = (vt * 1.3 + i / 3) % 1, X = sx(ape.x - 2 - i * 9 - t * 9), Y = sy(ape.y - 76 - Math.sin(t * 3.1) * 13 + t * 14); ctx.save(); ctx.globalAlpha = 1 - t; ctx.fillStyle = '#6cc4ee'; ctx.strokeStyle = INK; ctx.lineWidth = 3; ctx.beginPath(); ctx.ellipse(X, Y, 9, 14, 0.5, 0, 7); ctx.fill(); ctx.stroke(); ctx.restore(); }
+  }
   // 말풍선
   if (vt >= say.t0 && vt < say.t1 && (ape.alive || ko)) {
     const k = out3((vt - say.t0) / 0.13), s = 60, w = wid(say.txt, s, 'P9') + 64, h = 108;
-    const x = clamp(sx(ape.x) + 40, w / 2 + 30, W - w / 2 - 30), y = Math.max(640, sy(ape.y - 112) - 125);
+    const x = clamp(sx(ape.x) + 40, w / 2 + 30, W - w / 2 - 30), y = Math.max(640, sy(ape.y - 112 - 26 * act.cheer) - 125);
     ctx.save(); ctx.translate(x, y + 54); ctx.scale(k, k); ctx.translate(-x, -y - 54);
     ctx.fillStyle = '#fff'; ctx.strokeStyle = INK; ctx.lineWidth = 5;
     const ax = clamp(sx(ape.x), x - w / 2 + 40, x + w / 2 - 70);
@@ -298,6 +405,12 @@ function hud() {
     text(note.amt, cx + 166, cy + 120, 76, 'P9', col, { align: 'left' });
     if (note.sub) text(note.sub, cx + 166, cy + 188, 44, 'P8', INK, { align: 'left' });
     ctx.restore();
+  }
+  // 카드값 딱!
+  if (flag.g1 && !flag.g2 && phase === 'dragon') {
+    const t = vt - flag.g1, k = out3(t / 0.16), q = lerp(2.4, 1, k), j = Math.max(0, 1 - t / 0.7) * 12;
+    ctx.save(); ctx.translate(540 + Math.sin(vt * 83) * j, 660 + Math.cos(vt * 71) * j); ctx.rotate(-0.06); ctx.scale(q, q); ctx.globalAlpha = k;
+    text('카드값', 0, 0, 210, 'P9', '#fff', { sw: 12, stroke: '#1c1c1f' }); ctx.restore();
   }
   // 전사 도장
   if (vt >= stamp.t0 && phase === 'dragon') {

@@ -36,7 +36,7 @@ def bar(t0, root, big, minor):
         if big: add(music, t + beat / 2, kick(), .35)
 i = 0; t = .2
 while t < quiet:
-    danger = t > mk['rhino'] - .1
+    danger = t > mk['ram'] - .1
     prog = [38, 38, 34, 33] if danger else [41, 41, 46, 36]   # 앞: 밝게 / 카드값부터: 어둡게
     bar(t, prog[i % 4], danger, danger); t += 4 * beat; i += 1
 # 음악이 멈추고: 낮게 떨어지는 세 음
