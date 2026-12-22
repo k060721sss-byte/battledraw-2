@@ -196,7 +196,7 @@ function metal(dst, { base, dur, gain = 0.3, t = 0, ratios = [1, 2.41, 3.83, 5.2
 }
 
 // ---------- 소리 목록 ----------
-const PLACE_PITCH = { chicken: 900, ape: 330, soldier: 620, tanker: 440, viking: 400, dummy: 520, dragon: 230 };
+const PLACE_PITCH = { chicken: 900, ape: 330, soldier: 620, tanker: 440, viking: 400, dummy: 520, dragon: 230, ballista: 360 };
 export function place(type, x) {
   if (!gate('place', 2, 0.04)) return;
   if (sample('place_' + type, x) || (type === 'viking' && sample('place_tanker', x)) || sample('place', x)) return;
@@ -283,6 +283,30 @@ export function gunshot(x) {
   noise(d, { f0: 4000, f1: 900, ftype: 'bandpass', q: 0.7, dur: 0.11, gain: 0.7, a: 0.001 });
   noise(d, { f0: 8000, ftype: 'highpass', dur: 0.03, gain: 0.35, a: 0.001 });
   tone(d, { f0: 180, f1: 60, dur: 0.07, gain: 0.5, a: 0.001 });
+}
+
+// 대형 석궁: 시위 퉁 + 나무 몸통 쿵 (낮고 둔탁하게) / 시위 감기 딸깍 / 화살 박힘
+export function bowShot(x) {
+  if (!gate('bow', 3, 0.06)) return;
+  if (sample('bow_shot', x)) return;
+  const d = out(x, 0.9);
+  tone(d, { f0: 150, f1: 62, dur: 0.22, type: 'triangle', gain: 0.8, a: 0.002 });
+  tone(d, { f0: 320, f1: 190, dur: 0.1, type: 'triangle', gain: 0.25, a: 0.002 });
+  noise(d, { f0: 1100, f1: 260, dur: 0.16, gain: 0.5 });
+}
+export function crankClick(x) {
+  if (!gate('crank', 2, 0.09)) return;
+  if (sample('bow_crank', x, 0.6)) return;
+  const d = out(x, 0.22);
+  tone(d, { f0: 300, f1: 210, dur: 0.035, type: 'triangle', gain: 0.4, a: 0.002 });
+  noise(d, { f0: 900, ftype: 'bandpass', q: 1.5, dur: 0.02, gain: 0.3 });
+}
+export function boltHit(x) {
+  if (!gate('bolthit', 3, 0.05)) return;
+  if (sample('bolt_hit', x)) return;
+  const d = out(x, 0.55);
+  tone(d, { f0: 130, f1: 60, dur: 0.1, gain: 0.6, a: 0.002 });
+  noise(d, { f0: 800, f1: 220, dur: 0.07, gain: 0.45 });
 }
 
 // 몸에 맞는 소리는 넣지 않음(유닛별 공격 소리로 대신, 탱커 방패는 shieldClang/shieldPing)

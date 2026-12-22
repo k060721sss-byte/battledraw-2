@@ -72,6 +72,38 @@ export const DEFS = {
       wood: '#9a6438', metal: '#3d3d42',
     },
   },
+  ballista: {
+    fireResist: 0.4,
+    name: '대형 석궁병',
+    ranged: true,
+    height: 60,          // 병사 키 (솔져와 같음). 석궁 크기는 Ballista.js의 CS
+    hp: 70,
+    mass: 2,             // 병사 + 석궁
+    speed: 20,           // px/s 석궁을 밀 때 (아주 느림)
+    accel: 60,
+    decel: 160,
+    radius: 0.55,        // ×H, 석궁까지 포함한 몸 반경
+    range: 25,           // ×H, 극원거리 (솔져 12.3의 약 2배)
+    turnRate: 1.5,       // rad/s 석궁을 돌리는 속도
+    damage: 95,          // 솔져·들개는 한 방, 바이킹은 두 방
+    knock: 340,
+    boltSpeed: 1500,     // px/s
+    windup: 0.55,        // 겨누기 (끝 0.12초는 방향 고정)
+    strike: 0.3,         // 발사 반동
+    reload: 3.4,         // 시위를 감고 화살을 얹는 시간
+    braveR: 4.5,         // ×H, 겁이 나도 적이 이 안에 들어와야 석궁을 버림
+    throwK: 330,         // 이보다 세게 맞으면 석궁에서 튕겨 나감
+    foot: {              // 석궁을 두고 내렸을 때 (공포·불·코뿔소 돌진)
+      mass: 1, radius: 0.3, speed: 52, accel: 300, decel: 400,
+      punch: 9, punchCD: 0.7, punchR: 0.45,
+    },
+    spring: { f: 3.0, z: 0.55 },
+    colors: {
+      coat: '#c09a4a', coatFar: '#96773a', pants: '#625a50', pantsFar: '#4b453d',
+      skin: '#efc49c', skinFar: '#d2a77f', hat: '#8d949b', boot: '#3a3330', belt: '#4a3a2a',
+      wood: '#9a6438', woodFar: '#744a29', bow: '#6b4a33', bowFar: '#50372a', iron: '#5a5e64', string: '#efe6cf',
+    },
+  },
   tanker: {
     fireMode: 'shield',  // 불이 날아오는 쪽 방패가 막고 방패만 달궈짐 → 너무 뜨거우면 버리고 도망 (열 게이지는 안 보임)
     name: '방패병',
