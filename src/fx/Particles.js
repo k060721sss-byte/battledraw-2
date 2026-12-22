@@ -49,7 +49,7 @@ export class Particles {
           p.z = 0;
           if (Math.abs(p.vz) > 40) { p.vz = -p.vz * p.bounce; p.rotVel *= 0.6; }
           else p.vz = 0;
-          p.vx *= 0.6; p.vy *= 0.6;
+          p.vx *= p.landK; p.vy *= p.landK;   // 땅에 닿을 때 남는 수평 속도 (불은 땅을 타고 더 번짐)
         }
         if (p.z === 0 && p.vz === 0) { p.vx *= Math.exp(-6 * dt); p.vy *= Math.exp(-6 * dt); p.rotVel *= Math.exp(-6 * dt); }
       }
@@ -60,6 +60,6 @@ export class Particles {
 }
 const DEFAULTS = {
   x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, maxLife: 1, size: 4, sizeVel: 0,
-  color: '#ccc', alpha: 1, rot: 0, rotVel: 0, kind: 'dust', gravity: 0, bounce: 0.35, drag: 0, layer: 'top',
+  color: '#ccc', alpha: 1, rot: 0, rotVel: 0, kind: 'dust', gravity: 0, bounce: 0.35, drag: 0, layer: 'top', landK: 0.6,
   owner: null, src: null,
 };
