@@ -440,7 +440,7 @@ export class Chicken extends Unit {
 }
 
 // 닭이 아주 많을 때(CHICK_MANY마리 이상): 모양이 같은 그림자·링·날개를 한 번만 그려 두고 이미지로 찍음. 선 그리기보다 훨씬 가벼움
-export const CHICK_MANY = 150;
+export const CHICK_MANY = 70;
 const STAMPS = new Map();
 // (0,0)을 가운데로 가로 ±w, 세로 ±h 범위를 fn으로 그린 이미지. 지금 화면 배율에 맞춰 선명하게
 function stamp(ctx, key, w, h, fn) {
