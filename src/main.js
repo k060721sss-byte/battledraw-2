@@ -36,7 +36,7 @@ function resize() {
   const si = safeInsets();
   const mobile = window.matchMedia('(max-width: 700px), (max-height: 500px)').matches;
   // 모바일은 화면이 작으니 여백을 줄여 배치 영역을 넓게 (가로로 눕히면 위쪽을 조금 더)
-  const top = (mobile ? (SH < 500 ? 98 : 110) : 110) + si.top, bottom = (mobile ? 62 : 90) + si.bottom, side = mobile ? 16 : 30;
+  const top = (mobile ? (SH < 500 ? 98 : 110) : 110) + si.top, bottom = (mobile ? (SW <= 520 ? 88 : 62) : 90) + si.bottom, side = mobile ? 16 : 30;
   natural = { x0: (side + si.left) / ZOOM, y0: top / ZOOM, x1: W - (side + si.right) / ZOOM, y1: H - bottom / ZOOM };
   applyArena();
 }
