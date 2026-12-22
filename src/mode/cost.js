@@ -61,7 +61,8 @@ export function createCost(world, { toggleEl, barEl, paletteEl, teams, onToggle 
     gauges.forEach((g, i) => {
       const left = mode.left(i), hide = mode.hidden === i;
       g.num.textContent = hide ? '?' : left;
-      const k = `translateY(${hide ? 0 : (1 - left / COST_MAX) * 100}%)`;
+      // 다 썼으면(0) 윗면 물결(::before)까지 병 밖으로 완전히 내려보냄
+      const k = hide ? 'translateY(0)' : left <= 0 ? 'translateY(calc(100% + 12px))' : `translateY(${(1 - left / COST_MAX) * 100}%)`;
       g.fill.style.transform = k; g.lag.style.transform = k;
       if (!hide && left < last[i]) spend(g);
       last[i] = left;
