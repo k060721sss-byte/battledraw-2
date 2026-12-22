@@ -43,7 +43,7 @@ const drawRaw = dragon.draw.bind(dragon);
 dragon.draw = (g, al) => {
   const T = g.getTransform();
   og.setTransform(1, 0, 0, 1, 0, 0); og.clearRect(0, 0, VW, VH); og.setTransform(T);
-  drawRaw(og, al);
+  const fl = dragon.flash; dragon.flash = 0; drawRaw(og, al); dragon.flash = fl;   // 쪼일 때 하얗게 깜빡이는 효과는 영상에서 뺌
   g.save(); g.setTransform(1, 0, 0, 1, 0, 0);
   const o = 3;
   g.filter = `drop-shadow(${o}px 0 0 #fff) drop-shadow(-${o}px 0 0 #fff) drop-shadow(0 ${o}px 0 #fff) drop-shadow(0 -${o}px 0 #fff)`;

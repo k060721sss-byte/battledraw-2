@@ -312,6 +312,7 @@ def main():
                 for (st, du) in shakes:
                     if 0 <= t - st < du:
                         k = 1 - (t - st) / du; ox = math.sin(t * 90) * 18 * k; oy = math.cos(t * 77) * 14 * k
+                if ox or oy: z = max(z, 1.045)   # 흔들릴 때 화면 밖(검은 테두리)이 안 보이게
                 if z != 1 or ox or oy:
                     w2, h2 = int(W / z), int(H / z)
                     x0, y0 = int((W - w2) / 2 - ox), int((H - h2) / 2 - oy)
