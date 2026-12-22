@@ -86,6 +86,7 @@ export const DEFS = {
     range: 25,           // ×H, 극원거리 (솔져 12.3의 약 2배)
     turnRate: 1.5,       // rad/s 석궁을 돌리는 속도
     damage: 9,           // 한 발 (관통 없음). 고릴라·코뿔소엔 core/Matchup.js에서 더 약하게
+    far: { from: 8, min: 0.3 },   // 멀리 쏠수록 약해짐: from ×H까지는 그대로, 최대 사거리(range)에서 min배 (넓은 PC 화면에서 너무 세지 않게)
     shieldChip: 0.13,    // 방패에 막힌 화살 한 발이 내는 금 (방패는 금 3~5에서 부서짐 → 약 25~40발)
     knock: 40,
     boltSpeed: 1150,     // px/s
@@ -351,7 +352,7 @@ export const DEFS = {
     name: '닭',
     swarm: true,
     look: 2,             // 외형 시안 번호 (1 = 날렵, 2 = 통통)
-    height: 19,          // 등 높이 (볏까지 약 1.7배). 한 번 배치에 5마리
+    height: 19,          // 등 높이 (볏까지 약 1.7배). 한 번 배치에 7마리
     hp: 10,              // 한 방
     mass: 0.3,
     speed: 60,

@@ -42,7 +42,7 @@ const BETA = 0.55;
 const SPRITES = new Map(), CACHE_MIN = 40, BX0 = 1.3, BX1 = 1.9, BY0 = 2.4, BY1 = 0.6;
 const LEG = [{ root: [-.02, -.45], home: -.02, off: 0 }, { root: [.1, -.45], home: .1, off: 0.5 }];
 
-// 닭: 아주 작고 약하고 빠름(체력 한 방, 약한 쪼기). 한 번 배치에 5마리, 접근해서 쪼기만 함. 죽으면 깃털만 흩날림.
+// 닭: 아주 작고 약하고 빠름(체력 한 방, 약한 쪼기). 한 번 배치에 7마리, 접근해서 쪼기만 함. 죽으면 깃털만 흩날림.
 export class Chicken extends Unit {
   constructor(world, x, y) {
     super(world, 'chicken', x, y);

@@ -79,7 +79,7 @@ export class World {
   place(type, x, y) {
     if (type !== 'dog' && type !== 'chicken') return [this.spawn(type, x, y)];
     const H = type === 'dog' ? 31 : 19, out = [];
-    const slots = type === 'dog' ? [[0.5, 0], [-0.6, -0.55], [-0.6, 0.55]] : [[0.9, 0], [0.2, -1.2], [0.2, 1.2], [-0.9, -0.6], [-0.9, 0.6]];
+    const slots = type === 'dog' ? [[0.5, 0], [-0.6, -0.55], [-0.6, 0.55]] : [[0, 0], [1.4, 0], [0.7, -1.2], [0.7, 1.2], [-0.7, -1.2], [-0.7, 1.2], [-1.4, 0]];
     const j = DEFS[type].personal ? 0.15 * H : 0;   // 닭: 살짝 흩뿌림 (겹친 닭은 resolveOverlap이 옆으로 밀어냄)
     for (const [dx, dy] of slots) {
       const px = x + dx * H + (Math.random() - 0.5) * 2 * j, py = Math.max(this.bounds.y0, Math.min(this.bounds.y1, y + dy * H + (Math.random() - 0.5) * 2 * j));

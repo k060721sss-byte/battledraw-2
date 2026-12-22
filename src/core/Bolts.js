@@ -8,6 +8,11 @@ const rnd = (a, b) => a + Math.random() * (b - a);
 const YK = 1.4;             // 위아래 간격 보정 (바닥이 비스듬히 보이는 만큼)
 const HITS = [];
 const H0 = (o) => o.H ?? 48;
+// 날아온 거리에 따른 피해 배수 (defs의 far)
+function farK(b) {
+  const d = b.src.def, H = d.height, k = (b.gone / H - d.far.from) / (d.range - d.far.from);
+  return 1 - (1 - d.far.min) * Math.max(0, Math.min(1, k));
+}
 
 // 대형 석궁 화살: 유도 없이 곧게 날아가 처음 닿은 적에게 꽂힘 (아군은 그냥 지나감 → 방패병 뒤에서 쏠 수 있음)
 export class Bolts {
@@ -55,7 +60,7 @@ export class Bolts {
     const w = this.world;
     b.dead = true;
     const hp0 = o.hp;
-    o.takeHit(b.dmg * matchup('ballista', o.type) * rnd(0.88, 1.12), b.ux, b.uy, b.knock, true);
+    o.takeHit(b.dmg * farK(b) * matchup('ballista', o.type) * rnd(0.88, 1.12), b.ux, b.uy, b.knock, true);
     if (o.hp === hp0) return;                        // 피했거나 비껴감 (들개·나는 드래곤): 맞은 자국 없음
     const blocked = o.shieldOn && o.blocked;
     if (blocked && o.shieldHits != null) o.shieldHits += b.src.def.shieldChip;   // 많이 박히면 방패가 부서짐
