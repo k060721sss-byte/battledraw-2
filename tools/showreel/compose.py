@@ -148,7 +148,9 @@ def add(x, t, g):
 def cut(a, z, fi=0.004, fo=0.03):
     x = b[round(a * SR):round(z * SR)].copy(); k = round(fi * SR); x[:k] *= np.linspace(0, 1, k, dtype='f4')[:, None]; k = round(fo * SR); x[-k:] *= np.linspace(1, 0, k, dtype='f4')[:, None]; return x
 MG = 0.62; tl = END['f0'] / FPS
-add(cut(14.13, 14.13 + tl + 0.12, fo=0.12), 0, MG)
+# 전면전이 음악보다 긴 만큼(4박) 전면전 시작 직전 한 마디를 되풀이함. 이음매는 15ms 겹쳐 넘김
+BEAT = 0.52232; tw = 36 * BEAT; EXT = 4 * BEAT; X = 0.015
+add(cut(14.13, 14.13 + tw + X, fo=X), 0, MG); add(cut(14.13 + tw - EXT, 14.13 + tl - EXT + 0.12, fi=X, fo=0.12), tw, MG)
 seg = b[round(39.3 * SR):round(40.3 * SR)]; e = np.abs(seg).max(1); on = 39.3 + np.argmax(e > 0.35 * e.max()) / SR
 add(cut(on - 0.01, min(on + 4.2, len(b) / SR), fo=1.2), tl + HIT / FPS - 0.01, MG * 1.15)
 S = {}; SAMP = f'{HERE}/../../src/audio/samples'

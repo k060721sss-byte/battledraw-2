@@ -39,6 +39,8 @@ const arrive = (u, gap, rem, base, lo = 0.7, hi = 2.2) => { if (rem > 0.03) u.va
 const HIT3 = [7 * B, 7.5 * B, 8 * B];   // 바이킹 셋의 도끼가 차례로 꽂히는 시각 (퍽·퍽·퍽)
 const BOMBS = [[3.5, 130, -75], [4.5, 60, 85], [5.25, 150, -70], [6, 40, 95]];   // [터지는 박자, 바이킹 앞쪽 거리, 위아래]
 
+export const WAR_EXT = 4;   // 전면전을 음악보다 더 길게: 이만큼(박) 음악 한 마디를 되풀이함
+
 export const SCENES = [
   // 0~4박: 고릴라 1 vs 닭 200. 1박·3박에 내려찍기 두 방
   { id: 'ape', seed: 1, dur: 4 * B, warm: 1.5, punch: [B, 3 * B], speed: slow([[B, 0.4, 0.16], [3 * B, 0.3, 0.3]]),
@@ -137,25 +139,27 @@ export const SCENES = [
   // 27~36박: 인간 덱 vs 동물 덱. 동물 떼와 함께 달리다 → 4박에 인간 진영을 들이받고 → 카메라가 빠지며 전체 전장
   { id: 'deck', seed: 1, dur: 9 * B, warm: 1.2, punch: [4 * B], speed: slow([[4 * B, 0.25, 0.5]]),
     setup(w, { rnd }) {
-      const o = { g: -9, T: gAt(this.speed, 4 * B), run: [] };
+      const o = { g: -9, T: gAt(this.speed, 4 * B), run: [], big: [] };
       block(w, 'tanker', 1330, 1500, 1, 15, 60, 92, 0, rnd); block(w, 'soldier', 1190, 1500, 3, 20, 50, 68, 0, rnd);
       block(w, 'grenadier', 1125, 1500, 1, 11, 50, 120, 0, rnd); block(w, 'ballista', 1030, 1500, 1, 7, 60, 190, 0, rnd);
       const add = (us, k) => { for (const u of us) { tough(u, k); u.neverFlee = true; o.run.push(u); u.gap = u.x - 2000; } };
-      add(block(w, 'rhino', 2000, 1500, 1, 6, 60, 225, 1, rnd), 6); add(block(w, 'ape', 2030, 1610, 1, 5, 60, 225, 1, rnd), 6);
-      add(block(w, 'dog', 2010, 1500, 3, 20, 80, 66, 1, rnd), 5); const c = block(w, 'chicken', 2090, 1500, 6, 36, 34, 36, 1, rnd); noBlack(c); add(c, 2);
+      // 선두는 코뿔소·고릴라 (화면 가운데), 들개와 닭은 그 뒤를 따라옴
+      for (let i = 0; i < 9; i++) { const y = 1500 + (i - 4) * 145; o.big.push(w.spawn('rhino', 2000 + (i % 2) * 26, y, 1)); if (i < 8) o.big.push(w.spawn('ape', 1985 + (i % 2) * 34, y + 72, 1)); }
+      add(o.big, 6);
+      add(block(w, 'dog', 2150, 1500, 3, 20, 70, 66, 1, rnd), 5); const c = block(w, 'chicken', 2190, 1500, 6, 36, 34, 36, 1, rnd); noBlack(c); add(c, 2);
       block(w, 'dog', 2500, 1500, 3, 20, 90, 66, 1, rnd); block(w, 'ape', 2560, 1500, 1, 7, 60, 190, 1, rnd); noBlack(block(w, 'chicken', 2450, 1500, 5, 34, 40, 38, 1, rnd));   // 뒤따라오는 둘째 물결
       return o;
     },
     tick(w, o, g) {
       o.g = g; const SP = { rhino: 240, ape: 160, dog: 200, chicken: 130 };
-      for (const u of o.run) if (g < o.T) arrive(u, u.x - 1385 - u.gap * 0.6, o.T - g, SP[u.type], 0.5, 2.4); else u.variance.speed = 1;
+      for (const u of o.run) if (g < o.T) arrive(u, u.x - 1385 - u.gap * 0.85, o.T - g, SP[u.type], 0.5, 2.4); else u.variance.speed = 1;
     },
     cam(t, w, o) {
-      const L = o.run.filter((u) => u.type === 'rhino'), ax = L.reduce((a, u) => a + u.x, 0) / L.length, k = key(t, [[0, 0], [4 * B + 0.4, 0], [7.5 * B, 1]]);
-      const f = follow(o, Math.max(1400, ax - 65) + (1400 - Math.max(1400, ax - 65)) * k, 1490, 0.2);
-      return { x: f.cx, y: f.cy, z: key(t, [[0, 2.5], [4 * B - 0.02, 2.8], [4 * B + 0.07, 3.1], [4 * B + 0.5, 3.0], [8 * B, 1.5], [9 * B, 1.45]]), r: key(t, [[0, 0.03], [4 * B, 0.02], [8 * B, 0]]) }; } },
-  // 36~41.87박: 전부 다
-  { id: 'war', seed: 1, dur: 36.0 - 14.13 - 36 * B, warm: 2.6, bounds: { x0: 0, y0: 0, x1: 3000, y1: 4000 },
+      const L = o.big, ax = L.reduce((a, u) => a + u.x, 0) / L.length, k = key(t, [[0, 0], [4 * B + 0.4, 0], [7.5 * B, 1]]);
+      const f = follow(o, Math.max(1400, ax - 30) + (1400 - Math.max(1400, ax - 30)) * k, 1490, 0.2);
+      return { x: f.cx, y: f.cy, z: key(t, [[0, 2.8], [4 * B - 0.02, 3.1], [4 * B + 0.07, 3.35], [4 * B + 0.5, 3.2], [8 * B, 1.5], [9 * B, 1.45]]), r: key(t, [[0, 0.03], [4 * B, 0.02], [8 * B, 0]]) }; } },
+  // 36~45.87박: 전부 다
+  { id: 'war', seed: 1, dur: 36.0 - 14.13 - 36 * B + WAR_EXT * B, warm: 2.2, bounds: { x0: 0, y0: 0, x1: 3000, y1: 4000 },
     setup(w, { rnd }) {
       for (const s of [0, 1]) {
         const X = (d) => 1500 + (s ? d : -d);
@@ -164,5 +168,5 @@ export const SCENES = [
         col('ape', 540, 8, 250); col('rhino', 620, 7, 290); col('grenadier', 580, 12, 170); col('soulmage', 690, 5, 400); col('dragon', 760, 4, 520);
       }
     },
-    cam(t) { return { x: 1500, y: 2000, z: key(t, [[0, 2.5], [2.8, 0.98], [3.1, 0.95]]), r: key(t, [[0, 0.08], [2.8, 0]]) }; } },
+    cam(t) { return { x: key(t, [[0, 1470], [2.3, 1530], [4.6, 1500]]), y: key(t, [[0, 1700], [2.3, 2180], [4.6, 2000]]), z: key(t, [[0, 2.5], [2.1, 2.1], [4.8, 0.98], [5.2, 0.95]]), r: key(t, [[0, 0.06], [2.3, -0.03], [4.6, 0]]) }; } },   // 전선을 훑고 내려가다 뒤로 쭉 빠짐
 ];
