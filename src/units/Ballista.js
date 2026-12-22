@@ -27,12 +27,12 @@ const G = {
   wr: 0.25 * CS, ws: 0.25 * CS,       // 바퀴 반지름, 좌우 간격
   z: 0.52 * CS, back: -0.44 * CS, front: 0.6 * CS,   // 몸대 높이·뒤끝·앞끝
   bowF: 0.48 * CS, nock1: -0.16 * CS, // 활 붙는 곳, 다 당긴 시위 위치
-  boltL: 0.78 * CS,
+  boltL: 0.56 * CS, magF: 0.04 * CS,  // 화살 길이, 탄창 자리
 };
 const MAN = -0.74;                    // 병사가 서는 자리 (석궁 중심에서 뒤로)
 const FOOT = Object.assign(Object.create(DEFS.ballista), DEFS.ballista.foot);
 
-// 대형 석궁병: 바퀴 달린 석궁을 느리게 밀고, 돌려서 겨눈 뒤 굵은 화살로 한 줄을 꿰뚫음. 쏘고 나면 시위를 감아 다시 장전.
+// 대형 석궁병: 바퀴 달린 석궁을 느리게 밀고, 돌려서 겨눈 뒤 탄창 한 통을 연발로 쏟아부음. 다 쏘면 탄창을 갈아 끼움.
 //  무섭거나 불붙거나 코뿔소가 달려들면 석궁을 두고 도망쳤다가, 안전해지면 돌아와 다시 잡음
 export class Ballista extends Unit {
   constructor(world, x, y) {
@@ -43,7 +43,7 @@ export class Ballista extends Unit {
     this.pitch = 0;
     this.manned = true;
     // 석궁: 잡고 있는 동안은 유닛 위치를 따라다니고, 두고 내리면 제자리에 남음
-    this.cart = { x, y, px: x, py: y, kx: 0, ky: 0, heading: this.heading, roll: rnd(0, 6), wind: 1, bolt: 1, hop: new Spring(3.2, 0.35), kick: new Spring(4, 0.45), alpha: 1, wreck: 0,
+    this.cart = { x, y, px: x, py: y, kx: 0, ky: 0, heading: this.heading, roll: rnd(0, 6), wind: 1, ammo: this.def.mag, mag: 1, hop: new Spring(3.2, 0.35), kick: new Spring(4, 0.45), alpha: 1, wreck: 0,
       draw: (ctx, a) => this.drawCart(ctx, lerp(this.cart.px, this.cart.x, a), lerp(this.cart.py, this.cart.y, a)) };
     this.looseCart = null;                          // 두고 내린 석궁 (World.render가 따로 y 정렬해서 그림)
     this.mo = { x: 0, y: 0 };                       // 병사 위치 - 유닛 위치
@@ -60,9 +60,8 @@ export class Ballista extends Unit {
     this.sLean = new Spring(s.f, 0.7);
     this.sHead = new Spring(s.f * 1.5, 0.45);
     this.sPush = new Spring(s.f, 0.9);
-    this.crankA = 0;
+    this.cover = false; this.coverT = 0;
     this.cooldown = rnd(0.2, 0.9);
-    this.shot = null;
     this.punchT = 0; this.punchCD = 0;
     initMorale(this);
     this.deathA = 0; this.deathV = 0; this.ghosted = false; this.landed = false; this.hasHat = true;
@@ -95,10 +94,11 @@ export class Ballista extends Unit {
 
     this.retarget -= dt; this.cooldown -= dt; this.punchCD -= dt;
     if (this.punchT > 0) this.punchT -= dt;
+    if ((this.coverT -= dt) <= 0) { this.coverT = 0.3; this.cover = this.covered(); }
     const scared = this.state !== 'hit' && updateMorale(this, dt, fdir);
     const duck = this.state !== 'hit' && dodge(this, dt, dgo);
-    // 겁이 나도 적이 코앞(braveR)까지 오기 전엔, 그리고 이미 겨눈 한 발은 쏘고 나서 석궁을 버림. 불·코뿔소 돌진은 바로
-    const close = scared && this.state !== 'windup' && this.mScan.near2 < (d0.braveR * this.H) ** 2;
+    // 겁이 나도 적이 코앞(braveR, 방패병이 엄호하면 더 가까이)까지 오기 전엔 석궁을 안 버림. 불·코뿔소 돌진은 바로
+    const close = scared && this.state !== 'windup' && this.mScan.near2 < ((this.cover ? d0.coverBrave : d0.braveR) * this.H) ** 2;
     if (this.manned && (close || duck || this.burnT > 0)) this.leave();
     else if (this.manned) this.fleeing = false;
     if (this.manned) this.updateManned(dt); else this.updateFoot(dt, scared, duck);
@@ -121,50 +121,50 @@ export class Ballista extends Unit {
   }
   manAt() { return { x: this.x + this.mo.x, y: this.y + this.mo.y }; }
 
-  // --- 석궁을 잡고 있을 때: 장전 → 겨누기 → 발사, 사거리 밖이면 조금씩 밀고 감 ---
+  // --- 석궁을 잡고 있을 때: 겨누기 → 연발 → 탄창 교체, 사거리 밖이면 조금씩 밀고 감 ---
   updateManned(dt) {
     const d = this.def, H = this.H, C = this.cart;
-    const free = this.state !== 'hit' && this.state !== 'strike';
-    if (this.state !== 'windup' && (this.retarget <= 0 || (this.target && !this.target.alive))) { this.retarget = 0.5; this.target = this.pickTarget(); }
-    if (this.state === 'windup' && this.target && !this.target.alive && this.stateTime < d.windup - 0.12) {   // 겨누던 적이 죽음: 다른 적으로
-      this.target = this.pickTarget();
-      this.setState('idle');
-    }
+    const firing = this.state === 'strike', free = this.state !== 'hit' && !firing;
+    if (this.retarget <= 0 || (this.target && !this.target.alive)) { this.retarget = firing ? 0.3 : 0.5; this.target = this.pickTarget(); }
     const t = this.target && this.target.alive ? this.target : null;
-    const ready = C.wind >= 1 && C.bolt >= 1;
+    if (!t && C.ammo > 0 && C.ammo < d.mag * 0.5) C.ammo = 0;   // 싸움이 끝나면 반 넘게 쓴 탄창은 미리 갈아 둠
+    const ready = C.ammo > 0;
     let dvx = 0, dvy = 0, far = false;
-    if (t && free) {
+    if (t && this.state !== 'hit') {
       const a = this.aimAt(t);
       const R = d.range * H, dist = Math.hypot(t.x - this.x, (t.y - this.y) * 1.2);
       far = dist > (this.pushing ? R * 0.95 : R);
-      const lock = this.state === 'windup' && this.stateTime >= d.windup - 0.12;   // 쏘기 직전엔 방향 고정
-      if (!lock) {
-        const da = wrap(a.h - this.heading);
-        this.heading = wrap(this.heading + clamp(da, -d.turnRate * dt, d.turnRate * dt));
-        this.pitch += clamp(a.p - this.pitch, -dt, dt);
-        this.off = Math.abs(da);
-      }
-      if (ready && far && this.off < 0.4) {
+      // 연발 중에도 석궁을 돌리며 훑음 (장전 중엔 다음 목표 쪽으로 미리 돌려 둠)
+      const da = wrap(a.h - this.heading);
+      this.heading = wrap(this.heading + clamp(da, -d.turnRate * dt, d.turnRate * dt));
+      this.pitch += clamp(a.p - this.pitch, -dt, dt);
+      this.off = Math.abs(da);
+      if (free && ready && far && this.off < 0.4) {
         const l = Math.hypot(t.x - this.x, t.y - this.y) || 1, s = d.speed * this.variance.speed;
         dvx = (t.x - this.x) / l * s; dvy = (t.y - this.y) / l * s;
       }
-      if (this.state === 'windup' && !lock && this.off > 0.35) this.setState('idle');     // 너무 빨리 지나가 버린 적은 다시 돌려 겨눔
-      else if (this.state !== 'windup' && ready && !far && this.cooldown <= 0 && this.off < 0.05) this.setState('windup');
+      if (this.state === 'windup' && this.off > 0.35) this.setState('idle');     // 너무 빨리 지나가 버린 적은 다시 돌려 겨눔
+      else if (free && this.state !== 'windup' && ready && !far && this.cooldown <= 0 && this.off < 0.08) this.setState('windup');
     }
     this.pushing = far && ready && free;
-    if (this.state === 'windup' && this.stateTime >= d.windup) { this.fire(); this.setState('strike'); }
-    else if (this.state === 'strike' && this.stateTime >= d.strike) this.setState('crank');
-    // 장전: 시위 감기(앞 80%) → 화살 얹기
-    if (free && !ready) {
-      this.setStateKeep('crank');
-      const k = dt / d.reload / this.variance.cooldown;
-      if (C.wind < 1) {
-        C.wind = Math.min(1, C.wind + k / 0.8);
-        const a0 = this.crankA; this.crankA += dt * 7.5;
-        if (Math.floor(a0 / 2.1) !== Math.floor(this.crankA / 2.1)) SFX.crankClick(this.x);
-      } else C.bolt = Math.min(1, C.bolt + k / 0.2);
-      if (C.wind >= 1 && C.bolt >= 1) { this.setState('idle'); this.cooldown = 0.15; }
-    } else if (free && this.state !== 'windup') this.setStateKeep(this.pushing ? 'move' : 'idle');
+    if (this.state === 'windup' && (!t || far)) this.setState('idle');
+    if (this.state === 'windup' && this.stateTime >= d.windup) { this.setState('strike'); this.shotT = 0; }
+    if (this.state === 'strike') {
+      this.shotT -= dt;
+      C.wind = Math.min(1, C.wind + dt / (d.interval * 0.8));
+      if (!t || far || !ready) this.setState('idle');
+      else if (this.off > 0.3) { if ((this.waitT = (this.waitT || 0) + dt) > 0.6) this.setState('idle'); }   // 다음 적 쪽으로 돌리는 동안은 쉼
+      else { this.waitT = 0; if (this.shotT <= 0) { this.shotT += d.interval; this.shotT = Math.max(0, this.shotT); this.fire(); } }
+    }
+    // 빈 탄창 갈기: 빈 통을 떼고(앞 45%) 새 통을 얹어 끼움
+    if (this.state !== 'hit' && this.state !== 'strike' && C.ammo <= 0) {
+      if (this.state !== 'crank') { this.setState('crank'); if (C.mag >= 1) { C.mag = 0; this.dropMag(); } }
+      const m0 = C.mag;
+      C.mag = Math.min(1, C.mag + dt / (d.reload * this.variance.cooldown * (this.cover ? d.coverReload : 1)));
+      C.wind = Math.min(1, C.wind + dt * 1.2);
+      if (m0 < 0.9 && C.mag >= 0.9) { SFX.crankClick(this.x); C.hop.impulse(0.8); }
+      if (C.mag >= 1) { C.ammo = d.mag; this.setState('idle'); this.cooldown = 0.1; }
+    } else if (free && this.state !== 'windup' && this.state !== 'strike') this.setStateKeep(this.pushing ? 'move' : 'idle');
 
     separation(this, this.world.grid, sep);
     dvx += sep.x * d.speed; dvy += sep.y * d.speed;
@@ -181,7 +181,7 @@ export class Ballista extends Unit {
     if (this.state !== 'hit') {
       const near = t && Math.hypot(t.x - this.x, (t.y - this.y) * 1.4) < touchR(this, t) + d.punchR * H && !((t.alt || 0) > 14);
       if (duck) { dvx = dgo.x * dgo.sp; dvy = dgo.y * dgo.sp; }
-      else if (scared) {
+      else if (scared && !(!(this.burnT > 0) && t && t.def.speed <= 36 && Math.hypot(t.x - C.x, t.y - C.y) > 3 * H && Math.hypot(t.x - this.x, t.y - this.y) > 1.5 * H)) {   // 느린 적(방패병)을 따돌렸으면 겁나도 석궁으로 돌아가 다시 쏨
         const sh = shelter(this, fdir);
         if (sh && sh.safe && !(this.burnT > 0)) look = t ? Math.sign(t.x - this.x) : 0;   // 방패병 뒤에 숨어 기다림
         else { dvx = (sh ? sh.x : fdir.x) * s * MORALE.fleeSpeed; dvy = (sh ? sh.y : fdir.y) * s * MORALE.fleeSpeed; }
@@ -225,7 +225,7 @@ export class Ballista extends Unit {
     const wx = this.x + this.mo.x, wy = this.y + this.mo.y, sx = this.x - this.prevX, sy = this.y - this.prevY;
     C.x = this.x; C.y = this.y; C.px = this.prevX; C.py = this.prevY; C.heading = this.heading; C.kx = this.kx * 0.3; C.ky = this.ky * 0.3;
     this.manned = false; this.looseCart = C;
-    this.def = FOOT; this.pushing = false; this.shot = null;
+    this.def = FOOT; this.pushing = false;
     this.x = clamp(wx, b.x0, b.x1); this.y = clamp(wy, b.y0, b.y1);
     this.prevX = this.x - sx; this.prevY = this.y - sy;
     this.mo.x = wx - this.x; this.mo.y = wy - this.y;
@@ -244,9 +244,17 @@ export class Ballista extends Unit {
     this.setState('idle');
   }
 
-  // 화살이 가장 많이 꿰뚫을 줄을 고름. 코앞까지 온 적은 먼저, 많이 돌려야 하는 적은 나중
+  // 팀전: 방패 든 아군 방패병이 곁에 있나
+  covered() {
+    if (this.team == null) return false;
+    const r = DEFS.ballista.coverR * this.H;
+    for (const o of this.world.ofType('tanker')) if (o.alive && o.team === this.team && o.shieldOn && Math.hypot(o.x - this.x, o.y - this.y) < r) return true;
+    return false;
+  }
+
+  // 목표 고르기: 가까운 적 먼저. 방패에 막히는 적은 나중, 아군 방패병이 막아선 적은 먼저(집중 사격), 많이 돌려야 하는 적은 나중
   pickTarget() {
-    const d = this.def, H = this.H, R = d.range * H, F = this._foes || (this._foes = []);
+    const d = DEFS.ballista, H = this.H, R = d.range * H, F = this._foes || (this._foes = []);
     F.length = 0;
     for (const o of this.world.units) {
       if (!o.alive || !isFoe(this, o)) continue;
@@ -256,24 +264,23 @@ export class Ballista extends Unit {
     if (!F.length) return null;
     F.sort((p, q) => p.l - q.l || p.o.id - q.o.id);
     if (F[0].l > R) return F[0].o;
+    const wall = (e) => e.o.shieldOn && e.o.facing * e.dx < 0;
+    const mates = this.team == null ? null : this.world.ofType('tanker');
     let best = F[0].o, bs = -1e9;
-    const n = Math.min(F.length, 14), stepN = Math.max(1, Math.floor(F.length / 14));   // 많으면 고르게 14곳만 따져 봄
+    const n = Math.min(F.length, 16);
     for (let j = 0; j < n; j++) {
-      const c = F[j < 5 ? j : Math.min(F.length - 1, j * stepN)];
+      const c = F[j];
       if (c.l > R) break;
-      const ux = c.dx / c.l, uy = c.dy / c.l, ca = (c.o.alt || 0) > 14;
-      let sum = 0, pow = 1;
-      for (const e of F) {
-        if (((e.o.alt || 0) > 14) !== ca) continue;
-        const al = e.dx * ux + e.dy * uy;
-        if (al < 0 || Math.abs(-e.dx * uy + e.dy * ux) > e.o.radius * 0.85 + 4) continue;
-        const guard = e.o.shieldOn && e.o.facing * e.dx < 0;
-        sum += Math.min(d.damage * Math.max(0.45, pow) * (guard ? 0.5 : 1), e.o.hp + 15);
-        pow -= guard ? 1 : (e.o.def.mass ?? 1) * 0.13;
-        if (pow <= 0.02) break;
+      const ux = c.dx / c.l, uy = c.dy / c.l, air = (c.o.alt || 0) > 14;
+      let block = wall(c) ? 90 : 0;
+      if (!air && !block) for (let i = 0; i < j; i++) {   // 앞에서 방패병이 가로막고 있나
+        const e = F[i], al = e.dx * ux + e.dy * uy;
+        if (al > 0 && al < c.l && wall(e) && Math.abs(-e.dx * uy + e.dy * ux) < e.o.radius * 0.85 + 4) { block = 80; break; }
       }
+      let held = 0;
+      if (mates) for (const m of mates) if (m.alive && m.team === this.team && m.shieldOn && Math.hypot(m.x - c.o.x, m.y - c.o.y) < touchR(m, c.o) + 0.8 * H) { held = 45; break; }
       const turn = Math.abs(wrap(Math.atan2(c.o.y - this.y, (c.o.x - this.x) * K) - this.heading));
-      const sc = sum - turn * 22 - c.l / H * 1.5 + (c.l < 5 * H ? 70 * (1 - c.l / (5 * H)) + 20 : 0) + (c.o === this.target ? 12 : 0);
+      const sc = held - block - turn * 30 - c.l / H * 5 + (c.l < 4 * H ? 80 * (1 - c.l / (4 * H)) : 0) + (c.o === this.target ? 18 : 0);
       if (sc > bs) { bs = sc; best = c.o; }
     }
     return best;
@@ -282,7 +289,7 @@ export class Ballista extends Unit {
   // 목표가 갈 자리를 내다보고 방향(바닥)·위아래 각도를 구함
   aimAt(t) {
     const d = this.def, H = this.H, a = this._aim || (this._aim = { h: 0, p: 0, x: 0, y: 0, z: 0 });
-    const lead = Math.hypot(t.x - this.x, t.y - this.y) / d.boltSpeed + (this.state === 'windup' ? Math.max(0.12, d.windup - this.stateTime) : 0.12);
+    const lead = Math.hypot(t.x - this.x, t.y - this.y) / d.boltSpeed + 0.03;
     const b = this.world.bounds;
     a.x = clamp(t.x + (t.vx || 0) * lead, b.x0, b.x1); a.y = clamp(t.y + (t.vy || 0) * lead, b.y0, b.y1);
     a.z = (t.alt || 0) + (t.H ?? 48) * 0.5;
@@ -294,7 +301,8 @@ export class Ballista extends Unit {
 
   fire() {
     const d = this.def, H = this.H, w = this.world, C = this.cart, t = this.target;
-    const c = Math.cos(this.heading), s = Math.sin(this.heading) * K, l = Math.hypot(c, s) || 1, ux = c / l, uy = s / l;
+    const hd = this.heading + rnd(-1, 1) * d.spread;
+    const c = Math.cos(hd), s = Math.sin(hd) * K, l = Math.hypot(c, s) || 1, ux = c / l, uy = s / l;
     const air = !!t && (t.alt || 0) > 14;
     const gx = Math.cos(this.pitch) * (G.nock1 + G.boltL) * H * l;     // 화살촉까지 바닥 거리
     const z0 = G.z * H + Math.sin(this.pitch) * (G.nock1 + G.boltL) * H;
@@ -302,11 +310,17 @@ export class Ballista extends Unit {
     const tz = t ? (air ? z0 + Math.tan(this.pitch) * td / l : Math.min(this._aim.z, z0)) : z0;
     w.bolts.fire({ src: this, cx: this.x, cy: this.y, x: this.x + ux * gx, y: this.y + uy * gx, z: z0, ux, uy, tz, td, air,
       dist: d.range * H * 1.1, dmg: d.damage, knock: d.knock, speed: d.boltSpeed, len: G.boltL * H * Math.max(0.6, l) });
-    C.wind = 0; C.bolt = 0; this.crankA = 0;
-    C.kick.impulse(-7); C.hop.impulse(1.6); this.sLean.impulse(-1.6);
-    this.kx -= ux * 45; this.ky -= uy * 45;                              // 반동으로 살짝 뒤로 구름
-    FX.dust(w.particles, this.x - ux * 0.1 * H, this.y + 4, 4, 0.6);
+    C.wind = 0; C.ammo--;
+    C.kick.impulse(-2.6); C.hop.impulse(0.45); this.sLean.impulse(-0.35);
+    this.kx -= ux * 5; this.ky -= uy * 5;                              // 반동으로 조금씩 뒤로 밀림
+    if (C.ammo % 4 === 0) FX.dust(w.particles, this.x - ux * 0.1 * H, this.y + 4, 1, 0.5);
     SFX.bowShot(this.x);
+  }
+  // 빈 탄창이 옆으로 떨어짐
+  dropMag() {
+    const H = this.H, s = Math.cos(this.heading) >= 0 ? 1 : -1;
+    this.world.particles.spawn({ kind: 'custom', drawFn: drawMagProp, x: this.x, y: this.y + 0.2 * H, z: 0.75 * H, vx: -s * rnd(20, 50), vy: rnd(12, 26), vz: rnd(60, 100), gravity: 700, bounce: 0.3,
+      rot: 0, rotVel: -s * rnd(4, 8), maxLife: 2.2, size: H, layer: 'ground', colors: this.def.colors });
   }
 
   punch(t) {
@@ -436,14 +450,13 @@ export class Ballista extends Unit {
   computePose(dt) {
     const H = this.H, P = this.P, L = this.L, f = this.mf, dying = this.state === 'dying';
     const sp = Math.hypot(this.mv.x, this.mv.y), move = dying ? 0 : clamp(sp / 60, 0, 1);
-    const on = this.manned && !dying, crank = on && this.state === 'crank', aim = on && this.state === 'windup';
+    const on = this.manned && !dying, crank = on && this.state === 'crank', fire = on && this.state === 'strike', aim = fire || (on && this.state === 'windup');
     const push = this.sPush.update(dt, on && (this.pushing || sp > 14) && !crank ? 1 : 0);
-    const cr = crank && this.cart.wind < 1;
-    const ca = this.crankA;
-    const leanT = on ? 0.1 + push * 0.24 + (aim ? 0.2 : 0) + (cr ? 0.12 + Math.sin(ca) * 0.09 : 0) : move * 0.16 + (this.fleeing ? 0.14 : 0) + (this.punchT > 0 ? 0.2 : 0);
+    const mg = this.cart.mag, pump = fire ? Math.sin(Math.PI * this.cart.wind) : 0;   // 한 발마다 손잡이를 앞뒤로 당김
+    const leanT = on ? 0.1 + push * 0.24 + (aim ? 0.2 : 0) + (crank ? 0.08 + 0.1 * Math.sin(Math.PI * mg) : 0) - pump * 0.05 : move * 0.16 + (this.fleeing ? 0.14 : 0) + (this.punchT > 0 ? 0.2 : 0);
     const lean = this.sLean.update(dt, leanT), bob = this.sBob.update(dt, 0);
     let lift = 0; for (const l of this.gait.limbs) lift = Math.max(lift, l.lift);
-    let hipY = -0.42 * H + 0.015 * H * move + bob * 0.03 - lift * 0.12 + (aim ? 0.02 * H : 0) + (cr ? (0.02 + 0.02 * Math.cos(ca)) * H : 0);
+    let hipY = -0.42 * H + 0.015 * H * move + bob * 0.03 - lift * 0.12 + (aim ? 0.02 * H : 0);
     if (dying) hipY += Math.min(1, this.stateTime / 0.15) * 0.07 * H;
     P.hip = { x: 0.01 * H, y: hipY };
     const sl = Math.sin(lean), cl = Math.cos(lean), tl = 0.27 * H;
@@ -458,14 +471,12 @@ export class Ballista extends Unit {
     if (on) {
       const at = (ff, s, z) => { const q = this.pt(ff, s, z, {}, true); return { x: (q.x - this.mo.x) * f, y: q.y - this.mo.y }; };
       const nearS = Math.cos(this.heading) >= 0 ? 1 : -1;
-      if (cr) {
-        const a = -ca;
-        hN = at(G.back + 0.05 + Math.cos(a) * 0.075, 0.1 * nearS, 0.02 + Math.sin(a) * 0.075);
-        hF = at(G.back + 0.05 - Math.cos(a) * 0.075, -0.1 * nearS, 0.02 - Math.sin(a) * 0.075);
-      } else if (crank) {   // 화살 얹기: 허리춤에서 들어 올려 홈에 내려놓음
-        const k = this.cart.bolt;
-        hN = at(G.back + 0.1 + 0.08 * k, 0.05 * nearS, 0.05 + 0.2 * Math.sin(Math.PI * k));
-        hF = at(G.back + 0.02, -0.1 * nearS, 0.0);
+      if (crank) {   // 새 탄창을 옆에서 들어 올려 몸대 위에 끼움
+        const k = clamp((mg - 0.35) / 0.55, 0, 1), up = 0.22 + 0.22 * Math.sin(Math.PI * k);
+        const fx = lerp(G.back - 0.1, G.magF - 0.14, k), z = mg < 0.35 ? lerp(0.2, -0.1, mg / 0.35) : lerp(-0.05, up, Math.min(1, k * 3));
+        hN = at(fx, 0.08 * nearS, z); hF = at(fx + 0.04, -0.08 * nearS, z);
+      } else if (fire) {
+        hN = at(G.back - pump * 0.1, 0.14 * nearS, 0.05 + pump * 0.04); hF = at(G.back, -0.12 * nearS, 0.0);
       } else { hN = at(G.back, 0.12 * nearS, 0.0); hF = at(G.back, -0.12 * nearS, 0.0); }
     } else if (dying) {
       hN = { x: S.x + 0.2 * H, y: S.y + 0.2 * H }; hF = { x: S.x - 0.1 * H, y: S.y + 0.28 * H };
@@ -549,17 +560,21 @@ export class Ballista extends Unit {
     if (back) { bow(sides[0]); bow(sides[1]); }
     bar(ctx, q(G.bowF - 0.05, 0, 0.015), q(G.bowF + 0.05, 0, 0.015), 0.15 * H, col('iron'), 'butt');
     string(sides[0]); string(sides[1]);
-    // 화살: 얹는 동안은 손에서 홈으로 내려옴
-    if (C.bolt > 0 && !w) {
-      const lift = 0.16 * Math.sin(Math.PI * Math.min(1, C.bolt)) + 0.055, bk = (1 - C.bolt) * 0.22;
-      const t0 = q(G.nock1 - bk, 0, lift), t1 = q(G.nock1 + G.boltL - bk, 0, lift);
-      const dx = t1.x - t0.x, dy = t1.y - t0.y, L = Math.hypot(dx, dy) || 1;
-      drawBolt(ctx, t1.x, t1.y, dx / L, dy / L, L);
-    }
-    // 크랭크 손잡이
     if (!w) {
-      const a = -this.crankA, k0 = q(G.back + 0.05, cs * 0.1, 0.02), k1 = q(G.back + 0.05 + Math.cos(a) * 0.08, cs * 0.1, 0.02 + Math.sin(a) * 0.08);
-      bar(ctx, k0, k1, 0.03 * H, col('iron'));
+      // 걸린 화살 (시위가 당겨져 있을 때)
+      if (C.ammo > 0 && dk > 0.6) {
+        const t0 = q(nk, 0, 0.055), t1 = q(nk + G.boltL, 0, 0.055), dx = t1.x - t0.x, dy = t1.y - t0.y, L = Math.hypot(dx, dy) || 1;
+        drawBolt(ctx, t1.x, t1.y, dx / L, dy / L, L, 0, 0.72);
+      }
+      // 탄창 통: 몸대 위에 꽂힘. 갈 때는 뒤에서 들려 올라와 내려앉음
+      const mk = C.ammo > 0 ? 1 : clamp((C.mag - 0.35) / 0.55, 0, 1);
+      if (C.ammo > 0 || C.mag > 0.35) {
+        const mf = lerp(G.back - 0.06, G.magF, mk), mz = 0.09 + (1 - mk) * 0.02 + 0.2 * Math.sin(Math.PI * mk) * (C.ammo > 0 ? 0 : 1);
+        magBox(ctx, (f, s, z) => q(mf + f, s, mz + z), Math.sin(h), cs, col);
+      }
+      // 연발 손잡이
+      const pu = this.state === 'strike' ? Math.sin(Math.PI * dk) : 0;
+      bar(ctx, q(G.back + 0.12, cs * 0.12, 0.02), q(G.back - pu * 0.1, cs * 0.14, 0.05 + pu * 0.04), 0.035 * H, col('iron'));
     }
     ctx.restore();
   }
@@ -629,6 +644,26 @@ function horn(ctx, r, m, e, w0, w1, color) {
   }
   ctx.beginPath(); for (const p of A) ctx.lineTo(p[0], p[1]); for (const p of B.reverse()) ctx.lineTo(p[0], p[1]); ctx.closePath();
   ctx.strokeStyle = OUT; ctx.lineWidth = OW; ctx.stroke(); ctx.fillStyle = color; ctx.fill();
+}
+// 탄창 통: 위로 솟은 나무 상자 (옆면 + 뒷면·앞면 중 보이는 쪽 + 윗면)
+const MG = { f: 0.17, s: 0.085, z: 0.3 };
+function magBox(ctx, q, sn, cs, col) {
+  const face = (pts, color) => { ctx.beginPath(); for (const p of pts) ctx.lineTo(p.x, p.y); ctx.closePath(); ctx.fillStyle = color; ctx.fill(); ctx.strokeStyle = OUT; ctx.lineWidth = 2.6; ctx.stroke(); };
+  const { f, s, z } = MG, e = sn > 0 ? f : -f, S = cs * s;
+  ctx.lineJoin = 'round';
+  face([q(e, -s, 0), q(e, s, 0), q(e, s, z), q(e, -s, z)], col('woodFar'));
+  face([q(-f, S, 0), q(f, S, 0), q(f, S, z), q(-f, S, z)], col('box'));
+  face([q(-f, -s, z), q(f, -s, z), q(f, s, z), q(-f, s, z)], col('wood'));
+  const a = q(-f, S, z * 0.45), b = q(f, S, z * 0.45);
+  ctx.strokeStyle = col('iron'); ctx.lineWidth = 3.4; ctx.lineCap = 'butt'; ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.stroke(); ctx.lineCap = 'round';
+}
+function drawMagProp(ctx, p, x, y, t) {
+  const H = p.size, c = p.colors;
+  ctx.globalAlpha = t > 0.75 ? (1 - t) / 0.25 : 1;
+  ctx.save(); ctx.translate(x, y - 0.1 * H); ctx.rotate(p.rot); ctx.lineJoin = 'round';
+  ctx.beginPath(); ctx.rect(-0.17 * H, -0.13 * H, 0.34 * H, 0.26 * H); ctx.fillStyle = c.box; ctx.fill(); ctx.strokeStyle = OUT; ctx.lineWidth = 2.6; ctx.stroke();
+  ctx.fillStyle = c.iron; ctx.fillRect(-0.16 * H, -0.03 * H, 0.32 * H, 0.055 * H);
+  ctx.restore();
 }
 // 바퀴: (cx,cy) 중심, 앞 방향이 화면에서 (fx,fy)로 보임, (tx,ty) = 두께
 function wheel(ctx, cx, cy, r, fx, fy, roll, rim, inner, hub, tx = 0, ty = 0) {

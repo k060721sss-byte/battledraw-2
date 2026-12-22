@@ -288,8 +288,8 @@ export function gunshot(x) {
 // 대형 석궁: 시위 퉁 + 나무 몸통 쿵 (낮고 둔탁하게) / 시위 감기 딸깍 / 화살 박힘
 export function bowShot(x) {
   if (!gate('bow', 3, 0.06)) return;
-  if (sample('bow_shot', x)) return;
-  const d = out(x, 0.9);
+  if (sample('bow_shot', x, 0.7)) return;
+  const d = out(x, 0.5);
   tone(d, { f0: 150, f1: 62, dur: 0.22, type: 'triangle', gain: 0.8, a: 0.002 });
   tone(d, { f0: 320, f1: 190, dur: 0.1, type: 'triangle', gain: 0.25, a: 0.002 });
   noise(d, { f0: 1100, f1: 260, dur: 0.16, gain: 0.5 });
@@ -304,7 +304,7 @@ export function crankClick(x) {
 export function boltHit(x) {
   if (!gate('bolthit', 3, 0.05)) return;
   if (sample('bolt_hit', x)) return;
-  const d = out(x, 0.55);
+  const d = out(x, 0.3);
   tone(d, { f0: 130, f1: 60, dur: 0.1, gain: 0.6, a: 0.002 });
   noise(d, { f0: 800, f1: 220, dur: 0.07, gain: 0.45 });
 }
