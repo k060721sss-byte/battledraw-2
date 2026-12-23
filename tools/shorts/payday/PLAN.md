@@ -80,13 +80,33 @@
 | 리스크 | 5/5 | 음악 직접 합성, 실제 은행·서비스 이름 없음, 밈 없음 |
 
 ## 업로드 문구
-- 제목: 월급 250만 원, 3분 만에 전사
-- 캡션: 월급 250만 원이 3분 만에 전사했습니다. 이번 달은 다를 줄 알았는데요. 여러분 월급은 몇 분 버티나요?
-- 해시태그: #월급날 #직장인공감 #월급순삭 #카드값 #WhatIfWars
-- 고정 댓글: 제 월급은 3분 버텼습니다. 이 싸움은 What If Wars에서 직접 붙여볼 수 있어요.
+핵심 약속: 월급이 들어오자마자 3분 만에 사라진다 / 키워드: 월급·전사 (paycheck·3 minutes) / 답: 범인은 지난달의 나(카드값)
+
+### 한국어
+- 유튜브 쇼츠 제목: 월급 250만 원, 3분 만에 전사
+- 쇼츠 설명 첫 줄: 월급 250만 원이 들어온 지 3분, 카드값 앞에서 전사했습니다.
+- 릴스 커버: 월급 3분 만에 전사 / 캡션: 월급 250만 원, 들어온 지 3분 만에 전사했습니다. 커피값이랑 배달비까진 버텼는데, 지난달의 내가 쓴 카드값은 못 이겼어요. 여러분 월급은 몇 분 버티나요?
+- 틱톡 캡션: 월급 250만 원 3분 만에 전사. 범인은 지난달의 나
+- 고정 댓글: 제 월급은 3분 버텼습니다. 여러분은 몇 분인가요?
+- 해시태그: #직장인 #월급날 #카드값 #월급순삭 #WhatIfWars
+
+### 영어
+- Shorts title: $2,500 paycheck, dead in 3 minutes
+- Description: My $2,500 paycheck landed at 9:00. By 9:03 it was dead.
+- Reels cover: Dead in 3 min / caption: My $2,500 paycheck was dead in 3 minutes. It survived coffee. It survived delivery. It did not survive last month's me. How long does yours last?
+- TikTok caption: $2,500 paycheck, dead in 3 minutes. Killer: last month's me
+- Pinned comment: Mine lasted 3 minutes. How about yours?
+- Hashtags: #payday #paycheck #adulting #creditcard #WhatIfWars
+
+### 썸네일 (제목과 다른 말로 보완, 한/영 각 3안)
+- A(추천): 웃는 월급 바로 뒤에 카드값 드래곤, "월급날 / 뒤를 봐"
+- B: 겁먹은 얼굴 클로즈업, "범인은 / 지난달의 나"
+- C: 쓰러진 월급 + 구독료 닭, "남은 월급 / 4,500원"
+- 만들기: `node tools/shorts/payday/cover.mjs <폴더>`
 
 ## 다시 만들기
 일부만 고쳤을 땐 `FROM=1120 TO=1340`처럼 프레임 범위를 주면 그 구간만 다시 그림. 단, 장면 길이나 난수가 바뀌는 수정이면 이음새가 어긋나니 전체를 다시 그릴 것.
+영어판은 `LANG_V=en`을 앞에 붙임 (글자표는 scene.js의 DICT, 금액은 1,000원 = 1달러 표시. 실제 환율 아님).
 ```
 npm ci
 node tools/shorts/payday/shoot.mjs /tmp/payday          # 프레임 (--draft: 0.5초마다 한 장)

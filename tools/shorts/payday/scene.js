@@ -446,4 +446,39 @@ function hud() {
 }
 // 그리기가 쓴 난수는 되돌림 → 어떤 프레임을 그리든 전투는 똑같음 (나눠서 동시에 렌더 가능)
 const draw = () => { const k = sd; render(); sd = k; };
-window.R = { ready: true, tick, render: draw, done: () => done, shot: (q) => cv.toDataURL('image/jpeg', q), info: () => ({ vt, phase, bal: Math.round(bal), ape: [ape.x | 0, ape.y | 0, ape.alive] }), marks, sfx };
+// ---- 썸네일(9:16): 장면을 그 순간에 세워 두고 캐릭터만 크게 다시 배치. 글자·얼굴은 릴스 그리드(3:4)에 잘리지 않게 y 240~1680 안에 ----
+function cover(kind) {
+  const bg = (c, X, Y) => {
+    const g = ctx.createRadialGradient(X, Y, 60, X, Y, 1400); c.forEach((q, i) => g.addColorStop(i / (c.length - 1), q)); ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+    ctx.fillStyle = 'rgba(255,220,150,.2)';
+    for (let i = 0; i < 26; i++) { const t = i / 26 * 6.2832, w = 0.05; ctx.beginPath(); ctx.moveTo(X, Y); ctx.lineTo(X + Math.cos(t - w) * 2400, Y + Math.sin(t - w) * 2400); ctx.lineTo(X + Math.cos(t + w) * 2400, Y + Math.sin(t + w) * 2400); ctx.fill(); }
+  };
+  const put = (u, X, Y, S, o, col = '#fff', glow = 0) => {
+    u.flash = 0; u.prevX = u.x; u.prevY = u.y;
+    ctx.fillStyle = 'rgba(0,0,0,.28)'; ctx.beginPath(); ctx.ellipse(X, Y, 42 * S * (u === sub ? 0.35 : 1), 9 * S * (u === sub ? 0.5 : 1), 0, 0, 7); ctx.fill();
+    og.setTransform(1, 0, 0, 1, 0, 0); og.clearRect(0, 0, W, H); og.setTransform(S, 0, 0, S, X - u.x * S, Y - u.y * S); og.lineCap = og.lineJoin = 'round';
+    u.constructor.prototype.draw.call(u, og, 1);
+    ctx.save(); ctx.filter = [[o, 0], [-o, 0], [0, o], [0, -o]].map(([x, y]) => `drop-shadow(${x}px ${y}px 0 ${col})`).join(' ') + (glow ? ` drop-shadow(0 0 ${glow}px ${col})` : ''); ctx.drawImage(oc, 0, 0); ctx.restore();
+  };
+  const big = (t, y, size, fill) => { let z = size; while (wid(t, z, 'P9') > 980) z -= 4; text(t, W / 2, y, z, 'P9', fill, { sw: 16 }); };
+  const chip = (t, x, y, main, rot = 0) => { const w = wid(t, 76, 'P9') + 64; ctx.save(); ctx.translate(x, y); ctx.rotate(rot); rr(-w / 2, -62, w, 124, 28); ctx.fillStyle = main ? YEL : '#fff'; ctx.fill(); ctx.lineWidth = 8; ctx.strokeStyle = INK; ctx.stroke(); text(t, 0, 4, 76, 'P9', INK); ctx.restore(); };
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  if (kind === 'a') {         // 웃는 월급, 바로 뒤에 카드값
+    puppet({ mood: 'joy', cheerTo: 1, look: 0.72 }); act.cheer = 1; ape.view.set(0.72); for (let i = 0; i < 40; i++) ape.update(DT);
+    bg(['#ffb347', '#e2502a', '#8c1d14', '#3f0a0a'], 620, 900);
+    put(dragon, 1130, 1540, 5.4, 6, '#ffcf6a', 40); put(ape, 310, 1660, 6.7, 9);
+    chip('카드값', 800, 1440, false, 0.05); chip('월급', 300, 1660, true, -0.04);
+    big(EN ? 'PAYDAY' : '월급날', 340, 230, '#fff'); big(EN ? 'look behind you' : '뒤를 봐', 560, 200, YEL);
+  } else if (kind === 'b') {  // 겁먹은 월급 얼굴 클로즈업
+    bg(['#ff9a3c', '#d8481f', '#7d1a14', '#3f0a0a'], 700, 900);
+    act.mood = 'scared'; put(ape, 20, 1880, 16, 12);
+    ctx.fillStyle = '#6cc4ee'; ctx.strokeStyle = INK; ctx.lineWidth = 9; for (const [x, y, q] of [[905, 900, 0.5], [985, 1010, 0.9], [960, 800, 0.3]]) { ctx.beginPath(); ctx.ellipse(x, y, 26, 42, q, 0, 7); ctx.fill(); ctx.stroke(); }
+    big(EN ? 'WHO SPENT' : '범인은', 340, 230, '#fff'); big(EN ? 'all this?!' : '지난달의 나', 560, 200, YEL);
+  } else {                    // 쓰러진 월급 + 구독료 닭
+    bg(['#fff6dc', '#ffd98a', '#f2a93b'], 540, 1100);
+    put(ape, 345, 1440, 6.7, 9); put(sub, 345 + (sub.x - ape.x) * 6.7, 1440, 6.7, 9);
+    chip('월급', 260, 1040, true, -0.04); chip('구독료', EN ? 765 : 880, 1040, false, 0.04);
+    big(EN ? 'Balance' : '남은 월급', 340, 200, '#fff'); big(EN ? '$4.50' : '4,500원', 570, 250, '#ff5a45');
+  }
+}
+window.R = { cover, ready: true, tick, render: draw, done: () => done, shot: (q) => cv.toDataURL('image/jpeg', q), info: () => ({ vt, phase, bal: Math.round(bal), ape: [ape.x | 0, ape.y | 0, ape.alive] }), marks, sfx };
