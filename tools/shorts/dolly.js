@@ -4,8 +4,10 @@ function mulberry(a) {
   return () => { a |= 0; a = (a + 0x6D2B79F5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
 }
 Math.random = mulberry(3);
+const EN = new URLSearchParams(location.search).get('lang') === 'en', L = (ko, en) => (EN ? en : ko);
 const { World } = await import('../../src/core/World.js');
 await document.fonts.load('80px P', '가');
+const FX = await import('../../src/fx/effects.js');
 const { K } = await import('../../src/anim/View.js');
 const cv = document.getElementById('c'), ctx = cv.getContext('2d'), VW = 1080, VH = 1920, OUT = '#1c1c1f', FRONT = Math.PI / 2;
 const rnd = (a, b) => a + Math.random() * (b - a), cl = (x, a = 0, b = 1) => Math.max(a, Math.min(b, x)), lerp = (a, b, t) => a + (b - a) * t, ss = (x) => { x = cl(x); return x * x * (3 - 2 * x); };
@@ -82,46 +84,58 @@ function pose(u, dt, ang) { u.time += dt; u.stateTime += dt; u.runK = 0; u.vx = 
 // ── 1부: 게임 시점. 오른쪽에 진을 치고 왼쪽을 봄
 const w1 = W();
 const put = (type, x, y, j = 4) => { const u = mk(w1, type, x + rnd(-j, j), y + rnd(-j, j)); u.time = rnd(0, 6); return u; };
-// 대형: 고릴라 대장이 맨 앞 가운데, 나머지는 종류를 나누지 않고 전체에 섞어 세움. 큰 동물부터 자리를 잡고 작은 동물이 사이사이를 메움
-const COUNT = { ape: 10, rhino: 20, dog: 60, chicken: 110 }, HALF = { ape: [36, 41], rhino: [66, 36], dog: [27, 18], chicken: [14, 14] };
-const spots = [{ type: 'ape', x: 0, y: 0 }];
-for (const type of ['rhino', 'ape', 'dog', 'chicken']) {
-  const [hx, hy] = HALF[type];
-  for (let n = type === 'ape' ? 1 : 0; n < COUNT[type]; n++) {
-    let best = null, bs = -9e9;
-    for (let k = 0; k < 500; k++) {
-      const y = rnd(-450, 450), x = 30 + Math.abs(y) * .26 + rnd(0, 700);
-      if (x < 250 + hx && Math.abs(y) < 26 + hy * .8 && x < 235) continue;   // 대장 뒤는 비워 둠 (다가갈 때 얼굴 뒤가 지저분하지 않게)
-      let room = 9, same = 700;
-      for (const o of spots) { const h = HALF[o.type], dx = Math.abs(x - o.x), dy = Math.abs(y - o.y); room = Math.min(room, Math.max(dx / (hx + h[0]), dy / (hy + h[1]))); if (o.type === type) same = Math.min(same, Math.hypot(dx, dy)); }
-      const v = Math.min(room, 1) * 3000 + same; if (v > bs) { bs = v; best = { type, x, y }; }
-    }
-    spots.push(best);
-  }
-}
-spots.forEach((q, i) => { const u = put(q.type, q.x, q.y, 0); if (q.type === 'dog') u.colorIdx = i % 3; if (q.type === 'chicken') u.colorIdx = i * 7 % 5 < 3 ? 0 : 1; });
+// 대형: 분대 10개를 볼링핀(1·2·3·4) 쐐기로. 한 분대 = 고릴라 대장 1 + 코뿔소 2 + 들개 6(양옆) + 닭 11(뒤) → 종류는 섞이고 줄은 맞음
+const squad = (X, Y, lead) => {
+  const at = (type, x, y, c) => { const u = put(type, X + x, Y + y, 1.5); if (c !== undefined) u.colorIdx = c; };
+  at('ape', 0, 0); at('rhino', 92, -60); at('rhino', 92, 60);
+  for (const sd of [-1, 1]) for (let i = 0; i < 3; i++) at('dog', 32 + i * 58, sd * 108, i);
+  const back = lead ? [6, 5] : [4, 4]; back.forEach((n, c) => { for (let i = 0; i < n; i++) at('chicken', 178 + c * 27, (i - (n - 1) / 2) * 25, (i + c) % 2); });
+  if (!lead) for (let i = 0; i < 3; i++) at('chicken', 62 + i * 34, 0, i % 2);
+};
+for (let c = 0; c < 4; c++) for (let q = 0; q <= c; q++) squad(c * 238, (q - c / 2) * 262, c === 0);
 for (const u of w1.units) { u.gx = u.x; u.gz = u.y / K; for (let k = 0; k < 40; k++) pose(u, 1 / 60, Math.PI); }   // 첫 프레임부터 자세가 잡혀 있게
 
 // ── 2부: 정면 훑기. [종류, 그림 크기 H, 배율, 발 높이(화면 y), 정면에서 남는 각도]
 const w2 = W(), GAP = 1330;
-const HERO = [['ape', 0, 13.2, 1530, .04, 0], ['ape', 0, 13.2, 1530, .04, 0], ['rhino', 90, 7.4, 1450, .5, 0], ['rhino', 90, 7.4, 1450, .5, 1], ['dog', 80, 10.2, 1640, .03, 1], ['chicken', 75, 7.6, 1570, .04, 0]]
-  .map(([type, H, z, fy, rest, ci], i) => { const u = mk(w2, type, 0, 0, H); if (type !== 'ape' && type !== 'rhino') u.colorIdx = ci; u.hero = true; u.grit = i === 1; for (let k = 0; k < 40; k++) pose(u, 1 / 60, FRONT + rest); return { u, type, z, fy, rest, i }; });
-HERO[0].u = w1.units[0]; HERO[0].u.hero = true;   // 맨 앞 고릴라 그대로 이어짐
+// 겁먹은 솔져: 헬멧을 뒤로 젖혀 얼굴을 보이고, 커진 눈·처진 눈썹·떨리는 입
+function scared(u) {
+  const d0 = u.draw.bind(u);
+  u.draw = (g, a) => {
+    u.hasHelmet = false; d0(g, a); u.hasHelmet = true;
+    const h = u.P.head, H = u.H, x = u.x + h.x, y = u.y + h.y + .03 * H, R = .118 * H, j = Math.sin(u.time * 47) * .003 * H;
+    g.save(); g.lineCap = g.lineJoin = 'round'; g.fillStyle = u.def.colors.skin; g.strokeStyle = OUT; g.lineWidth = .02 * H; g.beginPath(); g.ellipse(x, y, R, R * 1.08, 0, 0, 7); g.fill(); g.stroke();
+    FX.drawHelmet(g, x, y - .062 * H, H / 48, u.def.colors.helmet, u.view);
+    for (const s of [-1, 1]) {
+      const ex = x + s * .046 * H, ey = y + .012 * H;
+      g.fillStyle = '#fff'; g.lineWidth = .009 * H; g.beginPath(); g.ellipse(ex, ey, .034 * H, .038 * H, 0, 0, 7); g.fill(); g.stroke();
+      g.fillStyle = OUT; g.beginPath(); g.arc(ex + j * 2, ey + j, .011 * H, 0, 7); g.fill();
+      g.lineWidth = .013 * H; g.beginPath(); g.moveTo(ex - s * .024 * H, ey - .055 * H); g.lineTo(ex + s * .034 * H, ey - .036 * H); g.stroke();
+    }
+    g.lineWidth = .011 * H; g.beginPath(); for (let i = 0; i <= 6; i++) g.lineTo(x + (i - 3) * .014 * H, y + .083 * H + (i % 2 ? 1 : -1) * .007 * H + j); g.stroke();
+    g.restore();
+  };
+}
+const me1 = mk(w1, 'soldier', -215, 0); me1.gx = -215; me1.gz = 0; me1.alpha = 0;   // 마지막 장면의 지원자
+const HERO = [['ape', 0, 13.2, 1530, .04, 0], ['ape', 0, 13.2, 1530, .04, 0], ['rhino', 90, 7.4, 1450, .5, 0], ['rhino', 90, 7.4, 1450, .5, 1], ['dog', 80, 10.2, 1640, .03, 1], ['chicken', 75, 7.6, 1570, .04, 0], ['soldier', 0, 17.5, 1610, .02, 0]]
+  .map(([type, H, z, fy, rest, ci], i) => { const u = mk(w2, type, 0, 0, H); if (type === 'dog' || type === 'chicken') u.colorIdx = ci; if (type === 'soldier') { u.legs.N.x = -4.5; u.legs.F.x = 4.5; scared(u); } u.hero = true; u.grit = i === 1; for (let k = 0; k < 40; k++) pose(u, 1 / 60, FRONT + rest); return { u, type, z, fy, rest, i }; });
+HERO[0].u = w1.units.find((u) => u.type === 'ape'); HERO[0].u.hero = true;   // 맨 앞 고릴라 그대로 이어짐
 // 홀로그램 전투 수치 (장난용): [이름, 마릿수, 위험도 별, [[항목, 글, 막대 0~1]…]]
+const A = L('공격력', 'ATK'), D_ = L('방어력', 'DEF'), F = L('특성', 'TRAIT');
 const CARD = [
-  ['고릴라', 10, 5, [['공격력', '바나나 뺏으면 ∞', 1], ['방어력', '등근육이 다 함', .85], ['특성', '웃은 적 없음', .95]]],
-  ['고릴라', 10, 5, [['공격력', '냉장고 맨손 해체', 1], ['방어력', '털 두께도 실력', .8], ['특성', '이 악물고 참는 중', .99]]],
-  ['코뿔소', 20, 5, [['공격력', '덤프트럭 1대분', .97], ['방어력', '피부가 이미 갑옷', 1], ['특성', '브레이크 없음', .9]]],
-  ['코뿔소', 20, 4, [['공격력', '뿔 2개 (1+1 행사)', .95], ['방어력', '화살? 간지러움', .98], ['특성', '눈 나쁨. 일단 박음', .88]]],
-  ['들개', 60, 3, [['공격력', '물면 안 놔줌', .7], ['방어력', '배 만지면 항복', .08], ['특성', '짖는 게 전투력 반', .5]]],
-  ['닭', 110, 0, [['공격력', '1', .02], ['방어력', '튀김옷 (예정)', .12], ['특성', '왜 왔는지 모름', 1]]],
+  [L('고릴라', 'GORILLA'), 10, 5, [[A, L('바나나 뺏으면 ∞', '∞ if you take his banana'), 1], [D_, L('등근육이 다 함', 'It is all back muscle'), .85], [F, L('웃은 적 없음', 'Has never smiled'), .95]]],
+  [L('고릴라', 'GORILLA'), 10, 5, [[A, L('냉장고 맨손 해체', 'Folds fridges by hand'), 1], [D_, L('털 두께도 실력', 'Hair counts as armor'), .8], [F, L('이 악물고 참는 중', 'Barely holding it in'), .99]]],
+  [L('코뿔소', 'RHINO'), 20, 5, [[A, L('덤프트럭 1대분', '1 dump truck'), .97], [D_, L('피부가 이미 갑옷', 'Skin is already armor'), 1], [F, L('브레이크 없음', 'No brakes'), .9]]],
+  [L('코뿔소', 'RHINO'), 20, 4, [[A, L('뿔 2개 (1+1 행사)', '2 horns (buy 1 get 1)'), .95], [D_, L('화살? 간지러움', 'Arrows? Tickles'), .98], [F, L('눈 나쁨. 일단 박음', 'Bad eyes. Rams anyway'), .88]]],
+  [L('들개', 'WILD DOG'), 60, 3, [[A, L('물면 안 놔줌', 'Bites. Never lets go'), .7], [D_, L('배 만지면 항복', 'Belly rub = surrender'), .08], [F, L('짖는 게 전투력 반', '50% of power is barking'), .5]]],
+  [L('닭', 'CHICKEN'), 110, 0, [[A, '1', .02], [D_, L('튀김옷 (예정)', 'Breadcrumbs (soon)'), .12], [F, L('왜 왔는지 모름', 'No idea why it is here'), 1]]],
+  [L('지원자', 'RECRUIT'), 1, 0, [[A, L('총 있음. 쏠 줄 모름', 'Has gun. Cannot shoot'), .1], [D_, L('엄마가 챙겨준 내복', 'Thermals from mom'), .05], [F, L('집에 가고 싶음', 'Wants to go home'), 1]]],
 ];
 function holo(o, d, t) {
-  const k = (1 - ss((Math.abs(d) - .16) / .16)) * (o.i ? 1 : ss((t - T0) / .3)); if (k <= 0) return;
-  const [name, n, star, rows] = CARD[o.i], W = 930, H = 452, cx = VW / 2 - d * GAP * .3, y0 = 120 + Math.sin(t * 2.2) * 6, t0 = t - TI(o.i);
+  const k = (1 - ss((Math.abs(d) - .2) / .16)) * (o.i ? 1 : ss((t - T0) / .3)); if (k <= 0) return;
+  const [name, n, star, rows] = CARD[o.i], good = o.type === 'soldier', W = 930, H = 452, cx = VW / 2 - d * GAP * .3, y0 = 120 + Math.sin(t * 2.2) * 6, t0 = t - TI(o.i);
   const flick = k < 1 ? (Math.sin(t * 90) > -.3 ? 1 : .45) : Math.sin(t * 37) * Math.sin(t * 5.3) > .93 ? .75 : 1;
   ctx.save(); ctx.globalAlpha = k * flick;
-  const by = { ape: 1010, rhino: 1000, dog: 800, chicken: 720 }[o.type], g = ctx.createLinearGradient(0, y0 + H, 0, by); g.addColorStop(0, 'rgba(40,200,255,.42)'); g.addColorStop(1, 'rgba(40,200,255,0)');   // 머리에서 쏘아 올린 빛
+  const by = { ape: 1010, rhino: 1000, dog: 800, chicken: 720, soldier: 700 }[o.type], g = ctx.createLinearGradient(0, y0 + H, 0, by); g.addColorStop(0, 'rgba(40,200,255,.42)'); g.addColorStop(1, 'rgba(40,200,255,0)');   // 머리에서 쏘아 올린 빛
   ctx.fillStyle = g; ctx.beginPath(); ctx.moveTo(cx - W * .46, y0 + H); ctx.lineTo(cx + W * .46, y0 + H); ctx.lineTo(cx + 60, by); ctx.lineTo(cx - 60, by); ctx.fill();
   ctx.translate(cx, y0 + H / 2); ctx.scale(1, .05 + .95 * k); ctx.transform(1, -.018, 0, 1, 0, 0); ctx.translate(-W / 2, -H / 2);
   ctx.beginPath(); ctx.moveTo(34, 0); ctx.lineTo(W, 0); ctx.lineTo(W, H - 34); ctx.lineTo(W - 34, H); ctx.lineTo(0, H); ctx.lineTo(0, 34); ctx.closePath();
@@ -130,18 +144,18 @@ function holo(o, d, t) {
   ctx.fillStyle = 'rgba(120,230,255,.13)'; ctx.fillRect(0, ((t * 260) % (H + 200)) - 100, W, 60); ctx.restore();
   ctx.shadowColor = '#2fd3ff'; ctx.shadowBlur = 26; ctx.strokeStyle = '#6fe6ff'; ctx.lineWidth = 5; ctx.stroke(); ctx.shadowBlur = 0;
   const tx = (q, x, y, sz, c, al = 'left') => { ctx.font = `${sz}px P`; ctx.textAlign = al; if (k < 1 || flick < 1) { ctx.fillStyle = 'rgba(255,60,120,.6)'; ctx.fillText(q, x - 5, y); } ctx.fillStyle = c; ctx.fillText(q, x, y); return ctx.measureText(q).width; };
-  const w = tx(name, 42, 96, 76, '#fff'); tx(`×${n}`, 42 + w + 22, 96, 60, '#ffd83d');
-  tx('위험도', W - 42 - 5 * 46 - 14, 86, 36, '#8beaff', 'right');
+  const w = tx(name, 42, 96, EN ? 64 : 76, '#fff'); tx(good ? '1 / 100' : `×${n}`, 42 + w + 22, 96, 60, '#ffd83d');
+  tx(L('위험도', 'DANGER'), W - 42 - 5 * 46 - 14, 86, 36, '#8beaff', 'right');
   for (let i = 0; i < 5; i++) { const X = W - 42 - (4 - i) * 46 - 20; ctx.beginPath(); for (let j = 0; j < 10; j++) { const a = -Math.PI / 2 + j * Math.PI / 5, R = j % 2 ? 9 : 21; ctx.lineTo(X + Math.cos(a) * R, 74 + Math.sin(a) * R); } ctx.closePath(); if (i < star) { ctx.fillStyle = '#ff5a4d'; ctx.fill(); } else { ctx.strokeStyle = 'rgba(139,234,255,.6)'; ctx.lineWidth = 3; ctx.stroke(); } }
   ctx.fillStyle = 'rgba(111,230,255,.6)'; ctx.fillRect(42, 122, W - 84, 3);
   rows.forEach(([a, b, v], i) => {
     const y = 186 + i * 98, f = ss((t0 + (o.i ? .75 : -.25) - i * .16) / .4), jit = f >= 1 && v >= .99 ? Math.sin(t * 60) * 5 : 0;
-    tx(a, 42, y, 46, '#8beaff'); tx(b, 218, y, 52, '#fff');
+    tx(a, 42, y, 46, '#8beaff'); tx(b, 218, y, EN ? 46 : 52, '#fff');
     ctx.fillStyle = 'rgba(139,234,255,.2)'; ctx.fillRect(42, y + 20, W - 84, 14); ctx.fillStyle = v >= .8 ? '#ff5a4d' : v >= .4 ? '#ffd83d' : '#5fe39a'; ctx.fillRect(42, y + 20, (W - 84) * v * f + jit * (v < 1 ? 1 : 0), 14);
   });
   ctx.restore();
 }
-const N = HERO.length, PER = 2.4, T0 = 3.8, HOLD = 2.6, LEAD = 1.1, TI = (i) => T0 + (i ? LEAD + i * PER : 0), END = TI(N - 1) + HOLD;   // LEAD: 첫 고릴라 앞에서 잠깐 멈춤
+const N = HERO.length, PER = 2.85, T0 = 3.8, HOLD = 1.9, LEAD = 1.4, TI = (i) => T0 + (i ? LEAD + i * PER : 0), E3 = TI(N - 1) + HOLD, STOMP = E3 + 3.0, END = E3 + 4.0;   // LEAD: 첫 고릴라 앞에서 잠깐 멈춤, E3: 마지막 대치 장면, STOMP: 다 같이 쿵
 // 한 마리 앞에서 느려졌다가 다음으로: 속도는 0이 되지 않음
 const pos = (t) => { const s = cl((t - T0 - LEAD) / PER, 0, N - 1); return s - 0.8 * Math.sin(2 * Math.PI * s) / (2 * Math.PI); };
 
@@ -163,13 +177,17 @@ function acts(o, t) {   // 가운데 온 순간 기준 동작
   if (o.type === 'dog') { const b = [-.1, .2, .5]; const on = b.some((s) => k > s && k < s + .16); if (on && !u.on) u.sBob.impulse(-90); u.on = on; u.state = 'windup'; u.stateTime = on ? .2 : .06; }
   if (o.type === 'rhino') { u.snarl = ss((k + .3) / .3) * (1 - ss((k - .55) / .3)); const paw = o.i === 3 && k > -.6; if (paw && u.state !== 'aim') { u.state = 'aim'; u.stateTime = 0; } u.puff = Math.max(0, (k + (o.i === 2 ? .25 : -.05)) / .8); }
   if (o.type === 'ape') { const r = o.i === 0 ? ss((k - .15) / .2) * (1 - ss((k - .75) / .25)) : 0; u.snarl = r; u.puff = o.i === 1 ? Math.max(0, (k + .15) / .9) : 0; u.lookTarget = 0; if (r > .1) u.sBodyY.y += Math.sin(T * 70) * .35; }
-  if (o.i === N - 1) { /* 마지막은 멈춰서 노려봄 */ }
+  if (o.type === 'soldier') { u.legs.N.x = -4.5 + Math.sin(T * 41) * .9; u.legs.F.x = 4.5 + Math.sin(T * 41 + 2) * .9; }
 }
 let T = 0;
 function to(t) {
   const dt = 1 / 60;
   while (T < t - 1e-6) {
     T += dt;
+    if (T > E3 - .05) {   // 마지막 대치: 처음 화면과 같은 옆모습
+      for (const u of w1.units) { u.x = u.gx; u.y = u.gz * K; if (u === me1) { u.alpha = 1; u.legs.N.x = u.x + 3 + Math.sin(T * 41) * 1.2; u.legs.F.x = u.x - 4 + Math.sin(T * 41 + 2) * 1.2; } pose(u, dt, u === me1 ? 0 : Math.PI); }
+      continue;
+    }
     if (T < T0 + .3) {   // 동물은 제자리. 카메라가 옆 → 정면으로 도는 만큼 대형 전체와 각자의 보이는 방향이 똑같이 돎
       const f = orbit(T), c = Math.cos(f), n = Math.sin(f);
       for (const u of w1.units) { u.x = u.gx * c - u.gz * n; u.y = (u.gx * n + u.gz * c) * K; if (u !== HERO[0].u || T < T0) pose(u, dt, Math.PI + f + .04 * (f / -FRONT)); }
@@ -178,14 +196,34 @@ function to(t) {
     for (const o of HERO) { const d = o.i - p; if (Math.abs(d) > 1.3) continue; acts(o, T); if (o.i || T >= T0) pose(o.u, dt, FRONT + o.rest); }
   }
 }
+const IMPACT = [[T0 - .12, 16], ...[-.1, .2, .5].map((k) => [TI(4) + k, 7]), [TI(1) + 0, 6], [TI(3) + .1, 5], [STOMP, 30]];
+const shake = (t) => { let x = 0, y = 0; for (const [a, p] of IMPACT) { const k = t - a; if (k >= 0 && k < .45) { const e = p * (1 - k / .45) ** 2; x += Math.sin(k * 95) * e; y += Math.cos(k * 113) * e; } } return [x, y]; };
 const orbit = (t) => -FRONT * ss((t - 1.3) / 1.7);
+function grid0(z, f0) {
+  ctx.strokeStyle = '#e3dccb'; ctx.lineWidth = 1.6 / Math.sqrt(z); ctx.beginPath();
+  { const f = f0, c = Math.cos(f), n = Math.sin(f), P = (X, Z) => [X * c - Z * n, (X * n + Z * c) * K], R = 4000;   // 바닥 격자도 같이 돎
+    for (let a = -R; a <= R; a += 80) ctx.moveTo(...P(a, -R)), ctx.lineTo(...P(a, R)); for (let a = -28 * 80 / K; a <= R; a += 80 / K) ctx.moveTo(...P(-R, a)), ctx.lineTo(...P(R, a)); ctx.stroke(); }
+}
+const Z0 = .97, CX = 402, CY = -100;
+// 3부: 지원자 1명 vs 동물 부대. 끝에서 처음 화면과 똑같아져 자연스럽게 반복
+function part3(t) {
+  const k = t - E3, back = ss((k - 3.45) / .5), out = ss((k - .75) / 1.25), za = 2.5 * Math.pow(.74 / 2.5, out), w = (1 / za - 1 / 2.5) / (1 / .74 - 1 / 2.5), z = lerp(za, Z0, back), x = lerp(lerp(-90, 322, w), CX, back), y = lerp(lerp(-45, -70, w), CY, back);   // 둘의 눈싸움에서 시작 → 뒤로 빠지며 200마리 공개
+  ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.fillStyle = '#f4f0e6'; ctx.fillRect(0, 0, VW, VH);
+  ctx.setTransform(z, 0, 0, z, VW / 2 - x * z, VH / 2 - y * z); grid0(z, 0);
+  const s = t - STOMP, hop = s > -.24 && s < 0 ? Math.sin(Math.PI * (s + .24) / .24) * 26 : 0, jump = s > .05 && s < .5 ? Math.sin(Math.PI * (s - .05) / .45) * 46 : 0;
+  me1.alpha = 1 - cl((k - 3.5) / .3);
+  const sv = w1.units.map((u) => u.y); w1.units.sort((a, b) => a.y - b.y);
+  for (const u of w1.units) u.drawShadow(ctx, 0);
+  if (s >= 0 && s < .6) for (const u of w1.units) if (u.type === 'ape' || u.type === 'rhino') for (let i = 0; i < 6; i++) { const q = s / .6, a = i * 1.05 + u.id, d = (18 + 40 * Math.sqrt(q)) * (u.type === 'rhino' ? 1.4 : 1); ctx.globalAlpha = .75 * (1 - q); ctx.fillStyle = '#cdbfa8'; ctx.beginPath(); ctx.arc(u.x + Math.cos(a) * d, u.y + Math.sin(a) * d * .35 - 8 * q, 5 + 11 * q, 0, 7); ctx.fill(); } ctx.globalAlpha = 1;
+  for (const u of w1.units) { ctx.save(); ctx.translate(0, -(u === me1 ? jump : hop)); if (u === me1) { ctx.translate(u.x, u.y); ctx.scale(1.7, 1.7); ctx.translate(-u.x, -u.y); } u.draw(ctx, 0); ctx.restore(); }
+  if (s < 0) { const a = cl((k - .2) / .2), b = Math.sin(t * 7) * 5, X = me1.x + 12, Y = me1.y - 135 + b; ctx.save(); ctx.globalAlpha = a; ctx.font = '58px P'; ctx.textAlign = 'center'; ctx.lineJoin = 'round'; ctx.lineWidth = 8; ctx.strokeStyle = OUT; ctx.strokeText(L('지원자', 'YOU?'), X, Y); ctx.fillStyle = '#6fe6ff'; ctx.fillText(L('지원자', 'YOU?'), X, Y); ctx.beginPath(); ctx.moveTo(X - 16, Y + 14); ctx.lineTo(X + 16, Y + 14); ctx.lineTo(X, Y + 36); ctx.closePath(); ctx.stroke(); ctx.fill(); ctx.restore(); }
+  if (s > .05 && s < .55) { ctx.save(); ctx.translate(me1.x, me1.y - 125 - jump); ctx.font = '70px P'; ctx.textAlign = 'center'; ctx.lineJoin = 'round'; ctx.lineWidth = 10; ctx.strokeStyle = OUT; ctx.strokeText('!', 0, 0); ctx.fillStyle = '#ff5a4d'; ctx.fillText('!', 0, 0); ctx.restore(); }
+}
 function part1(t) {
-  const o = ss((t - 1.3) / 1.7), k = ss((t - 2.35) / 1.35), z0 = 1.02, z = z0 * Math.pow(13.2 / z0, k), q = Math.pow(z0 / z, .9), q1 = Math.pow(z0 / 13.2, .9), e = (q - q1) / (1 - q1), x = lerp(400, 0, o) * e, y = lerp(-(1530 - 960) / 13.2, lerp(-75, -190, o), e);
+  const o = ss((t - 1.3) / 1.7), k = ss((t - 2.35) / 1.35), z0 = Z0 * (1 + .035 * Math.min(1, t / 1.3)), z = z0 * Math.pow(13.2 / z0, k), q = Math.pow(z0 / z, .9), q1 = Math.pow(z0 / 13.2, .9), e = (q - q1) / (1 - q1), x = lerp(CX, 0, o) * e, y = lerp(-(1530 - 960) / 13.2, lerp(CY, -190, o), e);
   ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.fillStyle = '#f4f0e6'; ctx.fillRect(0, 0, VW, VH);
   ctx.setTransform(z, 0, 0, z, VW / 2 - x * z, VH / 2 - y * z);
-  ctx.strokeStyle = '#e3dccb'; ctx.lineWidth = 1.6 / Math.sqrt(z); ctx.beginPath();
-  { const f = orbit(t), c = Math.cos(f), n = Math.sin(f), P = (X, Z) => [X * c - Z * n, (X * n + Z * c) * K], R = 4000;   // 바닥 격자도 같이 돎
-    for (let a = -R; a <= R; a += 80) ctx.moveTo(...P(a, -R)), ctx.lineTo(...P(a, R)); for (let a = -28 * 80 / K; a <= R; a += 80 / K) ctx.moveTo(...P(-R, a)), ctx.lineTo(...P(R, a)); ctx.stroke(); }
+  grid0(z, orbit(t));
   w1.render(ctx, 0, false);
 }
 function part2(t) {
@@ -202,16 +240,34 @@ function part2(t) {
     ctx.save(); ctx.scale(1, 1); o.u.drawShadow(ctx, 0); ctx.restore(); o.u.draw(ctx, 0);
   }
   ctx.setTransform(1, 0, 0, 1, 0, 0);
-  const qk = cl((t - TI(N - 1) - .25) / .25);
-  if (qk > 0) { const b = qk < 1 ? 1 + 2.7 * (qk - 1) ** 3 + 1.7 * (qk - 1) ** 2 : 1; ctx.save(); ctx.translate(VW / 2 + 300, 800 + Math.sin(t * 4) * 12); ctx.rotate(.16 + Math.sin(t * 3) * .05); ctx.scale(b, b); ctx.font = '250px P'; ctx.textAlign = 'center'; ctx.lineJoin = 'round'; ctx.lineWidth = 22; ctx.strokeStyle = OUT; ctx.strokeText('?', 0, 0); ctx.fillStyle = '#ffd83d'; ctx.fillText('?', 0, 0); ctx.restore(); }
+  const cd = 5 - p, qk = cl((t - TI(5) - .1) / .25) * (Math.abs(cd) < .8 ? 1 : 0);
+  if (qk > 0) { const b = qk < 1 ? 1 + 2.7 * (qk - 1) ** 3 + 1.7 * (qk - 1) ** 2 : 1; ctx.save(); ctx.translate(VW / 2 + 300 - cd * GAP, 800 + Math.sin(t * 4) * 12); ctx.rotate(.16 + Math.sin(t * 3) * .05); ctx.scale(b, b); ctx.font = '250px P'; ctx.textAlign = 'center'; ctx.lineJoin = 'round'; ctx.lineWidth = 22; ctx.strokeStyle = OUT; ctx.strokeText('?', 0, 0); ctx.fillStyle = '#ffd83d'; ctx.fillText('?', 0, 0); ctx.restore(); }
+  const sd = N - 1 - p; if (Math.abs(sd) < .8) for (let i = 0; i < 4; i++) {   // 식은땀
+    const k = ((t * 1.1 + i * .27) % 1), X = VW / 2 - sd * GAP + (i % 2 ? 1 : -1) * (150 + k * 90 + (i > 1 ? 30 : 0)), Y = 800 - 90 * Math.sin(k * 2.2) + k * k * 160, r = 17;
+    ctx.globalAlpha = 1 - k * k; ctx.beginPath(); ctx.moveTo(X, Y - r * 1.7); ctx.quadraticCurveTo(X + r * 1.3, Y, X, Y + r); ctx.quadraticCurveTo(X - r * 1.3, Y, X, Y - r * 1.7); ctx.fillStyle = '#7fd4f5'; ctx.fill(); ctx.strokeStyle = OUT; ctx.lineWidth = 5; ctx.stroke(); ctx.globalAlpha = 1;
+  }
   for (const o of HERO) holo(o, o.i - p, t);
 }
 function label(s, y, size, a = 1, col = '#fff') { ctx.save(); ctx.globalAlpha = a; ctx.font = `${size}px P`; ctx.textAlign = 'center'; ctx.lineJoin = 'round'; ctx.lineWidth = 10; ctx.strokeStyle = OUT; ctx.strokeText(s, VW / 2, y); ctx.fillStyle = col; ctx.fillText(s, VW / 2, y); ctx.restore(); }
+function pill(q, y, a) {   // 홀로그램 한 줄 안내
+  if (a <= 0) return; ctx.save(); ctx.globalAlpha = a; ctx.font = '58px P'; ctx.textAlign = 'center'; const w = ctx.measureText(q).width + 100;
+  ctx.fillStyle = 'rgba(6,34,56,.86)'; ctx.fillRect(VW / 2 - w / 2, y - 72, w, 106); ctx.shadowColor = '#2fd3ff'; ctx.shadowBlur = 22; ctx.strokeStyle = '#6fe6ff'; ctx.lineWidth = 5; ctx.strokeRect(VW / 2 - w / 2, y - 72, w, 106); ctx.shadowBlur = 0; ctx.fillStyle = '#dff8ff'; ctx.fillText(q, VW / 2, y); ctx.restore();
+}
+const pop = (k) => { k = cl(k); return k <= 0 ? 0 : 1 + 2.4 * (k - 1) ** 3 + 1.4 * (k - 1) ** 2; };
+function big(q, y, size, k, a, col) { if (k <= 0 || a <= 0) return; const b = pop(k); ctx.save(); ctx.translate(VW / 2 * (1 - b), y * (1 - b)); ctx.scale(b, b); ctx.globalAlpha = a; ctx.font = `${size}px P`; ctx.textAlign = 'center'; ctx.lineJoin = 'round'; ctx.lineWidth = 12; ctx.strokeStyle = OUT; ctx.strokeText(q, VW / 2, y); ctx.fillStyle = col; ctx.fillText(q, VW / 2, y); ctx.restore(); }
+const title = (a) => { label(L('동물 부대를 이길 사람', 'WANTED: 100 HUMANS'), 250, EN ? 92 : 104, a); label(L('100명 모집합니다', 'to beat this animal army'), 375, EN ? 82 : 104, a, '#ffd83d'); };
+const tmp2 = document.createElement('canvas'); tmp2.width = VW; tmp2.height = VH; const g2 = tmp2.getContext('2d');
 function render(t, q = .92) {
   to(t); const cut = 3.7, x = cl((t - cut) / .15);
-  if (t < cut) part1(t); else { part2(t); if (x < 1) { const s = document.createElement('canvas'); s.width = VW; s.height = VH; s.getContext('2d').drawImage(cv, 0, 0); part1(t); ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.globalAlpha = ss(x); ctx.drawImage(s, 0, 0); ctx.globalAlpha = 1; } }
+  if (t < cut) part1(t);
+  else if (t < E3) { part2(t); if (x < 1) { g2.globalAlpha = 1; g2.drawImage(cv, 0, 0); part1(t); ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.globalAlpha = ss(x); ctx.drawImage(tmp2, 0, 0); ctx.globalAlpha = 1; } }
+  else part3(t);
   ctx.setTransform(1, 0, 0, 1, 0, 0);
-  if (t < 2) { const a = 1 - cl((t - 1.3) / .2); label('동물 부대를 이길 사람', 270, 104, a); label('100명 모집합니다', 395, 104, a, '#ffd83d'); }
+  const [sx, sy] = shake(t); if (sx || sy) { g2.drawImage(cv, 0, 0); ctx.fillStyle = '#f4f0e6'; ctx.fillRect(0, 0, VW, VH); ctx.drawImage(tmp2, sx - 20, sy - 36, VW + 40, VH + 72); }
+  if (t < 1.6) title(1 - cl((t - 1.4) / .2));
+  pill(L('상대 전력 분석 중', 'Scanning the enemy') + '.'.repeat(1 + Math.floor(t * 4) % 3), 300, cl((t - 1.65) / .2) * (1 - cl((t - 3.5) / .15)));
+  if (t >= E3) { const k = t - E3, a = 1 - cl((k - 3.5) / .2); big(L('남은 자리 99명', '99 SPOTS LEFT'), 262, EN ? 116 : 132, (k - .1) / .25, a, '#ffd83d'); big(L('댓글에 무기 적으면 입대 완료', 'Comment your weapon to enlist'), 392, EN ? 64 : 74, (k - .75) / .25, a, '#fff'); if (k > 3.75) title(cl((k - 3.75) / .2)); }
   return cv.toDataURL('image/jpeg', q);
 }
-window.R = { ready: true, render, END };
+const cue = { T0, TI: HERO.map((o) => TI(o.i)), PER, E3, STOMP, END };
+window.R = { ready: true, render, END, cue };
