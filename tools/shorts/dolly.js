@@ -5,70 +5,50 @@ function mulberry(a) {
 }
 Math.random = mulberry(3);
 const { World } = await import('../../src/core/World.js');
-const { Chicken } = await import('../../src/units/Chicken.js');
 await document.fonts.load('80px P', '가');
+const { K } = await import('../../src/anim/View.js');
 const cv = document.getElementById('c'), ctx = cv.getContext('2d'), VW = 1080, VH = 1920, OUT = '#1c1c1f', FRONT = Math.PI / 2;
 const rnd = (a, b) => a + Math.random() * (b - a), cl = (x, a = 0, b = 1) => Math.max(a, Math.min(b, x)), lerp = (a, b, t) => a + (b - a) * t, ss = (x) => { x = cl(x); return x * x * (3 - 2 * x); };
 
-// 닭 눈썹 (화난 눈매)
-const eyes0 = Chicken.prototype.drawEyes;
-Chicken.prototype.drawEyes = function (g, D, lat) {
-  eyes0.call(this, g, D, lat);
-  const r = this.L.ER * this.H, two = this.fv.n > 0.6, lw = Math.max(1.7, this.H * 0.045), m = D(this.L.EYE[0], this.L.EYE[1], 0)[0];
-  for (const sd of two ? [-1, 1] : [1]) {
-    const [x, y] = D(this.L.EYE[0], this.L.EYE[1], 0.21 * lat * sd), o = two ? Math.sign(x - m) || sd : -1;
-    const a = [x + o * r * 1.12, y - r * 1.0], b = [x - o * r * 1.1, y - r * 0.1];
-    g.beginPath(); g.moveTo(...a); g.lineTo(...b); g.lineTo(b[0], y - r * 1.15); g.lineTo(x + o * r * 0.55, y - r * 1.2); g.closePath(); g.fillStyle = this.colors.body; g.fill();
-    g.beginPath(); g.moveTo(...a); g.lineTo(...b); g.strokeStyle = OUT; g.lineWidth = lw; g.lineCap = 'round'; g.stroke();
-    if (this.hero) { angryEye(g, x, y, o, r * 1.05, r * .95); if (sd < 0) scar(g, x, y + r * .8, r * 1.7, .2, r * .16); }
-  }
-};
-// 험악한 눈: 어두운 눈두덩 + 핏발 선 눈 + 작은 붉은 눈동자 + 안쪽으로 내리꽂는 두꺼운 눈썹. dir = 바깥쪽(±1)
-function angryEye(g, x, y, dir, w, h, brow = OUT) {
+// 인상 쓴 눈: 찌푸려 반쯤 감긴 눈 + 안쪽으로 내리꽂는 두꺼운 눈썹 + 눈 밑 주름. dir = 바깥쪽(±1)
+function scowl(g, x, y, dir, w, h, skin) {
   g.save(); g.lineCap = 'round';
-  g.fillStyle = 'rgba(20,10,8,.42)'; g.beginPath(); g.ellipse(x, y + h * .15, w * 1.4, h * 1.6, 0, 0, 7); g.fill();
-  g.save(); g.beginPath(); g.moveTo(x + dir * w * 1.5, y - h * 1.15); g.lineTo(x - dir * w * 1.5, y + h * .35); g.lineTo(x - dir * w * 1.5, y + h * 2); g.lineTo(x + dir * w * 1.5, y + h * 2); g.closePath(); g.clip();
-  g.beginPath(); g.ellipse(x, y, w, h, 0, 0, 7); g.fillStyle = '#f6e6cf'; g.fill();
-  g.strokeStyle = '#c23a2a'; g.lineWidth = w * .06; for (const a of [-.5, .1, .6]) { g.beginPath(); g.moveTo(x + dir * w * .95, y + a * h); g.lineTo(x + dir * w * .5, y + a * h * .6 + h * .1); g.stroke(); }
-  g.fillStyle = '#c8281c'; g.beginPath(); g.arc(x - dir * w * .18, y + h * .3, h * .56, 0, 7); g.fill();
-  g.fillStyle = '#120a08'; g.beginPath(); g.arc(x - dir * w * .18, y + h * .3, h * .27, 0, 7); g.fill();
-  g.beginPath(); g.ellipse(x, y, w, h, 0, 0, 7); g.strokeStyle = OUT; g.lineWidth = w * .14; g.stroke(); g.restore();
-  g.strokeStyle = brow; g.lineWidth = h * .75; g.beginPath(); g.moveTo(x + dir * w * 1.45, y - h * 1.35); g.lineTo(x - dir * w * 1.15, y + h * .1); g.stroke();
+  g.fillStyle = skin; g.beginPath(); g.ellipse(x, y, w * 1.25, h * 1.45, 0, 0, 7); g.fill();
+  g.save(); g.beginPath(); g.moveTo(x + dir * w * 1.5, y - h * 1.0); g.lineTo(x - dir * w * 1.5, y + h * .35); g.lineTo(x - dir * w * 1.5, y + h * .75); g.lineTo(x + dir * w * 1.5, y + h * .6); g.closePath(); g.clip();
+  g.beginPath(); g.ellipse(x, y, w, h, 0, 0, 7); g.fillStyle = '#f1ede4'; g.fill();
+  g.fillStyle = '#17110f'; g.beginPath(); g.arc(x - dir * w * .25, y + h * .15, h * .5, 0, 7); g.fill(); g.restore();
+  g.strokeStyle = OUT; g.lineWidth = h * .16; g.beginPath(); g.moveTo(x - dir * w * .95, y + h * .7); g.quadraticCurveTo(x, y + h * .85, x + dir * w, y + h * .45); g.stroke();
+  g.lineWidth = h * .11; g.globalAlpha = .6; g.beginPath(); g.moveTo(x - dir * w * .8, y + h * 1.15); g.quadraticCurveTo(x, y + h * 1.4, x + dir * w * .8, y + h * 1.0); g.stroke(); g.globalAlpha = 1;
+  g.lineWidth = h * .85; g.beginPath(); g.moveTo(x + dir * w * 1.4, y - h * 1.35); g.lineTo(x - dir * w * 1.2, y + h * .05); g.stroke();
   g.restore();
 }
-// 이빨 드러낸 입. hw = 반폭, op = 벌린 높이, fang = 송곳니 길이(0이면 앞니만)
-function snarl(g, x, y, hw, op, fang) {
-  const P = () => { g.beginPath(); g.moveTo(x - hw, y + op * .45); g.quadraticCurveTo(x - hw * .75, y - op * .5, x - hw * .3, y - op * .12); g.quadraticCurveTo(x, y + op * .05, x + hw * .3, y - op * .12); g.quadraticCurveTo(x + hw * .75, y - op * .5, x + hw, y + op * .45); g.quadraticCurveTo(x + hw * .6, y + op * 1.05, x, y + op); g.quadraticCurveTo(x - hw * .6, y + op * 1.05, x - hw, y + op * .45); g.closePath(); };
-  g.save(); g.lineJoin = 'round'; P(); g.fillStyle = '#4a1414'; g.fill(); g.save(); P(); g.clip(); g.fillStyle = '#f3ead6'; g.strokeStyle = OUT; g.lineWidth = hw * .035;
-  const n = 6, w = hw * 1.7 / n;
-  for (let i = 0; i < n; i++) { const X = x - hw * .85 + i * w; for (const [Y, H] of [[y - op * .5, op * .72], [y + op * .74, op * .5]]) { g.beginPath(); g.rect(X, Y, w, H); g.fill(); g.stroke(); } }
-  if (fang) for (const d of [-1, 1]) { for (const [bx, by, L] of [[.6, -.42, fang], [.45, 1.05, -fang * .8]]) { g.beginPath(); g.moveTo(x + d * hw * (bx - .15), y + op * by); g.lineTo(x + d * hw * (bx + .15), y + op * by); g.lineTo(x + d * hw * bx, y + op * by + L); g.closePath(); g.fill(); g.stroke(); } }
-  g.restore(); P(); g.strokeStyle = OUT; g.lineWidth = hw * .09; g.stroke(); g.restore();
+const lines = (g, L, w, c = 'rgba(20,12,10,.75)') => { g.save(); g.lineCap = 'round'; g.lineJoin = 'round'; g.strokeStyle = c; g.lineWidth = w; for (const q of L) { g.beginPath(); g.moveTo(...q[0]); if (q.length === 3) g.quadraticCurveTo(...q[1], ...q[2]); else for (const a of q.slice(1)) g.lineTo(...a); g.stroke(); } g.restore(); };
+// 악문 이빨: 양 끝이 처진 입
+function grit(g, x, y, hw, h) {
+  const P = () => { g.beginPath(); g.moveTo(x - hw, y + h * .9); g.quadraticCurveTo(x - hw * .8, y - h * .55, x, y - h * .5); g.quadraticCurveTo(x + hw * .8, y - h * .55, x + hw, y + h * .9); g.quadraticCurveTo(x, y + h * .15, x - hw, y + h * .9); g.closePath(); };
+  g.save(); g.lineJoin = 'round'; P(); g.fillStyle = '#efe6d2'; g.fill(); g.save(); P(); g.clip(); g.strokeStyle = OUT; g.lineWidth = hw * .04;
+  for (let i = -3; i <= 3; i++) { g.beginPath(); g.moveTo(x + i * hw * .27, y - h); g.lineTo(x + i * hw * .27, y + h); g.stroke(); }
+  g.restore(); P(); g.strokeStyle = OUT; g.lineWidth = hw * .1; g.stroke(); g.restore();
 }
-const lines = (g, L, w, c = 'rgba(20,12,10,.7)') => { g.save(); g.lineCap = 'round'; g.strokeStyle = c; g.lineWidth = w; for (const q of L) { g.beginPath(); g.moveTo(...q[0]); for (const a of q.slice(1)) g.lineTo(...a); g.stroke(); } g.restore(); };
-// 흉터: (x,y)를 지나는 사선 + 꿰맨 자국
-function scar(g, x, y, l, a, w) { g.save(); g.translate(x, y); g.rotate(a); lines(g, [[[0, -l], [l * .06, 0], [0, l]], ...[-.6, -.1, .45].map((k) => [[-l * .16, k * l], [l * .16, k * l]])], w, '#d98b7c'); g.restore(); }
 function mean(u, g, at) {   // at = 머리 기준 점 → 화면
-  const H = u.H, k = u.snarl || 0;
+  const H = u.H, C = u.type === 'dog' ? u.colors : u.def.colors;
   if (u.type === 'ape') {
     const m = at(.24, .02, 0);
-    for (const sd of [-1, 1]) { const e = at(.15, -.015, .078 * sd), d = Math.sign(e[0] - m[0]) || sd; angryEye(g, e[0], e[1], d, .043 * H, .027 * H); lines(g, [[at(.24, .055, .055 * sd), at(.23, .085, .085 * sd)]], .008 * H); }
-    lines(g, [-1, 0, 1].map((i) => [at(.18, -.045, .014 * i), at(.2, -.015, .01 * i)]), .007 * H);
-    const q = at(.25, .088, 0); snarl(g, q[0], q[1], (.072 + .012 * k) * H, (.05 + .055 * k) * H, .036 * H);
-    if (u.scar) { const e = at(.15, -.02, -.085); scar(g, e[0], e[1] + .03 * H, .085 * H, .25, .009 * H); }
+    for (const sd of [-1, 1]) { const e = at(.15, -.015, .075 * sd), d = Math.sign(e[0] - m[0]) || sd; scowl(g, e[0], e[1], d, .04 * H, .027 * H, C.plate); lines(g, [[at(.24, .045, .05 * sd), at(.25, .06, .09 * sd), at(.23, .1, .095 * sd)]], .009 * H); }
+    lines(g, [[at(.18, -.05, -.013), at(.2, -.012, -.009)], [at(.18, -.05, .013), at(.2, -.012, .009)]], .009 * H);   // 미간
+    lines(g, [-.06, 0].map((k) => [at(.12, -.115 + k, -.07), at(.12, -.095 + k, 0), at(.12, -.115 + k, .07)]), .007 * H, 'rgba(10,8,12,.55)');   // 이마 주름
+    const q = at(.25, .098, 0); g.fillStyle = C.plate; g.beginPath(); g.ellipse(q[0], q[1], .072 * H, .022 * H, 0, 0, 7); g.fill();
+    if (u.grit) grit(g, q[0], q[1], .068 * H, .024 * H);
+    else { lines(g, [[[q[0] - .066 * H, q[1] + .024 * H], [q[0], q[1] - .034 * H], [q[0] + .066 * H, q[1] + .024 * H]]], .016 * H, OUT); lines(g, [[[q[0] - .03 * H, q[1] + .026 * H], [q[0], q[1] + .016 * H], [q[0] + .03 * H, q[1] + .026 * H]]], .007 * H); }
   } else if (u.type === 'rhino') {
     const f = u.view.f, lat = Math.min(1, Math.abs(u.view.n) * 1.25), e = at(.84, -.6, .29 * f * lat);
-    angryEye(g, e[0], e[1], -f, .085 * H, .055 * H);
-    lines(g, [0, 1, 2].map((i) => [at(1.0 + i * .06, -.5 + i * .05, .2 * f), at(1.05 + i * .06, -.4 + i * .05, .27 * f)]), .014 * H);
-    const q = at(1.3, -.185, .02 * f), op = (.07 + .05 * k) * H, jw = .185 * H, jy = q[1] - op * .1, jh = op * 1.1 + .04 * H; q[0] -= .04 * H;
-    g.save(); g.beginPath(); g.rect(q[0] - H, jy, 2 * H, H); g.clip(); g.beginPath(); g.ellipse(q[0], jy, jw, jh, 0, 0, 7); g.fillStyle = u.def.colors.body; g.fill(); g.beginPath(); g.ellipse(q[0], jy, jw, jh, 0, .35, Math.PI - .35); g.strokeStyle = OUT; g.lineWidth = 2.4; g.stroke(); g.restore();   // 아래턱
-    snarl(g, q[0], q[1], (.135 + .01 * k) * H, op, 0);
-    if (u.scar) scar(g, e[0] - f * .02 * H, e[1] + .06 * H, .17 * H, -.35, .017 * H);
+    scowl(g, e[0], e[1], -f, .085 * H, .058 * H, C.body);
+    lines(g, [0, 1, 2].map((i) => [at(.96 + i * .07, -.52 + i * .05, .2 * f), at(1.02 + i * .07, -.41 + i * .05, .27 * f)]), .015 * H);   // 콧등 주름
+    const a = at(1.2, -.19, .15 * f), b = at(1.34, -.27, .02 * f), c = at(1.33, -.19, -.1 * f); lines(g, [[a, b, c]], .022 * H, OUT);   // 꾹 다문 처진 입
   } else if (u.type === 'dog') {
     const m = at(1.0, -1, 0);
-    for (const sd of [-1, 1]) { const e = at(.84, -1.04, .105 * sd), d = Math.sign(e[0] - m[0]) || sd; angryEye(g, e[0], e[1], d, .068 * H, .045 * H); }
-    lines(g, [0, 1, 2].flatMap((i) => [-1, 1].map((sd) => [at(1.0 + i * .06, -1.02, .012 * sd), at(.98 + i * .06, -1.0, .06 * sd)])), .012 * H);
-    if (u.scar) { const e = at(.84, -1.04, -.1); scar(g, e[0], e[1] + .04 * H, .13 * H, .3, .014 * H); }
+    for (const sd of [-1, 1]) { const e = at(.84, -1.04, .105 * sd), d = Math.sign(e[0] - m[0]) || sd; scowl(g, e[0], e[1], d, .066 * H, .045 * H, C.body); }
+    lines(g, [0, 1, 2].flatMap((i) => [-1, 1].map((sd) => [at(1.0 + i * .06, -1.02, .012 * sd), at(.98 + i * .06, -1.0, .06 * sd)])), .013 * H);
   }
 }
 // 콧김 한 번 (k: 0→1)
@@ -108,15 +88,15 @@ for (const [x, y] of [[125, -78], [125, 78], [165, -255], [165, 255], [250, 0], 
 // 떼: 줄 맞추지 않고 서로 안 겹치게 흩뿌림 (쐐기 모양을 따라 위아래로 갈수록 뒤로)
 const mob = (type, n, x0, wd, yr, sx, sy) => { const c = []; for (let i = 0; i < n; i++) { let best, bd = -1; for (let k = 0; k < 60; k++) { const y = rnd(-yr, yr), x = x0 + Math.abs(y) * .24 + rnd(0, wd); let d = 9e9; for (const [a, b] of c) d = Math.min(d, Math.hypot((x - a) / sx, (y - b) / sy)); if (d > bd) { bd = d; best = [x, y]; } } c.push(best); } c.forEach(([x, y], i) => { const u = put(type, x, y, 0); u.colorIdx = type === 'dog' ? i % 3 : (i * 7 % 5 < 3 ? 0 : 1); }); };
 mob('dog', 30, 352, 95, 315, 52, 34); mob('chicken', 60, 480, 105, 335, 30, 26);
-for (const u of w1.units) for (let k = 0; k < 40; k++) pose(u, 1 / 60, Math.PI);   // 첫 프레임부터 자세가 잡혀 있게
+for (const u of w1.units) { u.gx = u.x; u.gz = u.y / K; for (let k = 0; k < 40; k++) pose(u, 1 / 60, Math.PI); }   // 첫 프레임부터 자세가 잡혀 있게
 
 // ── 2부: 정면 훑기. [종류, 그림 크기 H, 배율, 발 높이(화면 y), 정면에서 남는 각도]
 const w2 = W(), GAP = 1330;
 const HERO = [['ape', 0, 13.2, 1530, .04, 0], ['ape', 0, 13.2, 1530, .04, 0], ['rhino', 90, 7.4, 1450, .5, 0], ['rhino', 90, 7.4, 1450, .5, 1], ['dog', 80, 11, 1570, .03, 1], ['chicken', 75, 7.6, 1420, .04, 0]]
-  .map(([type, H, z, fy, rest, ci], i) => { const u = mk(w2, type, 0, 0, H); if (type !== 'ape' && type !== 'rhino') u.colorIdx = ci; u.hero = true; u.scar = i === 1 || i === 2 || i === 4; for (let k = 0; k < 40; k++) pose(u, 1 / 60, FRONT + rest); return { u, type, z, fy, rest, i }; });
+  .map(([type, H, z, fy, rest, ci], i) => { const u = mk(w2, type, 0, 0, H); if (type !== 'ape' && type !== 'rhino') u.colorIdx = ci; u.hero = true; u.grit = i === 1; for (let k = 0; k < 40; k++) pose(u, 1 / 60, FRONT + rest); return { u, type, z, fy, rest, i }; });
 HERO[0].u = w1.units[0]; HERO[0].u.hero = true;   // 맨 앞 고릴라 그대로 이어짐
 const LABEL = { chicken: '닭 60마리', dog: '들개 30마리', rhino: '코뿔소 7마리', ape: '고릴라 3마리' };
-const N = HERO.length, PER = 1.75, T0 = 2.9, HOLD = 2.0, END = T0 + (N - 1) * PER + HOLD;
+const N = HERO.length, PER = 1.75, T0 = 3.8, HOLD = 2.0, END = T0 + (N - 1) * PER + HOLD;
 // 한 마리 앞에서 느려졌다가 다음으로: 속도는 0이 되지 않음
 const pos = (t) => { const s = cl((t - T0) / PER, 0, N - 1); return s - 0.8 * Math.sin(2 * Math.PI * s) / (2 * Math.PI); };
 
@@ -134,7 +114,7 @@ const PAR = 0.45, SW = Math.ceil((N - 1) * GAP * PAR + VW + 400), strip = (() =>
 
 function acts(o, t) {   // 가운데 온 순간 기준 동작
   const u = o.u, k = t - (T0 + o.i * PER);
-  if (o.type === 'chicken') u.idleAct = k > -.25 && k < .55 ? { kind: 'look', t: k + .25, dur: .8 } : null;
+  if (o.type === 'chicken') u.idleAct = k > .2 && k < 1.2 ? { kind: 'look', t: k - .2, dur: 1 } : null;
   if (o.type === 'dog') { const b = [-.1, .2, .5]; const on = b.some((s) => k > s && k < s + .16); if (on && !u.on) u.sBob.impulse(-90); u.on = on; u.state = 'windup'; u.stateTime = on ? .2 : .06; }
   if (o.type === 'rhino') { u.snarl = ss((k + .3) / .3) * (1 - ss((k - .55) / .3)); const paw = o.i === 3 && k > -.6; if (paw && u.state !== 'aim') { u.state = 'aim'; u.stateTime = 0; } u.puff = Math.max(0, (k + (o.i === 2 ? .25 : -.05)) / .8); }
   if (o.type === 'ape') { const r = o.i === 0 ? ss((k - .15) / .2) * (1 - ss((k - .75) / .25)) : 0; u.snarl = r; u.puff = o.i === 1 ? Math.max(0, (k + .15) / .9) : 0; u.lookTarget = 0; if (r > .1) u.sBodyY.y += Math.sin(T * 70) * .35; }
@@ -145,26 +125,31 @@ function to(t) {
   const dt = 1 / 60;
   while (T < t - 1e-6) {
     T += dt;
-    if (T < T0 + .3) { const a = lerp(Math.PI, FRONT + .04, ss((T - 1.25) / 1.3)); for (const u of w1.units) if (u !== HERO[0].u || T < T0) pose(u, dt, u.type === 'rhino' ? Math.max(a, FRONT + .5) : a); }
+    if (T < T0 + .3) {   // 동물은 제자리. 카메라가 옆 → 정면으로 도는 만큼 대형 전체와 각자의 보이는 방향이 똑같이 돎
+      const f = orbit(T), c = Math.cos(f), n = Math.sin(f);
+      for (const u of w1.units) { u.x = u.gx * c - u.gz * n; u.y = (u.gx * n + u.gz * c) * K; if (u !== HERO[0].u || T < T0) pose(u, dt, Math.PI + f + .04 * (f / -FRONT)); }
+    }
     const p = pos(T);
-    for (const o of HERO) { const d = o.i - p; if (Math.abs(d) > 1.3) continue; acts(o, T); if (o.i || T >= T0) pose(o.u, dt, FRONT + o.rest + cl(d, 0, 1) * .55); }
+    for (const o of HERO) { const d = o.i - p; if (Math.abs(d) > 1.3) continue; acts(o, T); if (o.i || T >= T0) pose(o.u, dt, FRONT + o.rest); }
   }
 }
+const orbit = (t) => -FRONT * ss((t - 1.3) / 1.7);
 function part1(t) {
-  const k = ss((t - 1.2) / 1.6), z = 1.24 * Math.pow(13.2 / 1.24, k), q = Math.pow(1.24 / z, .9) , q1 = Math.pow(1.24 / 13.2, .9), e = (q - q1) / (1 - q1), x = 262 * e, y = lerp(-(1530 - 960) / 13.2, -20, e);
+  const o = ss((t - 1.3) / 1.7), k = ss((t - 2.35) / 1.35), z0 = 1.24, z = z0 * Math.pow(13.2 / z0, k), q = Math.pow(z0 / z, .9), q1 = Math.pow(z0 / 13.2, .9), e = (q - q1) / (1 - q1), x = lerp(262, 0, o) * e, y = lerp(-(1530 - 960) / 13.2, lerp(-20, -170, o), e);
   ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.fillStyle = '#f4f0e6'; ctx.fillRect(0, 0, VW, VH);
   ctx.setTransform(z, 0, 0, z, VW / 2 - x * z, VH / 2 - y * z);
   ctx.strokeStyle = '#e3dccb'; ctx.lineWidth = 1.6 / Math.sqrt(z); ctx.beginPath();
-  for (let a = -1600; a <= 2400; a += 80) { ctx.moveTo(a, -1600); ctx.lineTo(a, 1600); ctx.moveTo(-1600, a - 400); ctx.lineTo(2400, a - 400); } ctx.stroke();
+  { const f = orbit(t), c = Math.cos(f), n = Math.sin(f), P = (X, Z) => [X * c - Z * n, (X * n + Z * c) * K], R = 4000;   // 바닥 격자도 같이 돎
+    for (let a = -R; a <= R; a += 80) ctx.moveTo(...P(a, -R)), ctx.lineTo(...P(a, R)); for (let a = -28 * 80 / K; a <= R; a += 80 / K) ctx.moveTo(...P(-R, a)), ctx.lineTo(...P(R, a)); ctx.stroke(); }
   w1.render(ctx, 0, false);
 }
 function part2(t) {
   const p = pos(t), last = ss((t - (T0 + (N - 1) * PER)) / HOLD), push = 1 + .1 * last;
   ctx.setTransform(push, 0, 0, push, VW / 2 * (1 - push), 900 * (1 - push));
   ctx.fillStyle = '#f4f0e6'; ctx.fillRect(-100, -100, VW + 200, VH + 200);
-  ctx.strokeStyle = '#e3dccb'; ctx.lineWidth = 6; ctx.beginPath(); const G = 420, gx = ((VW / 2 + p * GAP) % G + G) % G;
-  for (let a = gx - G; a < VW + G; a += G) { ctx.moveTo(a, -100); ctx.lineTo(a, VH + 100); } for (let b = 270; b < VH + 100; b += G) { ctx.moveTo(-100, b); ctx.lineTo(VW + 100, b); } ctx.stroke();
-  ctx.globalAlpha = .34 * ss((t - 2.8) / .5); ctx.drawImage(strip, SW - VW - 200 - p * GAP * PAR, 0, VW, 900, 0, 430, VW, 900); ctx.globalAlpha = 1;
+  ctx.strokeStyle = '#e3dccb'; ctx.lineWidth = 6; ctx.beginPath(); const G = 960, gx = ((VW / 2 + p * GAP) % G + G) % G;
+  for (let a = gx - G; a < VW + G; a += G) { ctx.moveTo(a, -100); ctx.lineTo(a, VH + 100); } for (let b = 370 - 580; b < VH + 100; b += 580) { ctx.moveTo(-100, b); ctx.lineTo(VW + 100, b); } ctx.stroke();
+  ctx.globalAlpha = .34 * ss((t - 3.7) / .5); ctx.drawImage(strip, SW - VW - 200 - p * GAP * PAR, 0, VW, 900, 0, 430, VW, 900); ctx.globalAlpha = 1;
   const base = ctx.getTransform();
   for (const o of HERO) {
     const d = o.i - p; if (Math.abs(d) > 1.35) continue;
@@ -172,14 +157,16 @@ function part2(t) {
     ctx.save(); ctx.scale(1, 1); o.u.drawShadow(ctx, 0); ctx.restore(); o.u.draw(ctx, 0);
   }
   ctx.setTransform(1, 0, 0, 1, 0, 0);
+  const qk = cl((t - (T0 + (N - 1) * PER) - .25) / .25);
+  if (qk > 0) { const b = qk < 1 ? 1 + 2.7 * (qk - 1) ** 3 + 1.7 * (qk - 1) ** 2 : 1; ctx.save(); ctx.translate(VW / 2 + 285, 640 + Math.sin(t * 4) * 12); ctx.rotate(.16 + Math.sin(t * 3) * .05); ctx.scale(b, b); ctx.font = '250px P'; ctx.textAlign = 'center'; ctx.lineJoin = 'round'; ctx.lineWidth = 22; ctx.strokeStyle = OUT; ctx.strokeText('?', 0, 0); ctx.fillStyle = '#ffd83d'; ctx.fillText('?', 0, 0); ctx.restore(); }
   const ty = HERO[Math.round(p)].type; label(LABEL[ty], 330, 100, cl((t - T0 + .1) / .25));
 }
 function label(s, y, size, a = 1, col = '#fff') { ctx.save(); ctx.globalAlpha = a; ctx.font = `${size}px P`; ctx.textAlign = 'center'; ctx.lineJoin = 'round'; ctx.lineWidth = 10; ctx.strokeStyle = OUT; ctx.strokeText(s, VW / 2, y); ctx.fillStyle = col; ctx.fillText(s, VW / 2, y); ctx.restore(); }
 function render(t, q = .92) {
-  to(t); const cut = 2.8, x = cl((t - cut) / .15);
+  to(t); const cut = 3.7, x = cl((t - cut) / .15);
   if (t < cut) part1(t); else { part2(t); if (x < 1) { const s = document.createElement('canvas'); s.width = VW; s.height = VH; s.getContext('2d').drawImage(cv, 0, 0); part1(t); ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.globalAlpha = ss(x); ctx.drawImage(s, 0, 0); ctx.globalAlpha = 1; } }
   ctx.setTransform(1, 0, 0, 1, 0, 0);
-  if (t < 2) { const a = 1 - cl((t - 1.3) / .2); label('동물 100마리를 이길', 270, 104, a); label('부대원 모집합니다', 395, 104, a, '#ffd83d'); }
+  if (t < 2) { const a = 1 - cl((t - 1.3) / .2); label('동물 부대를 이길 사람', 270, 104, a); label('100명 모집합니다', 395, 104, a, '#ffd83d'); }
   return cv.toDataURL('image/jpeg', q);
 }
 window.R = { ready: true, render, END };
