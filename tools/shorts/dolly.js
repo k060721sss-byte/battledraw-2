@@ -104,13 +104,46 @@ for (const u of w1.units) { u.gx = u.x; u.gz = u.y / K; for (let k = 0; k < 40; 
 
 // ── 2부: 정면 훑기. [종류, 그림 크기 H, 배율, 발 높이(화면 y), 정면에서 남는 각도]
 const w2 = W(), GAP = 1330;
-const HERO = [['ape', 0, 13.2, 1530, .04, 0], ['ape', 0, 13.2, 1530, .04, 0], ['rhino', 90, 7.4, 1450, .5, 0], ['rhino', 90, 7.4, 1450, .5, 1], ['dog', 80, 11, 1570, .03, 1], ['chicken', 75, 7.6, 1420, .04, 0]]
+const HERO = [['ape', 0, 13.2, 1530, .04, 0], ['ape', 0, 13.2, 1530, .04, 0], ['rhino', 90, 7.4, 1450, .5, 0], ['rhino', 90, 7.4, 1450, .5, 1], ['dog', 80, 10.2, 1640, .03, 1], ['chicken', 75, 7.6, 1570, .04, 0]]
   .map(([type, H, z, fy, rest, ci], i) => { const u = mk(w2, type, 0, 0, H); if (type !== 'ape' && type !== 'rhino') u.colorIdx = ci; u.hero = true; u.grit = i === 1; for (let k = 0; k < 40; k++) pose(u, 1 / 60, FRONT + rest); return { u, type, z, fy, rest, i }; });
 HERO[0].u = w1.units[0]; HERO[0].u.hero = true;   // 맨 앞 고릴라 그대로 이어짐
-const LABEL = { chicken: '닭 110마리', dog: '들개 60마리', rhino: '코뿔소 20마리', ape: '고릴라 10마리' };
-const N = HERO.length, PER = 1.75, T0 = 3.8, HOLD = 2.0, END = T0 + (N - 1) * PER + HOLD;
+// 홀로그램 전투 수치 (장난용): [이름, 마릿수, 위험도 별, [[항목, 글, 막대 0~1]…]]
+const CARD = [
+  ['고릴라', 10, 5, [['공격력', '바나나 뺏으면 ∞', 1], ['방어력', '등근육이 다 함', .85], ['특성', '웃은 적 없음', .95]]],
+  ['고릴라', 10, 5, [['공격력', '냉장고 맨손 해체', 1], ['방어력', '털 두께도 실력', .8], ['특성', '이 악물고 참는 중', .99]]],
+  ['코뿔소', 20, 5, [['공격력', '덤프트럭 1대분', .97], ['방어력', '피부가 이미 갑옷', 1], ['특성', '브레이크 없음', .9]]],
+  ['코뿔소', 20, 4, [['공격력', '뿔 2개 (1+1 행사)', .95], ['방어력', '화살? 간지러움', .98], ['특성', '눈 나쁨. 일단 박음', .88]]],
+  ['들개', 60, 3, [['공격력', '물면 안 놔줌', .7], ['방어력', '배 만지면 항복', .08], ['특성', '짖는 게 전투력 반', .5]]],
+  ['닭', 110, 0, [['공격력', '1', .02], ['방어력', '튀김옷 (예정)', .12], ['특성', '왜 왔는지 모름', 1]]],
+];
+function holo(o, d, t) {
+  const k = (1 - ss((Math.abs(d) - .16) / .16)) * (o.i ? 1 : ss((t - T0) / .3)); if (k <= 0) return;
+  const [name, n, star, rows] = CARD[o.i], W = 930, H = 452, cx = VW / 2 - d * GAP * .3, y0 = 120 + Math.sin(t * 2.2) * 6, t0 = t - TI(o.i);
+  const flick = k < 1 ? (Math.sin(t * 90) > -.3 ? 1 : .45) : Math.sin(t * 37) * Math.sin(t * 5.3) > .93 ? .75 : 1;
+  ctx.save(); ctx.globalAlpha = k * flick;
+  const by = { ape: 1010, rhino: 1000, dog: 800, chicken: 720 }[o.type], g = ctx.createLinearGradient(0, y0 + H, 0, by); g.addColorStop(0, 'rgba(40,200,255,.42)'); g.addColorStop(1, 'rgba(40,200,255,0)');   // 머리에서 쏘아 올린 빛
+  ctx.fillStyle = g; ctx.beginPath(); ctx.moveTo(cx - W * .46, y0 + H); ctx.lineTo(cx + W * .46, y0 + H); ctx.lineTo(cx + 60, by); ctx.lineTo(cx - 60, by); ctx.fill();
+  ctx.translate(cx, y0 + H / 2); ctx.scale(1, .05 + .95 * k); ctx.transform(1, -.018, 0, 1, 0, 0); ctx.translate(-W / 2, -H / 2);
+  ctx.beginPath(); ctx.moveTo(34, 0); ctx.lineTo(W, 0); ctx.lineTo(W, H - 34); ctx.lineTo(W - 34, H); ctx.lineTo(0, H); ctx.lineTo(0, 34); ctx.closePath();
+  ctx.fillStyle = 'rgba(6,34,56,.84)'; ctx.fill(); ctx.save(); ctx.clip();
+  ctx.fillStyle = 'rgba(90,220,255,.07)'; for (let y = (t * 40) % 10 - 10; y < H; y += 10) ctx.fillRect(0, y, W, 4);
+  ctx.fillStyle = 'rgba(120,230,255,.13)'; ctx.fillRect(0, ((t * 260) % (H + 200)) - 100, W, 60); ctx.restore();
+  ctx.shadowColor = '#2fd3ff'; ctx.shadowBlur = 26; ctx.strokeStyle = '#6fe6ff'; ctx.lineWidth = 5; ctx.stroke(); ctx.shadowBlur = 0;
+  const tx = (q, x, y, sz, c, al = 'left') => { ctx.font = `${sz}px P`; ctx.textAlign = al; if (k < 1 || flick < 1) { ctx.fillStyle = 'rgba(255,60,120,.6)'; ctx.fillText(q, x - 5, y); } ctx.fillStyle = c; ctx.fillText(q, x, y); return ctx.measureText(q).width; };
+  const w = tx(name, 42, 96, 76, '#fff'); tx(`×${n}`, 42 + w + 22, 96, 60, '#ffd83d');
+  tx('위험도', W - 42 - 5 * 46 - 14, 86, 36, '#8beaff', 'right');
+  for (let i = 0; i < 5; i++) { const X = W - 42 - (4 - i) * 46 - 20; ctx.beginPath(); for (let j = 0; j < 10; j++) { const a = -Math.PI / 2 + j * Math.PI / 5, R = j % 2 ? 9 : 21; ctx.lineTo(X + Math.cos(a) * R, 74 + Math.sin(a) * R); } ctx.closePath(); if (i < star) { ctx.fillStyle = '#ff5a4d'; ctx.fill(); } else { ctx.strokeStyle = 'rgba(139,234,255,.6)'; ctx.lineWidth = 3; ctx.stroke(); } }
+  ctx.fillStyle = 'rgba(111,230,255,.6)'; ctx.fillRect(42, 122, W - 84, 3);
+  rows.forEach(([a, b, v], i) => {
+    const y = 186 + i * 98, f = ss((t0 + (o.i ? .75 : -.25) - i * .16) / .4), jit = f >= 1 && v >= .99 ? Math.sin(t * 60) * 5 : 0;
+    tx(a, 42, y, 46, '#8beaff'); tx(b, 218, y, 52, '#fff');
+    ctx.fillStyle = 'rgba(139,234,255,.2)'; ctx.fillRect(42, y + 20, W - 84, 14); ctx.fillStyle = v >= .8 ? '#ff5a4d' : v >= .4 ? '#ffd83d' : '#5fe39a'; ctx.fillRect(42, y + 20, (W - 84) * v * f + jit * (v < 1 ? 1 : 0), 14);
+  });
+  ctx.restore();
+}
+const N = HERO.length, PER = 2.4, T0 = 3.8, HOLD = 2.6, LEAD = 1.1, TI = (i) => T0 + (i ? LEAD + i * PER : 0), END = TI(N - 1) + HOLD;   // LEAD: 첫 고릴라 앞에서 잠깐 멈춤
 // 한 마리 앞에서 느려졌다가 다음으로: 속도는 0이 되지 않음
-const pos = (t) => { const s = cl((t - T0) / PER, 0, N - 1); return s - 0.8 * Math.sin(2 * Math.PI * s) / (2 * Math.PI); };
+const pos = (t) => { const s = cl((t - T0 - LEAD) / PER, 0, N - 1); return s - 0.8 * Math.sin(2 * Math.PI * s) / (2 * Math.PI); };
 
 // 뒷줄: 같은 종류가 흐릿하게 늘어섬 (카메라보다 천천히 움직여 깊이감)
 const PAR = 0.45, SW = Math.ceil((N - 1) * GAP * PAR + VW + 400), strip = (() => {
@@ -125,7 +158,7 @@ const PAR = 0.45, SW = Math.ceil((N - 1) * GAP * PAR + VW + 400), strip = (() =>
 })();
 
 function acts(o, t) {   // 가운데 온 순간 기준 동작
-  const u = o.u, k = t - (T0 + o.i * PER);
+  const u = o.u, k = t - TI(o.i);
   if (o.type === 'chicken') u.idleAct = k > .2 && k < 1.2 ? { kind: 'look', t: k - .2, dur: 1 } : null;
   if (o.type === 'dog') { const b = [-.1, .2, .5]; const on = b.some((s) => k > s && k < s + .16); if (on && !u.on) u.sBob.impulse(-90); u.on = on; u.state = 'windup'; u.stateTime = on ? .2 : .06; }
   if (o.type === 'rhino') { u.snarl = ss((k + .3) / .3) * (1 - ss((k - .55) / .3)); const paw = o.i === 3 && k > -.6; if (paw && u.state !== 'aim') { u.state = 'aim'; u.stateTime = 0; } u.puff = Math.max(0, (k + (o.i === 2 ? .25 : -.05)) / .8); }
@@ -156,7 +189,7 @@ function part1(t) {
   w1.render(ctx, 0, false);
 }
 function part2(t) {
-  const p = pos(t), last = ss((t - (T0 + (N - 1) * PER)) / HOLD), push = 1 + .1 * last;
+  const p = pos(t), last = ss((t - TI(N - 1)) / HOLD), push = 1 + .1 * last;
   ctx.setTransform(push, 0, 0, push, VW / 2 * (1 - push), 900 * (1 - push));
   ctx.fillStyle = '#f4f0e6'; ctx.fillRect(-100, -100, VW + 200, VH + 200);
   ctx.strokeStyle = '#e3dccb'; ctx.lineWidth = 6; ctx.beginPath(); const G = 960, gx = ((VW / 2 + p * GAP) % G + G) % G;
@@ -169,9 +202,9 @@ function part2(t) {
     ctx.save(); ctx.scale(1, 1); o.u.drawShadow(ctx, 0); ctx.restore(); o.u.draw(ctx, 0);
   }
   ctx.setTransform(1, 0, 0, 1, 0, 0);
-  const qk = cl((t - (T0 + (N - 1) * PER) - .25) / .25);
-  if (qk > 0) { const b = qk < 1 ? 1 + 2.7 * (qk - 1) ** 3 + 1.7 * (qk - 1) ** 2 : 1; ctx.save(); ctx.translate(VW / 2 + 285, 640 + Math.sin(t * 4) * 12); ctx.rotate(.16 + Math.sin(t * 3) * .05); ctx.scale(b, b); ctx.font = '250px P'; ctx.textAlign = 'center'; ctx.lineJoin = 'round'; ctx.lineWidth = 22; ctx.strokeStyle = OUT; ctx.strokeText('?', 0, 0); ctx.fillStyle = '#ffd83d'; ctx.fillText('?', 0, 0); ctx.restore(); }
-  const ty = HERO[Math.round(p)].type; label(LABEL[ty], 330, 100, cl((t - T0 + .1) / .25));
+  const qk = cl((t - TI(N - 1) - .25) / .25);
+  if (qk > 0) { const b = qk < 1 ? 1 + 2.7 * (qk - 1) ** 3 + 1.7 * (qk - 1) ** 2 : 1; ctx.save(); ctx.translate(VW / 2 + 300, 800 + Math.sin(t * 4) * 12); ctx.rotate(.16 + Math.sin(t * 3) * .05); ctx.scale(b, b); ctx.font = '250px P'; ctx.textAlign = 'center'; ctx.lineJoin = 'round'; ctx.lineWidth = 22; ctx.strokeStyle = OUT; ctx.strokeText('?', 0, 0); ctx.fillStyle = '#ffd83d'; ctx.fillText('?', 0, 0); ctx.restore(); }
+  for (const o of HERO) holo(o, o.i - p, t);
 }
 function label(s, y, size, a = 1, col = '#fff') { ctx.save(); ctx.globalAlpha = a; ctx.font = `${size}px P`; ctx.textAlign = 'center'; ctx.lineJoin = 'round'; ctx.lineWidth = 10; ctx.strokeStyle = OUT; ctx.strokeText(s, VW / 2, y); ctx.fillStyle = col; ctx.fillText(s, VW / 2, y); ctx.restore(); }
 function render(t, q = .92) {
