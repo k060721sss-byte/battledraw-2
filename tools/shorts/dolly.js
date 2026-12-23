@@ -156,9 +156,9 @@ function holo(o, k, t) {
 const N = 4, T0 = Math.max(3.8, .15 + V.hook.d + .1 + V.scan.d), PAD = .35, OUT_T = .55, names = ['ape', 'rhino', 'dog', 'chicken'], B = [T0], VO = { hook: .15, scan: T0 - .05 - V.scan.d };
 names.forEach((n, i) => { VO[n] = B[i] + (i ? .3 : .15); B.push(VO[n] + V[n].d + (n === 'chicken' ? .45 : PAD) + (i < 3 ? OUT_T * .6 : 0)); });
 const SH = B[4], SHUT = .24; VO.need = SH + SHUT + .12; const S1 = VO.need + V.need.d + .25;   // SH: 셔터 닫힘, S1: 셔터 열리며 모집 장면
-VO.one = S1 + .4; const STAMP = VO.one + V.one.d * .74, G1 = VO.one + V.one.d + .5; VO.cta = G1 + .25;   // STAMP: 합격 도장, G1: 빈자리 99칸
+VO.one = S1 + .4; const STAMP = VO.one + (V.one.at?.[2] ?? V.one.d * .74) - .08, G1 = VO.one + V.one.d + .35; VO.cta = G1 + .25;   // STAMP: 합격 도장, G1: 빈자리 99칸
 const LOOP = VO.cta + V.cta.d + .55, END = LOOP + .4, TI = (i) => B[i] + (i ? .3 : 0);
-const cap = (id) => { const o = V[id], w = o.caps.map((c) => c.replace(/[^가-힣]/g, '').length + 2.2), W = w.reduce((a, b) => a + b, 0); let a = VO[id]; return o.caps.map((c, i) => { const d = o.d * w[i] / W, q = [a, a + d, c]; a += d; return q; }); };
+const cap = (id) => { const o = V[id], w = o.caps.map((c) => c.replace(/[^가-힣]/g, '').length + 2.2), W = w.reduce((a, b) => a + b, 0); let a = VO[id]; if (o.at?.length === o.caps.length) return o.caps.map((c, i) => [VO[id] + o.at[i], VO[id] + (o.at[i + 1] ?? o.d + .15), c]); return o.caps.map((c, i) => { const d = o.d * w[i] / W, q = [a, a + d, c]; a += d; return q; }); };
 const CAPS = Object.keys(V).flatMap(cap); for (let i = 0; i < CAPS.length - 1; i++) if (CAPS[i + 1][0] - CAPS[i][1] < .2) CAPS[i][1] = CAPS[i + 1][0];
 const back = (k, s = 1.7) => { k = cl(k) - 1; return k * k * ((s + 1) * k + s) + 1; };
 
@@ -244,7 +244,7 @@ function recruit(t) {
     const k = (t - STAMP) / .12; if (k > 0) { const z = 1 + 2.2 * (1 - cl(k)) ** 2; ctx.save(); ctx.translate(712, 372); ctx.rotate(-.24); ctx.scale(z, z); ctx.globalAlpha = cl(k) * .93; ctx.strokeStyle = '#e0352b'; ctx.lineWidth = 14; ctx.beginPath(); ctx.roundRect(-190, -100, 380, 200, 22); ctx.stroke(); T_(L('합격', 'HIRED'), 0, EN ? 40 : 54, EN ? 112 : 150, '#e0352b', 'center'); ctx.restore(); }
     ctx.restore();
   }
-  if (t > VO.cta - .05) { const n = 99 - JOIN.filter((a) => t > a[3]).length, last = Math.max(VO.cta, ...JOIN.map((a) => a[3]).filter((a) => a < t)); const b = 1 + (last > VO.cta ? .12 * Math.exp(-(t - last) * 9) : 0); ctx.save(); ctx.translate(VW / 2, 230); ctx.scale(b, b); ctx.translate(-VW / 2, -230); big(L(`남은 자리 ${n}명`, `${n} SPOTS LEFT`), 250, EN ? 116 : 132, (t - VO.cta) / .22, 1, '#ffd83d'); ctx.restore(); big(L('댓글에 무기 적으면 바로 입대', 'Comment your weapon to enlist'), 385, EN ? 64 : 76, (t - VO.cta - V.cta.d * .36) / .22, 1, '#fff'); }
+  if (t > VO.cta - .05) { const n = 99 - JOIN.filter((a) => t > a[3]).length, last = Math.max(VO.cta, ...JOIN.map((a) => a[3]).filter((a) => a < t)); const b = 1 + (last > VO.cta ? .12 * Math.exp(-(t - last) * 9) : 0); ctx.save(); ctx.translate(VW / 2, 230); ctx.scale(b, b); ctx.translate(-VW / 2, -230); big(L(`남은 자리 ${n}명`, `${n} SPOTS LEFT`), 250, EN ? 116 : 132, (t - VO.cta) / .22, 1, '#ffd83d'); ctx.restore(); big(L('댓글에 무기 적으면 바로 입대', 'Comment your weapon to enlist'), 385, EN ? 64 : 76, (t - VO.cta - (V.cta.at?.[1] ?? V.cta.d * .36)) / .22, 1, '#fff'); }
   for (const [c, q, s, a] of JOIN) { const k = back((t - a) / .22, 2.4); if (k <= 0) continue; const [x, y] = cell(c, q); ctx.save(); ctx.translate(x, y - 95); ctx.scale(k, k); ctx.font = '50px P'; const w2 = ctx.measureText(s).width + 56, sx = cl(x, w2 / 2 + 24, VW - w2 / 2 - 24) - x; ctx.beginPath(); ctx.roundRect(sx - w2 / 2, -92, w2, 78, 26); ctx.fillStyle = '#fff'; ctx.strokeStyle = OUT; ctx.lineWidth = 6; ctx.stroke(); ctx.fill(); ctx.beginPath(); ctx.moveTo(-15, -17); ctx.lineTo(15, -17); ctx.lineTo(0, 10); ctx.closePath(); ctx.stroke(); ctx.fill(); ctx.fillRect(-13, -28, 26, 14); ctx.fillStyle = OUT; ctx.textAlign = 'center'; ctx.fillText(s, sx, -35); ctx.restore(); }
 }
 function part1(t) {
@@ -268,7 +268,7 @@ function shot(i, t, cam) {
   ctx.save(); ctx.translate(VW / 2 + hx, o.fy + hy); ctx.scale(z, z); ctx.lineCap = ctx.lineJoin = 'round'; ctx.save(); const sk = cl(1 + jy / 1700); ctx.globalAlpha = sk; ctx.scale(sk, sk); o.u.drawShadow(ctx, 0); ctx.restore(); ctx.globalAlpha = 1;
   ctx.translate(0, jy / z); ctx.scale(2 - sq, sq); o.u.draw(ctx, 0); ctx.restore();
   const hit = [[0, B[1] - .42], [3, B[3] + .3]].find(([a]) => a === i); if (hit) { const q = (t - hit[1]) / .6; if (q > 0 && q < 1) for (let j = 0; j < 22; j++) { const a = j * 2.4, d = (170 + (j % 5) * 60) * (.6 + 1.4 * Math.sqrt(q)); ctx.globalAlpha = .8 * (1 - q); ctx.fillStyle = i === 3 && j % 3 === 0 ? '#fff' : '#cdbfa8'; ctx.beginPath(); ctx.arc(VW / 2 + Math.cos(a) * d * 1.3, o.fy + 10 + Math.sin(a) * d * .3 - 70 * q, 26 + 50 * q, 0, 7); ctx.fill(); } ctx.globalAlpha = 1; }
-  if (i === 3) { const qk = cl((t - VO.chicken - V.chicken.d * .5) / .25); if (qk > 0) { const b = back(qk); ctx.save(); ctx.translate(VW / 2 + 300, 800 + Math.sin(t * 4) * 12); ctx.rotate(.16 + Math.sin(t * 3) * .05); ctx.scale(b, b); ctx.font = '250px P'; ctx.textAlign = 'center'; ctx.lineJoin = 'round'; ctx.lineWidth = 22; ctx.strokeStyle = OUT; ctx.strokeText('?', 0, 0); ctx.fillStyle = '#ffd83d'; ctx.fillText('?', 0, 0); ctx.restore(); } }
+  if (i === 3) { const qk = cl((t - VO.chicken - (V.chicken.at?.[1] ?? V.chicken.d * .5) + .15) / .25); if (qk > 0) { const b = back(qk); ctx.save(); ctx.translate(VW / 2 + 300, 800 + Math.sin(t * 4) * 12); ctx.rotate(.16 + Math.sin(t * 3) * .05); ctx.scale(b, b); ctx.font = '250px P'; ctx.textAlign = 'center'; ctx.lineJoin = 'round'; ctx.lineWidth = 22; ctx.strokeStyle = OUT; ctx.strokeText('?', 0, 0); ctx.fillStyle = '#ffd83d'; ctx.fillText('?', 0, 0); ctx.restore(); } }
   ctx.restore();
 }
 const still = { x: 0, y: 0, z: 1 };
@@ -320,5 +320,5 @@ function render(t, q = .92) {
   shutter(t); ctx.setTransform(1, 0, 0, 1, 0, 0);
   return cv.toDataURL('image/jpeg', q);
 }
-const cue = { T0, B, TI: [0, 1, 2, 3].map(TI), SH, SHUT, S1, STAMP, G1, JOIN: JOIN.map((a) => a[3]), LOOP, END, VO, D: Object.fromEntries(SCRIPT.map((o) => [o.id, o.d])) };
+const cue = { T0, B, TI: [0, 1, 2, 3].map(TI), SH, SHUT, S1, STAMP, G1, JOIN: JOIN.map((a) => a[3]), LOOP, END, VO, AT: Object.fromEntries(SCRIPT.map((o) => [o.id, o.at || [0]])), D: Object.fromEntries(SCRIPT.map((o) => [o.id, o.d])) };
 window.R = { ready: true, render, END, cue };

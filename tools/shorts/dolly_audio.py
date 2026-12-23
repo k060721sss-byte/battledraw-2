@@ -37,7 +37,7 @@ T0, B, TI, SH, SHUT, S1, STAMP, G1, JOIN, LOOP, VO, D = (cue[k] for k in 'T0 B T
 def bed(a, b, g):
     t = T(b - a); w = 1 + .25 * np.sin(2 * np.pi * .5 * t); s = sum(np.sin(2 * np.pi * f * t + p) * k for f, k, p in [(55, 1, 0), (82.4, .5, 1), (110.3, .35, 2), (109.6, .3, 0), (164.8, .4, 1), (220, .4, 0), (221.2, .35, 2), (329.6, .22, 1), (440, .08, 0)])
     put(norm(np.tanh(s * .8) * w * np.minimum(1, t / .4) * np.minimum(1, (b - a - t) / .05)), a, g)
-BEAT = .68; stop = VO['chicken'] + D['chicken'] * .4   # "얘는, 왜 왔죠?" 앞에서 음악이 뚝 끊김
+BEAT = .68; CQ = VO['chicken'] + (cue['AT']['chicken'] + [D['chicken'] * .5])[1]; stop = CQ - .42   # "얘는, 왜 왔죠?" 앞에서 음악이 뚝 끊김
 g0 = T0 - .12; bed(0, stop, .12); put(drum(1.2), 0, .75)
 for t in np.arange(g0, .3, -BEAT)[1:]: put(drum(), t, .4)
 for n in range(4):   # 동물이 바뀔 때마다 박자를 새로 맞춤
@@ -57,7 +57,7 @@ put(growl(.9), B[2] + .15, .28)
 for k in (-.1, .2, .5): put(bark(), TI[2] + k, .5)
 put(bark(), B[3] - .48, .6); put(whoosh(.5), B[3] - .3, .55)
 put(drum(.7, 110, 50), B[3] + .3, .7); put(cluck(480), B[3] + .36, .35); put(cluck(600, .16), B[3] + .5, .35)
-put(boing(), VO['chicken'] + D['chicken'] * .5, .22); put(cluck(500, .1), SH - .3, .28)
+put(boing(), VO['chicken'] + D['chicken'] + .02, .22); put(cluck(500, .1), SH - .3, .28)
 # 셔터 → 모집
 put(whoosh(.3), SH - .05, .5); put(clang(), SH + SHUT, 1.1); put(drum(1.4, 120, 38), SH + SHUT, .9); put(drum(.8), VO['need'] + .02, .5); put(whoosh(.45), S1, .5)
 t = S1 + .35
@@ -74,7 +74,7 @@ import os; vd = sys.argv[3] if len(sys.argv) > 3 else None
 if vd:
     fx = np.tanh(mix); mix = np.zeros((N, 2)); duck = np.ones(N)
     for k, a in VO.items():
-        v = np.frombuffer(subprocess.run(['ffmpeg', '-v', 'error', '-i', os.path.join(vd, k + '.wav'), '-ac', '1', '-ar', str(SR), '-f', 'f32le', '-'], capture_output=True, check=True).stdout, np.float32).astype(float)
+        v = np.frombuffer(subprocess.run(['ffmpeg', '-v', 'error', '-i', os.path.join(vd, k + '.mp3'), '-ac', '1', '-ar', str(SR), '-f', 'f32le', '-'], capture_output=True, check=True).stdout, np.float32).astype(float)
         put(v / (np.sqrt((v ** 2).mean()) + 1e-9) * .16, a); duck[int(max(0, a - .05) * SR):int((a + len(v) / SR + .05) * SR)] = .4
     w = int(.08 * SR); duck = np.convolve(duck, np.ones(w) / w, 'same'); mix += fx * duck[:, None]
 mix = np.tanh(mix * 1.05); f = int(.03 * SR); mix[-f:] *= np.linspace(1, 0, f)[:, None]
