@@ -1,4 +1,4 @@
-// 프레임 렌더: node tools/shorts/payday/shoot.mjs <출력폴더> [--draft]   (--draft: 0.5초마다 한 장)
+// 프레임 렌더: node tools/shorts/payday/shoot.mjs <출력폴더> [--draft]   (--draft: 0.5초마다 한 장, 영어판은 앞에 LANG_V=en)
 // 브라우저 4개가 같은 전투를 똑같이 돌리면서 프레임을 번갈아 나눠 그림
 import { createRequire } from 'node:module';
 import { createServer } from 'vite';
@@ -13,7 +13,7 @@ const srv = await createServer({ configFile: fileURLToPath(new URL('./vite.confi
 async function job(k) {
   const b = await chromium.launch(), p = await b.newPage({ viewport: { width: 1080, height: 1920 } });
   p.on('pageerror', (e) => console.log('ERR', e.stack));
-  await p.goto(`http://localhost:5199/tools/shorts/payday/index.html?seed=${SEED}`);
+  await p.goto(`http://localhost:5199/tools/shorts/payday/index.html?seed=${SEED}&lang=${process.env.LANG_V || 'ko'}`);
   await p.waitForFunction(() => window.R?.ready, null, { timeout: 60000 });
   let i = 0;
   for (;;) {

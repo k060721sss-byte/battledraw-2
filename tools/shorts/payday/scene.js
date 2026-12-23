@@ -11,7 +11,23 @@ const oc = document.createElement('canvas'); oc.width = W; oc.height = H; const 
 const INK = '#1c1c1f', YEL = '#ffc428', RED = '#e5483a', GRN = '#2f9e55';
 const clamp = (v, a = 0, b = 1) => Math.max(a, Math.min(b, v)), lerp = (a, b, k) => a + (b - a) * k;
 const out3 = (k) => 1 - (1 - clamp(k)) ** 3;
-const won = (n) => Math.round(n).toLocaleString('en-US');
+// 영어판(?lang=en): 글자는 표로 바꾸고, 금액은 1,000원 = 1달러로 표시. 전투·시간은 한국어판과 완전히 같음
+const EN = new URLSearchParams(location.search).get('lang') === 'en';
+const usd = (n) => (n / 1000).toLocaleString('en-US', { minimumFractionDigits: n % 1000 ? 2 : 0, maximumFractionDigits: 2 });
+const won = (n) => (EN ? `$${(n / 1000).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}` : `${Math.round(n).toLocaleString('en-US')}원`);
+const DICT = {
+  '월급': 'Paycheck', '커피값': 'Coffee', '배달비': 'Delivery', '월세': 'Rent', '카드값': 'Credit card', '구독료': 'Subscription', '잔액': 'Balance', '₩': '$',
+  '월급이다!!': 'PAYDAY!!', '이번 달은 다르다': 'This month is different', '커피값쯤이야': 'Coffee? No problem', '배달비도 뭐': 'Delivery? Easy',
+  '휴… 다 막았다': 'Phew… I made it', '월세… 너무 아파': 'Rent… it hurts', '저… 저게 뭐지…?': 'Wh… what is that…?',
+  '입금 · 월급': 'Deposit · Paycheck', '출금 · 커피값 7잔': 'Payment · 7 coffees', '출금 · 배달비 3건': 'Payment · 3 deliveries', '출금 · 월세': 'Payment · Rent', '출금 · 카드값': 'Payment · Credit card',
+  '쓴 사람: 지난달의 나': 'Spent by: last month’s me', '결제 실패 · 구독료 14,900원': 'Subscription · $14.90', '잔액 부족': 'DECLINED', '내일 다시 결제할게요': 'We’ll try again tomorrow',
+  '월급 전사': 'R.I.P. PAYCHECK', '내 월급은': 'How long does', '몇 분 버틸까?': 'YOURS last?', '댓글에 ○분': 'Comment your minutes', '게임: What If Wars': 'Game: What If Wars',
+};
+const T = (t) => {
+  if (!EN) return t;
+  const m = /^([+-])([\d,]+)원$/.exec(t); if (m) return `${m[1]}$${usd(+m[2].replace(/,/g, ''))}`;
+  const o = DICT[t] ?? t; if (/[가-힣]/.test(o)) throw new Error(`영어 번역 없음: ${t}`); return o;
+};
 
 // ---- 세계: 싸우는 곳(world)과 줄 서서 기다리는 곳(wait). 기다리는 유닛은 적이 없어 가만히 서 있음 ----
 const mk = () => { const w = new World(); w.teamMode = false; w.phase = 'fight'; w.bounds = { x0: -500, y0: 590, x1: 1100, y1: 680 }; w.drawTeamRings = () => {}; w.drawHpBar = () => {}; return w; };
@@ -270,11 +286,12 @@ function tick() {
 // ---- 그리기 ----
 function rr(x, y, w, h, r) { ctx.beginPath(); ctx.roundRect(x, y, w, h, r); }
 function text(s, x, y, size, font, fill, o = {}) {
+  s = T(s);
   ctx.font = `${size}px ${font}`; ctx.textAlign = o.align || 'center'; ctx.textBaseline = 'middle';
   if (o.sw) { ctx.lineJoin = 'round'; ctx.lineWidth = o.sw * 2; ctx.strokeStyle = o.stroke || INK; ctx.strokeText(s, x, y); }
   ctx.fillStyle = fill; ctx.fillText(s, x, y);
 }
-const wid = (s, size, font) => { ctx.font = `${size}px ${font}`; return ctx.measureText(s).width; };
+const wid = (s, size, font) => { ctx.font = `${size}px ${font}`; return ctx.measureText(T(s)).width; };
 function paper() {
   ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.fillStyle = '#f4f0e6'; ctx.fillRect(0, 0, W, H);
   ctx.strokeStyle = '#e3dccb'; ctx.lineWidth = 3; ctx.beginPath();
@@ -375,13 +392,13 @@ function render() {
 }
 function hud() {
   // 고정 제목
-  const s1 = 104, a = '월급', b = ' 250만 원', wa = wid(a, s1, 'P9'), wb = wid(b, s1, 'P9'), x0 = (W - wa - wb) / 2;
+  const s1 = 104, a = EN ? '$2,500' : '월급', b = EN ? ' paycheck' : ' 250만 원', wa = wid(a, s1, 'P9'), wb = wid(b, s1, 'P9'), x0 = (W - wa - wb) / 2;
   text(a, x0, 215, s1, 'P9', YEL, { sw: 7, align: 'left' }); text(b, x0 + wa, 215, s1, 'P9', '#fff', { sw: 7, align: 'left' });
-  const c = '3분 만에 ', d = '전사', wc = wid(c, s1, 'P9'), wd = wid(d, s1, 'P9'), x1 = (W - wc - wd) / 2;
+  const c = EN ? 'dead in ' : '3분 만에 ', d = EN ? '3 minutes' : '전사', wc = wid(c, s1, 'P9'), wd = wid(d, s1, 'P9'), x1 = (W - wc - wd) / 2;
   text(c, x1, 330, s1, 'P9', '#fff', { sw: 7, align: 'left' }); text(d, x1 + wc, 330, s1, 'P9', '#ff6a55', { sw: 7, align: 'left' });
   // 시계 + 잔액
   const low = bal < 5000, u = clamp((vt - shakeBal) / 0.35), jx = shakeBal && u < 1 ? Math.sin(vt * 95) * 10 * (1 - u) : 0;
-  const bt = `${won(bal)}원`, w = 800, x = W / 2 + jx, y = 465;
+  const bt = won(bal), w = 800, x = W / 2 + jx, y = 465;
   rr(x - w / 2, y - 48, w, 96, 48); ctx.fillStyle = low ? RED : INK; ctx.fill();
   text(clock, x - w / 2 + 44, y + 3, 44, 'P7', low ? '#ffe1dc' : '#b9b6ae', { align: 'left' });
   text('잔액', x - w / 2 + 210, y + 3, 40, 'P7', low ? '#ffe1dc' : '#b9b6ae', { align: 'left' });
@@ -410,14 +427,14 @@ function hud() {
   if (flag.g1 && !flag.g2 && phase === 'dragon') {
     const t = vt - flag.g1, k = out3(t / 0.16), q = lerp(2.4, 1, k), j = Math.max(0, 1 - t / 0.7) * 12;
     ctx.save(); ctx.translate(540 + Math.sin(vt * 83) * j, 660 + Math.cos(vt * 71) * j); ctx.rotate(-0.06); ctx.scale(q, q); ctx.globalAlpha = k;
-    text('카드값', 0, 0, 210, 'P9', '#fff', { sw: 12, stroke: '#1c1c1f' }); ctx.restore();
+    text('카드값', 0, 0, EN ? 165 : 210, 'P9', '#fff', { sw: 12, stroke: '#1c1c1f' }); ctx.restore();
   }
   // 전사 도장
   if (vt >= stamp.t0 && phase === 'dragon') {
     const k = clamp((vt - stamp.t0) / 0.14), s = lerp(1.7, 1, out3(k));
     ctx.save(); ctx.translate(540, 780); ctx.rotate(-0.1); ctx.scale(s, s); ctx.globalAlpha = k;
-    rr(-250, -80, 500, 160, 26); ctx.fillStyle = 'rgba(255,255,255,.92)'; ctx.fill(); ctx.lineWidth = 11; ctx.strokeStyle = RED; ctx.stroke();
-    text('월급 전사', 0, 5, 104, 'P9', RED); ctx.restore();
+    const sw = EN ? wid('월급 전사', 88, 'P9') + 80 : 500; rr(-sw / 2, -80, sw, 160, 26); ctx.fillStyle = 'rgba(255,255,255,.92)'; ctx.fill(); ctx.lineWidth = 11; ctx.strokeStyle = RED; ctx.stroke();
+    text('월급 전사', 0, 5, EN ? 88 : 104, 'P9', RED); ctx.restore();
   }
   // 댓글 질문
   if (phase === 'end') {
