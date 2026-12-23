@@ -1,4 +1,4 @@
-# 배틀드로우 2트 — 고릴라 프로토타입
+# 왓이프워스 2트 — 고릴라 프로토타입
 
 ![What If Wars](public/og-banner.jpg)
 
