@@ -82,12 +82,24 @@ function pose(u, dt, ang) { u.time += dt; u.stateTime += dt; u.runK = 0; u.vx = 
 // ── 1부: 게임 시점. 오른쪽에 진을 치고 왼쪽을 봄
 const w1 = W();
 const put = (type, x, y, j = 4) => { const u = mk(w1, type, x + rnd(-j, j), y + rnd(-j, j)); u.time = rnd(0, 6); return u; };
-// 쐐기 대형: 고릴라 셋이 맨 앞, 코뿔소가 뒤를 받치고, 들개·닭 떼가 우르르
-for (const [x, y] of [[0, 0], [40, -160], [40, 160]]) put('ape', x, y, 0);
-for (const [x, y] of [[125, -78], [125, 78], [165, -255], [165, 255], [250, 0], [268, -160], [268, 160]]) put('rhino', x, y, 0);
-// 떼: 줄 맞추지 않고 서로 안 겹치게 흩뿌림 (쐐기 모양을 따라 위아래로 갈수록 뒤로)
-const mob = (type, n, x0, wd, yr, sx, sy) => { const c = []; for (let i = 0; i < n; i++) { let best, bd = -1; for (let k = 0; k < 60; k++) { const y = rnd(-yr, yr), x = x0 + Math.abs(y) * .24 + rnd(0, wd); let d = 9e9; for (const [a, b] of c) d = Math.min(d, Math.hypot((x - a) / sx, (y - b) / sy)); if (d > bd) { bd = d; best = [x, y]; } } c.push(best); } c.forEach(([x, y], i) => { const u = put(type, x, y, 0); u.colorIdx = type === 'dog' ? i % 3 : (i * 7 % 5 < 3 ? 0 : 1); }); };
-mob('dog', 30, 352, 95, 315, 52, 34); mob('chicken', 60, 480, 105, 335, 30, 26);
+// 대형: 고릴라 대장이 맨 앞 가운데, 나머지는 종류를 나누지 않고 전체에 섞어 세움. 큰 동물부터 자리를 잡고 작은 동물이 사이사이를 메움
+const COUNT = { ape: 10, rhino: 20, dog: 60, chicken: 110 }, HALF = { ape: [36, 41], rhino: [66, 36], dog: [27, 18], chicken: [14, 14] };
+const spots = [{ type: 'ape', x: 0, y: 0 }];
+for (const type of ['rhino', 'ape', 'dog', 'chicken']) {
+  const [hx, hy] = HALF[type];
+  for (let n = type === 'ape' ? 1 : 0; n < COUNT[type]; n++) {
+    let best = null, bs = -9e9;
+    for (let k = 0; k < 500; k++) {
+      const y = rnd(-450, 450), x = 30 + Math.abs(y) * .26 + rnd(0, 700);
+      if (x < 250 + hx && Math.abs(y) < 26 + hy * .8 && x < 235) continue;   // 대장 뒤는 비워 둠 (다가갈 때 얼굴 뒤가 지저분하지 않게)
+      let room = 9, same = 700;
+      for (const o of spots) { const h = HALF[o.type], dx = Math.abs(x - o.x), dy = Math.abs(y - o.y); room = Math.min(room, Math.max(dx / (hx + h[0]), dy / (hy + h[1]))); if (o.type === type) same = Math.min(same, Math.hypot(dx, dy)); }
+      const v = Math.min(room, 1) * 3000 + same; if (v > bs) { bs = v; best = { type, x, y }; }
+    }
+    spots.push(best);
+  }
+}
+spots.forEach((q, i) => { const u = put(q.type, q.x, q.y, 0); if (q.type === 'dog') u.colorIdx = i % 3; if (q.type === 'chicken') u.colorIdx = i * 7 % 5 < 3 ? 0 : 1; });
 for (const u of w1.units) { u.gx = u.x; u.gz = u.y / K; for (let k = 0; k < 40; k++) pose(u, 1 / 60, Math.PI); }   // 첫 프레임부터 자세가 잡혀 있게
 
 // ── 2부: 정면 훑기. [종류, 그림 크기 H, 배율, 발 높이(화면 y), 정면에서 남는 각도]
@@ -95,7 +107,7 @@ const w2 = W(), GAP = 1330;
 const HERO = [['ape', 0, 13.2, 1530, .04, 0], ['ape', 0, 13.2, 1530, .04, 0], ['rhino', 90, 7.4, 1450, .5, 0], ['rhino', 90, 7.4, 1450, .5, 1], ['dog', 80, 11, 1570, .03, 1], ['chicken', 75, 7.6, 1420, .04, 0]]
   .map(([type, H, z, fy, rest, ci], i) => { const u = mk(w2, type, 0, 0, H); if (type !== 'ape' && type !== 'rhino') u.colorIdx = ci; u.hero = true; u.grit = i === 1; for (let k = 0; k < 40; k++) pose(u, 1 / 60, FRONT + rest); return { u, type, z, fy, rest, i }; });
 HERO[0].u = w1.units[0]; HERO[0].u.hero = true;   // 맨 앞 고릴라 그대로 이어짐
-const LABEL = { chicken: '닭 60마리', dog: '들개 30마리', rhino: '코뿔소 7마리', ape: '고릴라 3마리' };
+const LABEL = { chicken: '닭 110마리', dog: '들개 60마리', rhino: '코뿔소 20마리', ape: '고릴라 10마리' };
 const N = HERO.length, PER = 1.75, T0 = 3.8, HOLD = 2.0, END = T0 + (N - 1) * PER + HOLD;
 // 한 마리 앞에서 느려졌다가 다음으로: 속도는 0이 되지 않음
 const pos = (t) => { const s = cl((t - T0) / PER, 0, N - 1); return s - 0.8 * Math.sin(2 * Math.PI * s) / (2 * Math.PI); };
@@ -106,8 +118,8 @@ const PAR = 0.45, SW = Math.ceil((N - 1) * GAP * PAR + VW + 400), strip = (() =>
   g.filter = 'blur(7px)'; const tmp = document.createElement('canvas'); tmp.width = SW; tmp.height = 900; const h = tmp.getContext('2d');
   h.lineCap = h.lineJoin = 'round';
   for (const lay of [0, 1]) HERO.forEach((o) => {
-    const cx = SW - 200 - VW / 2 - o.i * GAP * PAR, k = { chicken: [5, 34, 4], dog: [4, 46, 5.2], rhino: [2, 57, 4], ape: [2, 0, 5] }[o.type];
-    for (let j = 0; j < k[0]; j++) { const u = mk(w, o.type, 0, 0, k[1]); if (o.type !== 'rhino' && o.type !== 'ape') u.colorIdx = (j + lay + o.i) % 2; pose(u, 1 / 60, FRONT + (o.type === 'rhino' ? .5 : .12)); const s = k[2] * (lay ? 1 : .72); h.setTransform(s, 0, 0, s, cx + (j - (k[0] - 1) / 2 + (lay ? 0 : .5)) * GAP * PAR / k[0], lay ? 800 : 640); u.draw(h, 0); }
+    const cx = SW - 200 - VW / 2 - o.i * GAP * PAR, Z = { chicken: [34, 4], dog: [46, 5.2], rhino: [57, 4], ape: [0, 5] };   // 뒷줄도 종류를 섞음
+    for (let j = 0; j < 4; j++) { const type = ['rhino', 'dog', 'ape', 'chicken', 'dog'][(j * 2 + lay * 3 + o.i * 3) % 5], k = Z[type], u = mk(w, type, 0, 0, k[0]); if (type === 'dog' || type === 'chicken') u.colorIdx = (j + lay + o.i) % 2; pose(u, 1 / 60, FRONT + (type === 'rhino' ? .5 : .12)); const s = k[1] * (lay ? 1 : .72); h.setTransform(s, 0, 0, s, cx + (j - 1.5 + (lay ? 0 : .5)) * GAP * PAR / 4, lay ? 800 : 640); u.draw(h, 0); }
   });
   g.drawImage(tmp, 0, 0); return c;
 })();
@@ -135,7 +147,7 @@ function to(t) {
 }
 const orbit = (t) => -FRONT * ss((t - 1.3) / 1.7);
 function part1(t) {
-  const o = ss((t - 1.3) / 1.7), k = ss((t - 2.35) / 1.35), z0 = 1.24, z = z0 * Math.pow(13.2 / z0, k), q = Math.pow(z0 / z, .9), q1 = Math.pow(z0 / 13.2, .9), e = (q - q1) / (1 - q1), x = lerp(262, 0, o) * e, y = lerp(-(1530 - 960) / 13.2, lerp(-20, -170, o), e);
+  const o = ss((t - 1.3) / 1.7), k = ss((t - 2.35) / 1.35), z0 = 1.02, z = z0 * Math.pow(13.2 / z0, k), q = Math.pow(z0 / z, .9), q1 = Math.pow(z0 / 13.2, .9), e = (q - q1) / (1 - q1), x = lerp(400, 0, o) * e, y = lerp(-(1530 - 960) / 13.2, lerp(-75, -190, o), e);
   ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.fillStyle = '#f4f0e6'; ctx.fillRect(0, 0, VW, VH);
   ctx.setTransform(z, 0, 0, z, VW / 2 - x * z, VH / 2 - y * z);
   ctx.strokeStyle = '#e3dccb'; ctx.lineWidth = 1.6 / Math.sqrt(z); ctx.beginPath();
