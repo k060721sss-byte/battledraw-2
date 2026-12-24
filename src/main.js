@@ -35,8 +35,10 @@ function resize() {
   // 노치/다이내믹 아일랜드/홈바 안전영역만큼 전투 영역을 안쪽으로 (모바일은 카운터 줄도 상단에 있음)
   const si = safeInsets();
   const mobile = window.matchMedia('(max-width: 700px), (max-height: 500px)').matches;
+  // 태블릿은 카운터가 위쪽에 있으므로(index.html의 태블릿 배치) 그만큼 위를 비움
+  const tablet = window.matchMedia('(min-width: 701px) and (max-width: 1100px) and (min-height: 501px)').matches;
   // 모바일은 화면이 작으니 여백을 줄여 배치 영역을 넓게 (가로로 눕히면 위쪽을 조금 더)
-  const top = (mobile ? (SH < 500 ? 98 : 110) : 110) + si.top, bottom = (mobile ? (SW <= 520 ? 88 : 62) : 90) + si.bottom, side = mobile ? 16 : 30;
+  const top = (mobile ? (SH < 500 ? 98 : 110) : tablet ? 196 : 110) + si.top, bottom = (mobile ? (SW <= 520 ? 88 : 62) : 90) + si.bottom, side = mobile ? 16 : 30;
   natural = { x0: (side + si.left) / ZOOM, y0: top / ZOOM, x1: W - (side + si.right) / ZOOM, y1: H - bottom / ZOOM };
   applyArena();
 }
