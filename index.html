@@ -95,6 +95,9 @@ document.getElementById('vp').setAttribute('content','width=device-width, initia
   #debug .row { display: flex; gap: 6px; flex-wrap: wrap; }
   #debug b { font-size: 14px; }
   #help { position: fixed; left: 12px; top: 12px; font-size: 12px; color: #555; line-height: 1.5; }
+  /* 5분만 홈으로: 로고 바로 아래. 온라인 대전 중에는 숨김(나가기 버튼이 있음) */
+  #home { position: fixed; left: calc(14px + env(safe-area-inset-left, 0px)); top: calc(58px + env(safe-area-inset-top, 0px)); z-index: 7; padding: 5px 11px; text-decoration: none; color: #1c1c1f; }
+  body.online #home { display: none; }
   /* Mode: 누르면 펼쳐지며 Team / Cost 토글 */
   #mode { position: fixed; right: 14px; bottom: 14px; z-index: 7; display: flex; flex-direction: column-reverse; align-items: flex-end; gap: 6px; font-family: "Inter", system-ui, sans-serif; }
   #mode .mbtn { display: flex; align-items: center; gap: 6px; font: 600 12px "Inter", system-ui, sans-serif; color: #1c1c1f; background: #fff; border: 1px solid #e6e6e9; border-radius: 999px; padding: 6px 10px 6px 12px; box-shadow: 0 2px 12px rgba(0,0,0,.06); cursor: pointer; }
@@ -264,7 +267,8 @@ document.getElementById('vp').setAttribute('content','width=device-width, initia
     #cost { top: calc(50px + env(safe-area-inset-top, 0px)); gap: 44px; }
     #cost .g { width: 38px; height: 38px; }
     #cost .n { font-size: 12px; }
-    #hud { bottom: auto; top: calc(58px + env(safe-area-inset-top, 0px)); left: calc(8px + env(safe-area-inset-left, 0px)); padding: 4px 9px; }
+    #home { left: calc(8px + env(safe-area-inset-left, 0px)); top: calc(56px + env(safe-area-inset-top, 0px)); padding: 4px 9px; }
+    #hud { bottom: auto; top: calc(88px + env(safe-area-inset-top, 0px)); left: calc(8px + env(safe-area-inset-left, 0px)); padding: 4px 9px; }
   }
   /* 좁은 세로 화면: 한 줄에 다 안 들어가므로 두 줄 (위 = 유닛, 아래 = 분류 + 도구) */
   @media (max-width: 520px) {
@@ -303,6 +307,7 @@ t.animate([
 (document.fonts&&document.fonts.ready?document.fonts.ready:Promise.resolve()).then(go);})();
 </script>
 <canvas id="game"></canvas>
+<a id="home" class="pill home-link" href="https://5bunman.kr/" aria-label="5분만 홈으로">← 5분만</a>
 <div id="help">클릭/드래그: 배치 · 때리기 도구로 유닛 클릭: 피격 테스트<br/>키: [A] 선택 없이 모든 고릴라 공격 · [S] 슬로모 · [D] 디버그 점</div>
 <div id="hud"></div>
 <div id="ctl"><button id="c-pause" title="일시정지 (스페이스)"><svg class="pa" viewBox="0 0 10 10"><rect x="1" y="0" width="3" height="10" rx=".8"/><rect x="6" y="0" width="3" height="10" rx=".8"/></svg><svg class="pl" viewBox="0 0 10 10"><path d="M1.5 0.5 9 5 1.5 9.5z"/></svg></button><span id="c-time">0:00</span><button id="c-speed" title="배속">1×</button></div>

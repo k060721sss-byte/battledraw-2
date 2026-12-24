@@ -28,6 +28,7 @@ export const EN = {
   '아무나 매칭': 'Quick match',
   '방 만들기': 'Create room',
   '방 코드 4자리': 'Room code',
+  '5분만 홈으로': 'Back to 5분만',
   '방 코드': 'Room code',
   '입장': 'Join',
   '닫기': 'Close',
