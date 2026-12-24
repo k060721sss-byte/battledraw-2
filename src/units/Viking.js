@@ -192,6 +192,7 @@ export class Viking extends Unit {
   }
 
   startWindup() {
+    if (this.target && this.target.airborne) return;   // 하늘에 뜬 적: 헛스윙하지 않고 밑에서 따라다님
     if (this.target) this.facing = Math.sign(this.target.x - this.x) || this.facing;
     this.setState('windup');
   }

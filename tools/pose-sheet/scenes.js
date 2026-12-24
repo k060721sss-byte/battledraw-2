@@ -91,4 +91,11 @@ export const SHEETS = {
     { n: '도망', at: [40, 0], foe: 'ape', init: (u) => { u.brave = false; u.neverFlee = false; u.fear = 100; }, when: after(35) },
     { n: '쓰러지는 중', fx: 1, init: kill(1), when: (u) => u.stateTime > .28 }, { n: '쓰러짐', fx: 1, init: kill(1), when: (u) => u.stateTime > 1.6 },
   ] },
+  eagle: { w: 200, h: 270, cols: 7, cy: .86, cells: [
+    { n: '앉음', init: (u) => { u.waitT = 9; }, when: after(30) }, { n: '날아오름', at: [900, 0], when: (u) => u.state === 'takeoff' && u.alt > 25 }, { n: '내리꽂기', at: [260, 0], when: st('dive', .16) },
+    { n: '낚아챔', at: [260, 0], when: st('carry', .08) }, { n: '들고 오름', at: [260, 0], when: st('carry', .7) }, { n: '떨어뜨림', at: [260, 0], when: (u) => u.state === 'climb' && u.stateTime > .15 },
+    { n: '지쳐서 쉼', at: [900, 0], init: (u) => { u.setState('rest'); u.stamina = 0; }, when: after(50) }, { n: '기절', at: [900, 0], init: (u) => u.stun(3), when: after(40), fx: 1 },
+    { n: '내려앉음', at: [900, 0], tick: (u) => { if (u.state === 'fly') u.stamina = 0; }, when: (u) => u.state === 'land' && u.alt < 40 }, { n: '쓰러짐', fx: 1, init: kill(1), when: (u) => u.stateTime > 1.2 },
+    ...dirs('날기', 1800, (u) => u.state === 'fly' && u.stateTime > .6 && Math.sin(u.flapPh) < -.5), ...dirs('들고 날기', 260, st('carry', .5)),
+  ] },
 };

@@ -148,7 +148,7 @@ export class Tanker extends Unit {
           const inR = Math.hypot(dx, dy * 1.2) < d.range * H + (T.radius ? effR(this, T) : 0);
           if (T.type === 'ape') { /* 버팀 */ }
           else if (!inR) { const l = Math.hypot(dx, dy) || 1; dvx = (dx / l) * d.guardSpeed * this.variance.speed; dvy = (dy / l) * d.guardSpeed * this.variance.speed; }
-          else if (this.cooldown <= 0 && this.crouch > 0.6 && this.toward(dx, dy) > 0.5) this.setState('windup');
+          else if (this.cooldown <= 0 && !T.airborne && this.crouch > 0.6 && this.toward(dx, dy) > 0.5) this.setState('windup');
         } else {
           const gx = GP.x - this.x, gy = GP.y - this.y, gl = Math.hypot(gx, gy);
           const near = T && Math.hypot(T.x - this.x, T.y - this.y) < d.alertR * H * 0.6;
@@ -170,7 +170,7 @@ export class Tanker extends Unit {
         } else if (!inRange) {
           const l = Math.hypot(dx, dy) || 1;
           dvx = (dx / l) * maxS; dvy = (dy / l) * maxS;
-        } else if (this.cooldown <= 0 && this.crouch > 0.6 && this.toward(dx, dy) > 0.5) this.setState('windup');
+        } else if (this.cooldown <= 0 && !t.airborne && this.crouch > 0.6 && this.toward(dx, dy) > 0.5) this.setState('windup');
       }
     } else if (!t) this.alert = false;
     separation(this, this.world.grid, sep);

@@ -34,12 +34,13 @@ export class Unit {
     };
     this.time = this.variance.phase;
   }
+  get airborne() { return !!this.heldBy || this.lifted > 0; }   // 낚아채여 하늘에 있음 (core/Lift.js). 근접 유닛이 다른 적을 먼저 노림
   get alive() { return this.state !== 'dying' && this.state !== 'dead'; }
   get radius() { return this._r ??= (this.def.radius ?? 0.3) * this.def.height * this.variance.scale; }   // 자주 불려서 한 번만 계산
   setState(s) { this.state = s; this.stateTime = 0; }
   // 기절: 'hit' 상태를 sec초 동안 유지 (각 유닛의 hit 종료 조건이 stunDur를 봄)
   stun(sec) {
-    if (!this.alive) return;
+    if (!this.alive || this.airborne) return;
     this.stunDur = Math.max(this.stunDur || 0, sec);
     this.setState('hit');
     this.target = null;
@@ -47,7 +48,7 @@ export class Unit {
 
   // 넉백은 질량에 반비례
   takeHit(dmg, dirx, diry, force, light = false) {
-    if (!this.alive) return;
+    if (!this.alive || (!light && this.lifted > 40)) return;   // 하늘로 끌려간 유닛엔 휘두르는 무기가 안 닿음
     const n = Math.hypot(dirx, diry) || 1;
     const k = force / (this.def.mass ?? 1);
     this.kx += (dirx / n) * k; this.ky += (diry / n) * k * 0.5;

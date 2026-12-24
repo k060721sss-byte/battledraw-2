@@ -412,6 +412,43 @@ export const DEFS = {
     spring: { f: 1.6, z: 0.5 },
     colors: { body: '#42424c', far: '#2b2b33', wing: '#b0293d', wingFar: '#6e1826', spike: '#15151a', horn: '#ece0bf', eye: '#c9c2ea' },
   },
+  eagle: {
+    fireResist: 0.35,
+    burn: { time: 4, pct: 0.1, charTime: 1.6, panic: 0.4, look: 'soot' },
+    name: '독수리',
+    flies: true,
+    height: 44,          // 앉은 키 (사람 60의 약 3/4). 날개를 펴면 폭이 약 3.2H
+    hp: 62,
+    mass: 0.8,
+    radius: 0.34,        // ×H
+    ring: 0.6,           // ×H, 팀 링 (앉으면 꼬리에 가려져서 몸 반경보다 크게)
+    speed: 215,          // px/s 하늘에서 도는 속도
+    turn: 2.5,           // rad/s
+    cruise: 112,         // px, 나는 높이
+    lowAlt: 72,          // px, 이보다 낮게 덮칠 땐 근접 공격에도 맞음
+    evade: 0.45,         // 나는 동안 총알·화살이 비켜 갈 확률
+    diveMin: 2.2,        // ×H, 이만큼은 떨어져야 내리꽂기 시작
+    diveMax: 6.5,        // ×H
+    diveSpeed: 430,
+    diveTurn: 3.4,       // rad/s, 내리꽂는 동안 방향 전환 (빠르게 옆으로 피하면 놓침)
+    grab: 6,             // 낚아채는 순간 피해 (떨어질 때 피해는 core/Lift.js)
+    damage: 15,          // 못 드는 적을 할퀼 때
+    knock: 90,
+    cooldown: 0.9,       // 다음 내리꽂기까지
+    carrySpeed: 175,
+    lift: 105,           // px/s, 적을 들고 올라가는 속도
+    dropAlt: 158,        // px, 이 높이에서 떨어뜨림
+    carryMax: 2.6,       // 초
+    stamina: 9,          // 초, 한 번에 나는 시간
+    rest: 2.6,           // 초, 땅에서 다 회복하는 시간
+    restMin: 1.3,        // 초, 적이 와도 이만큼은 못 뜸
+    alarm: 2.2,          // ×H, 쉬는 중 이 안에 적이 오면 달아남
+    iconScale: 1,
+    colors: {
+      body: '#5a3f2e', thigh: '#4c3527', wing: '#6e4e38', quill: '#3f2c21', under: '#352519', underCov: '#54392a', tail: '#f1ede2', head: '#f6f3ea',
+      beak: '#f2b233', beakD: '#d9962a', cere: '#ffd05c', leg: '#eab02e', iris: '#ffd84a',
+    },
+  },
   soulmage: {
     soul: 0,
     fireResist: 0.4,

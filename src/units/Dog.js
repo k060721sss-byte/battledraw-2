@@ -242,7 +242,7 @@ export class Dog extends Unit {
   }
 
   startWindup(t) {
-    if (this.rThreat) return;
+    if (this.rThreat || t.airborne) return;
     this.setState('windup');
     this.faceTo(t.x - this.x);
     this.sTail.impulse(3);

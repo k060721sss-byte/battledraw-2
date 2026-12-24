@@ -90,7 +90,7 @@ function fadeSprite() {
 const SIZE = {
   soldier: { h: 1.03, w: 0.36, b: 1, up: 1.35, f: 0.3 }, grenadier: { h: 1.03, w: 0.36, b: 1, up: 1.4, f: 0.3 }, tanker: { h: 1.03, w: 0.5, b: 1, up: 1.35, f: 0.3 },
   viking: { h: 1.12, w: 0.4, b: 1.35, up: 1.7, f: 0.3 }, ballista: { h: 1.05, w: 0.75, b: 1.7, up: 1.7, f: 0.35 }, ape: { h: 0.95, w: 0.54, b: 1.2, up: 1.6, f: 0.3 },
-  rhino: { h: 1.08, w: 1.05, b: 2.1, up: 1.9, f: 0.35 }, dog: { h: 1.16, w: 0.8, b: 2, up: 2.4, f: 0.3 }, chicken: { h: 1.55, w: 0.72, b: 1.9, up: 3, f: 0.2 },
+  rhino: { h: 1.08, w: 1.05, b: 2.1, up: 1.9, f: 0.35 }, dog: { h: 1.16, w: 0.8, b: 2, up: 2.4, f: 0.3 }, chicken: { h: 1.55, w: 0.72, b: 1.9, up: 3, f: 0.2 }, eagle: { h: 1.02, w: 0.55, b: 2.3, up: 2.6, f: 0.2 },
 };
 const DEF_SIZE = { h: 1.05, w: 0.5, b: 1.5, up: 1.8, f: 0.3 };
 export const wraithSize = (u) => SIZE[u.type] || DEF_SIZE;

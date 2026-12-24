@@ -14,11 +14,13 @@ import { Dragon } from '../units/Dragon.js';
 import { Dog } from '../units/Dog.js';
 import { Chicken, CHICK_MANY, drawChickShadows, drawChickRings } from '../units/Chicken.js';
 import { Soulmage } from '../units/Soulmage.js';
+import { Eagle } from '../units/Eagle.js';
 import { Unit } from '../units/Unit.js';
 import { Bullets } from './Bullets.js';
 import { Bolts } from './Bolts.js';
 import { Grenades } from './Grenades.js';
 import { Souls } from './Souls.js';
+import { liftStep, drawLifted, clearLift } from './Lift.js';
 import { prepareWraiths, drawWraith } from '../fx/wraith.js';
 import { DEFS } from '../units/defs.js';
 import { burnTick, fireRush } from '../ai/Burn.js';
@@ -32,7 +34,7 @@ export const TEAMS = [
 
 const NONE = [];
 const byId = (a, b) => a.id - b.id;
-const TYPES = { ape: Ape, dummy: Dummy, soldier: Soldier, tanker: Tanker, viking: Viking, rhino: Rhino, dog: Dog, chicken: Chicken, dragon: Dragon, ballista: Ballista, grenadier: Grenadier, soulmage: Soulmage };
+const TYPES = { ape: Ape, dummy: Dummy, soldier: Soldier, tanker: Tanker, viking: Viking, rhino: Rhino, dog: Dog, chicken: Chicken, dragon: Dragon, ballista: Ballista, grenadier: Grenadier, soulmage: Soulmage, eagle: Eagle };
 
 // 겹친 두 유닛을 질량에 따라 밀어냄 (World.resolveOverlap)
 function pushApart(u, o) {
@@ -124,6 +126,7 @@ export class World {
     this.phase = on && !this.autoStart ? 'prep' : 'fight';
     // 방향이 바뀌는 유닛은 새로 만들어 자세를 새 방향에 맞춤 (배치 중엔 update가 없어 자세가 안 갱신됨)
     this.souls.clear();
+    for (const u of this.units) if (u.heldBy || u.lifted > 0 || u.holding) clearLift(u);
     this.units = this.units.filter((u) => !u.wraith).map((u) => {
       const team = on ? (u.x < this.midX ? 0 : 1) : null;
       if (team == null || !u.alive || u.facing === (team === 0 ? 1 : -1)) { u.team = team; this.faceTeam(u); return u; }
@@ -166,7 +169,7 @@ export class World {
     if (prep) this.resolveOverlap();   // 배치 중에도 겹친 유닛은 밀어서 벌림
     if (prep) for (const u of this.units) u.idleTick?.(dt);   // 배치 중에도 대기 동작·등장 연출은 움직임
     if (!prep) {
-      for (const u of this.units) { if (u.wraith && this.souls.tick(u, dt)) continue; u.update(dt); if (u.burnT > 0 || u.heat > 0) burnTick(u, dt); if (u.alive && (u.burnT > 0 || u.fireScareT > this.clock)) fireRush(u); }
+      for (const u of this.units) { if ((u.heldBy || u.lifted > 0 || u.liftRot) && liftStep(u, dt)) continue; if (u.wraith && this.souls.tick(u, dt)) continue; u.update(dt); if (u.burnT > 0 || u.heat > 0) burnTick(u, dt); if (u.alive && (u.burnT > 0 || u.fireScareT > this.clock)) fireRush(u); }
       this.resolveOverlap();
       this.bullets.update(dt);
       this.bolts.update(dt);
@@ -242,9 +245,9 @@ export class World {
   }
   // 발밑 팀 링: 얇은 선 + 옅은 채움
   drawTeamRing(ctx, u, a) {
-    if (u.team == null || !u.alive) return;
+    if (u.team == null || !u.alive || u.heldBy) return;
     const { ox, oy } = u.interp(a);
-    const r = Math.max(u.radius * 1.25, 12), c = TEAMS[u.team].color;
+    const r = u.def.ring ? u.def.ring * u.H : Math.max(u.radius * 1.25, 12), c = TEAMS[u.team].color;
     ctx.save();
     ctx.beginPath(); ctx.ellipse(u.x + ox, u.y + oy, r, r * 0.32, 0, 0, Math.PI * 2);
     ctx.globalAlpha = 0.14; ctx.fillStyle = c; ctx.fill();
@@ -281,7 +284,7 @@ export class World {
     if (this.teamMode) this.drawMidLine(ctx);
     for (const p of pool) if (p.on && p.layer === 'ground') drawParticle(ctx, p);
     const wr = this.wraiths; wr.length = 0;
-    for (const u of this.units) if (u.wraith) wr.push(u); else if (!this.manyChick || u.type !== 'chicken') u.drawShadow(ctx, a);
+    for (const u of this.units) if (u.wraith) wr.push(u); else if ((!this.manyChick || u.type !== 'chicken') && !u.heldBy) u.drawShadow(ctx, a);
     if (this.manyChick) drawChickShadows(ctx, this.units, a);
     if (wr.length) prepareWraiths(ctx, wr, a);
     this.drawTeamRings(ctx, a);
@@ -289,7 +292,11 @@ export class World {
     const s = this.sorted; s.length = 0;
     for (const u of this.units) { s.push(u); if (u.looseCart) s.push(u.looseCart); }   // 두고 내린 석궁은 제 위치 순서로 그림
     s.sort((p, q) => p.y - q.y);
-    for (const u of s) if (u.wraith) drawWraith(ctx, u); else u.draw(ctx, a);
+    for (const u of s) {
+      if (u.lifted > 0 || u.liftRot) drawLifted(ctx, u, a, () => (u.wraith ? drawWraith(ctx, u) : u.draw(ctx, a)));
+      else if (u.wraith) { const up = u.drawAlt ? u.drawAlt(a) : 0; if (up) { ctx.save(); ctx.translate(0, -up); } drawWraith(ctx, u); if (up) ctx.restore(); }
+      else u.draw(ctx, a);
+    }
     if (debug) for (const u of this.units) u.drawDebug(ctx);
     this.bullets.draw(ctx);
     this.bolts.draw(ctx);

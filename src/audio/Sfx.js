@@ -196,7 +196,7 @@ function metal(dst, { base, dur, gain = 0.3, t = 0, ratios = [1, 2.41, 3.83, 5.2
 }
 
 // ---------- 소리 목록 ----------
-const PLACE_PITCH = { chicken: 900, ape: 330, soldier: 620, tanker: 440, viking: 400, dummy: 520, dragon: 230, ballista: 360, grenadier: 560, soulmage: 300 };
+const PLACE_PITCH = { chicken: 900, ape: 330, soldier: 620, tanker: 440, viking: 400, dummy: 520, dragon: 230, ballista: 360, grenadier: 560, soulmage: 300, eagle: 480 };
 export function place(type, x) {
   if (!gate('place', 2, 0.04)) return;
   if (sample('place_' + type, x) || (type === 'viking' && sample('place_tanker', x)) || sample('place', x)) return;
@@ -350,6 +350,25 @@ export function soulHit(x) {
   if (!gate('soulhit', 2, 0.08)) return;
   if (sample('soul_hit', x)) return;
   tone(out(x, 0.22), { f0: 260, f1: 130, dur: 0.12, gain: 0.4, a: 0.004 });
+}
+
+// 독수리: 날갯짓 / 내리꽂는 바람 소리 / 발톱으로 채는 소리 (높은 울음소리는 넣지 않음)
+export function wingFlap(x) {
+  if (!gate('wingflap', 2, 0.12)) return;
+  if (sample('wing_flap', x)) return;
+  noise(out(x, 0.4), { f0: 260, f1: 620, ftype: 'lowpass', dur: 0.2, gain: 0.5, a: 0.05 });
+}
+export function eagleDive(x) {
+  if (!gate('edive', 2, 0.15)) return;
+  if (sample('eagle_dive', x)) return;
+  noise(out(x, 0.4), { f0: 350, f1: 1100, ftype: 'bandpass', q: 1.1, dur: 0.42, gain: 0.45, a: 0.2 });
+}
+export function eagleGrab(x, held) {
+  if (!gate('egrab', 2, 0.08)) return;
+  if (sample('eagle_grab', x)) return;
+  const d = out(x, 0.5);
+  tone(d, { f0: held ? 150 : 190, f1: 70, dur: 0.12, gain: 0.55, a: 0.002 });
+  noise(d, { f0: 1200, f1: 300, dur: 0.12, gain: 0.5 });
 }
 
 // 몸에 맞는 소리는 넣지 않음(유닛별 공격 소리로 대신, 탱커 방패는 shieldClang/shieldPing)

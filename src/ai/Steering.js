@@ -14,10 +14,11 @@ export function touchR(a, b) {
 // 상대 반경 대신 쓰는 값 (touchR에서 내 반경을 뺀 것)
 export const effR = (a, b) => touchR(a, b) - a.radius;
 export function findTarget(u, units) {
+  const low = !u.def.ranged || u.type === 'grenadier';   // 하늘에 뜬 독수리(와 끌려간 유닛)를 못 때림 → 땅에 있는 적 먼저
   let best = null, bd = Infinity;
   for (const o of units) {
     if (o === u || !o.alive || !isFoe(u, o)) continue;
-    const d = (o.x - u.x) ** 2 + ((o.y - u.y) * 1.4) ** 2;
+    const d = (o.x - u.x) ** 2 + ((o.y - u.y) * 1.4) ** 2 + (low && o.airborne ? 1e8 : 0);
     if (d < bd) { bd = d; best = o; }
   }
   return best;

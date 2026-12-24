@@ -56,7 +56,7 @@ const cloneT = (t) => ({ neck: t.neck.slice(), head: t.head, jaw: t.jaw, tail: t
 const sumA = (a) => a.reduce((s, v) => s + v, 0);
 
 // 위협도: 드래곤에게 실제로 피해를 주는 정도 (총 든 병사·고릴라·코뿔소는 높고, 방패병은 낮음, 닭은 거의 0)
-const THREAT = { soldier: 3, grenadier: 3, ballista: 3, soulmage: 3, ape: 3, rhino: 3, viking: 2, dragon: 3, dog: 1, tanker: 0.5, chicken: 0.15 };
+const THREAT = { soldier: 3, grenadier: 3, ballista: 3, soulmage: 3, ape: 3, rhino: 3, viking: 2, dragon: 3, dog: 1, tanker: 0.5, chicken: 0.15, eagle: 1 };
 const threat = (o) => THREAT[o.type] ?? 1.5;
 
 export class Dragon extends Unit {
@@ -500,7 +500,7 @@ export class Dragon extends Unit {
       for (const p of F) {
         if (p.life >= p.maxLife * FL_SHOW || (p.blk && p.blk !== o)) continue;   // 방패에 막힌 불은 그 방패병에게만
         const pr = flameR(p);   // 그려지는 불꽃 크기 그대로 (작게 잡으면 불이 몸에 겹쳐 보이는데도 안 맞음)
-        if (Math.abs(p.x - o.x) < hw + pr && Math.abs(p.y - o.y) < hd + pr && p.z < oh + pr) { f += p.f; if (++c >= 2) break; }
+        if (Math.abs(p.x - o.x) < hw + pr && Math.abs(p.y - o.y) < hd + pr && p.z < oh + pr + (o.airborne ? o.alt : 0) && !(o.airborne && p.z < o.alt - pr)) { f += p.f; if (++c >= 2) break; }
       }
       if (c < 2) return;
       f = f > 0 ? 1 : -1;

@@ -130,7 +130,7 @@ export class Chicken extends Unit {
         if (Math.abs(dvx) > 3) this.facing = Math.sign(dvx);
       } else {
         if (Math.abs(tdx) > 0.2 * H) this.facing = Math.sign(tdx);
-        if (this.cooldown <= 0) { this.setState('windup'); this.pecked = false; }
+        if (this.cooldown <= 0 && !t.airborne) { this.setState('windup'); this.pecked = false; }
       }
     }
     if (st !== 'strike' && st !== 'windup') {
