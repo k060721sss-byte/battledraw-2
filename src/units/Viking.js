@@ -8,8 +8,10 @@ import { clamp, lerp } from '../anim/Ease.js';
 import { dodge } from '../ai/Dodge.js';
 const dgo = { x: 0, y: 0, k: 1 };
 import { findTarget, separation, isFoe, effR } from '../ai/Steering.js';
+import { skyWait, swat } from '../ai/Sky.js';
 import * as FX from '../fx/effects.js';
 import * as SFX from '../audio/Sfx.js';
+const SW = { x: 0, y: 0, run: false };
 
 const AX = 1.35;               // 도끼날 크기 (시안 v3 확정)
 const rnd = (a, b) => a + Math.random() * (b - a);
@@ -90,7 +92,10 @@ export class Viking extends Unit {
     this.cooldown -= dt;
     let dvx = 0, dvy = 0, maxS = d.speed * vs, running = false;
     const t = this.target;
-    if (t && this.state !== 'hit' && !this.attacking) {
+    if (t && this.state !== 'hit' && !this.attacking && skyWait(this, t, SW)) {   // 하늘의 독수리: 노려보다가 내려앉으면 달려듦 (ai/Sky.js)
+      running = SW.run; maxS = (running ? d.runSpeed : d.speed) * vs; dvx = SW.x * maxS; dvy = SW.y * maxS;
+      this.facing = Math.sign(t.x - this.x) || this.facing;
+    } else if (t && this.state !== 'hit' && !this.attacking) {
       const dx = t.x - this.x, dy = t.y - this.y;
       const dist = Math.hypot(dx, dy * 1.4);
       const l = Math.hypot(dx, dy) || 1;
@@ -134,7 +139,7 @@ export class Viking extends Unit {
     if (this.attacking) {
       dvx = 0; dvy = 0; acc = d.attackDecel;
       // 도끼를 드는 동안에도 도망가는 상대를 쫓아감
-      if (this.state === 'windup' && t && t.alive) {
+      if (this.state === 'windup' && t && t.alive && !t.airborne) {
         const dx = t.x - this.x, dy = t.y - this.y, l = Math.hypot(dx, dy) || 1;
         if (Math.hypot(dx, dy * 1.4) > (d.range * H + effR(this, t)) * 0.6) { dvx = (dx / l) * d.runSpeed * vs; dvy = (dy / l) * d.runSpeed * vs * 1.2; acc = d.accel; }
       }
@@ -158,7 +163,7 @@ export class Viking extends Unit {
       // 내려찍으며 한 걸음 앞으로 뛰어듦
       const tt = this.target;
       let ly = 0, lu = d.lunge * 0.5;
-      if (tt && tt.alive) {
+      if (tt && tt.alive && !tt.airborne) {
         const py = tt.y + tt.vy * d.strike;
         ly = clamp((py - this.y) / H, -0.7, 0.7);
         // 남은 거리만큼 뛰어듦 (도끼날 끝이 상대에 닿게)
@@ -167,6 +172,7 @@ export class Viking extends Unit {
       }
       this.vx = this.facing * lu; this.vy = (ly * H) / (d.strike + 0.05);
       SFX.axeSwing(this.x);
+    } else if (st === 'strike' && this.sky && ts >= d.strike * 0.5) { swat(this, d.damage, 1.5 * H);
     } else if (st === 'strike' && ts >= d.strike) { this.impact(); this.setState('recover'); }
     else if (st === 'recover' && ts >= d.recover) { this.cooldown = d.cooldown * this.variance.cooldown; this.setState('idle'); }
     else if (st === 'hit' && ts >= Math.max(0.25, this.stunDur || 0)) { this.stunDur = 0; this.setState('idle'); }
@@ -191,6 +197,14 @@ export class Viking extends Unit {
     this.computePose(dt);
   }
 
+  // 독수리가 덮치기 직전: 도끼를 치켜들어 받아침 (ai/Sky.js)
+  onDive(e, eta) {
+    const d = this.def;
+    if (this.attacking || this.state === 'hit' || this.cooldown > 0.3) return false;
+    this.target = this.sky = e; this.retarget = 0.8; this.facing = Math.sign(e.x - this.x) || this.facing;
+    this.setState('windup'); this.stateTime = Math.max(0, d.windup + d.strike - Math.max(eta - 0.07, 0.18));
+    return true;
+  }
   startWindup() {
     if (this.target && this.target.airborne) return;   // 하늘에 뜬 적: 헛스윙하지 않고 밑에서 따라다님
     if (this.target) this.facing = Math.sign(this.target.x - this.x) || this.facing;
@@ -203,7 +217,7 @@ export class Viking extends Unit {
     const R = d.range * H;
     let hit = 0;
     for (const o of w.units) {
-      if (o === this || !o.alive || !isFoe(this, o)) continue;
+      if (o === this || !o.alive || !isFoe(this, o) || (o.type === 'eagle' && o.alt > 40)) continue;   // 떠오른 독수리는 swat에서
       const ax = (o.x - this.x) * f, ay = Math.abs(o.y - this.y) * 1.6;
       const main = o === this.target ? 1.25 : 1;   // 노린 상대는 판정을 조금 넉넉하게
       if (ax > -0.15 * H - o.radius && ax < R * main + effR(this, o) && ay < d.width * H * main + o.radius) {

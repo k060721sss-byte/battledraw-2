@@ -7,8 +7,10 @@ import { View, K } from '../anim/View.js';
 import { sample, bodyHull, hull, even } from '../anim/Hull.js';
 import { Ease, clamp, lerp } from '../anim/Ease.js';
 import { findTarget, separation, isFoe } from '../ai/Steering.js';
+import { skyWait, swat } from '../ai/Sky.js';
 import * as FX from '../fx/effects.js';
 import * as SFX from '../audio/Sfx.js';
+const SW = { x: 0, y: 0, run: false };
 
 const OUT = '#1a1a1a';
 const rnd = (a, b) => a + Math.random() * (b - a);
@@ -159,6 +161,9 @@ export class Ape extends Unit {
       if (bf) {
         const sp = d.runSpeed * this.variance.speed;
         dvx = bf.x * sp; dvy = bf.y * sp; this.running = true; this.chargeLock = 0;
+      } else if (t && skyWait(this, t, SW)) {   // 하늘의 독수리: 노려보다가 내려앉으면 달려듦 (ai/Sky.js)
+        this.running = SW.run; const s = SW.run ? d.runSpeed * this.variance.speed : maxS;
+        dvx = SW.x * s; dvy = SW.y * s; if (!SW.run && Math.abs(t.x - this.x) > 0.3 * H) this.facing = Math.sign(t.x - this.x);
       } else if (t) {
         // 접근 방향: 기본은 내가 있는 쪽. 그쪽 자리에 다른 고릴라가 있으면 반대쪽으로 (몰려서 못 때리는 것 방지)
         let side = Math.sign(this.x - t.x) || this.facing;
@@ -222,7 +227,7 @@ export class Ape extends Unit {
     let acc = this.attacking ? d.attackDecel : dl > cl ? d.accel : d.decel;
     // 추격 공격: 팔을 드는 동안에도 달아나는 목표를 계속 쫓음 (멈춰서 헛치는 것 방지, 사용자 요청)
     const ct = this.target;
-    if ((this.state === 'windup' || this.state === 'strike') && ct && ct.alive && !this.pounding) {
+    if ((this.state === 'windup' || this.state === 'strike') && ct && ct.alive && !this.pounding && !ct.airborne) {
       const ax = ct.x + (ct.vx || 0) * 0.15 - this.x, ay = ct.y + (ct.vy || 0) * 0.15 - this.y;
       if (Math.abs(ax) > d.range * H * 0.8 || Math.abs(ay) * 1.8 > d.aoe * H * 0.6) {
         const gx = ax - Math.sign(ax || this.facing) * d.range * H * 0.8;
@@ -243,6 +248,7 @@ export class Ape extends Unit {
     // --- 상태 진행 ---
     const st = this.state, t = this.stateTime;
     if (st === 'windup' && t >= d.windup) this.setState('strike');
+    else if (st === 'strike' && this.sky && t >= d.strike * 0.55) swat(this, d.damage * 1.3, 1.35 * H);
     else if (st === 'strike' && t >= d.strike) {
       this.impact();
       if (this.pounding) {
@@ -342,6 +348,14 @@ export class Ape extends Unit {
     this.setState('windup');
   }
 
+  // 독수리가 덮치기 직전: 두 팔을 치켜들어 내리침 (ai/Sky.js)
+  onDive(e, eta) {
+    const d = this.def;
+    if (this.attacking || this.state === 'hit' || this.cooldown > 0.3 || this.burnT > 0) return false;
+    this.target = e; this.retarget = 0.8; this.running = false; this.startWindup(); this.chargeHit = false; this.sky = e;
+    this.stateTime = Math.max(0, d.windup + d.strike - Math.max(eta - 0.09, 0.18));
+    return true;
+  }
   slamPoint() {
     return { x: this.x + this.facing * this.def.range * this.H, y: this.y };
   }
@@ -364,7 +378,7 @@ export class Ape extends Unit {
     let hit = 0;
     const hitSet = new Set();
     for (const o of w.units) {
-      if (this.pounding || o === this || !o.alive || !isFoe(this, o)) continue;
+      if (this.pounding || o === this || !o.alive || !isFoe(this, o) || (o.type === 'eagle' && o.alt > 40)) continue;
       // 판정: 착지 지점 원 + 몸 앞~착지 지점 사이 (바로 코앞에 붙은 적도 맞게)
       const f = this.facing, ax = (o.x - this.x) * f, sx = (s.x - this.x) * f;
       const cx = this.x + f * clamp(ax, 0, sx);
@@ -388,7 +402,7 @@ export class Ape extends Unit {
     if (!this.pounding) {
       const R2 = R * d.shockR;
       for (const o of w.units) {
-        if (o === this || !o.alive || hitSet.has(o)) continue;
+        if (o === this || !o.alive || hitSet.has(o) || (o.alt || 0) > 14) continue;
         const dx = o.x - s.x, dy = (o.y - s.y) * 1.8, dist = Math.hypot(dx, dy);
         if (dist >= R2) continue;
         const nx = dist > 0.001 ? dx / dist : this.facing, ny = dist > 0.001 ? dy / 1.8 / dist : 0;

@@ -6,8 +6,12 @@ import { isFoe } from '../ai/Steering.js';
 import { matchup } from '../core/Matchup.js';
 import { canLift, hold, carryTo, gripH } from '../core/Lift.js';
 import { drawEagle, STAND, GLIDE } from './eagleArt.js';
+import { braceDive, SKY } from '../ai/Sky.js';
+import { drawShield } from './Tanker.js';
+import { drawFlyingShield } from './Rhino.js';
 import * as FX from '../fx/effects.js';
 import * as SFX from '../audio/Sfx.js';
+const SWEEP = [];
 
 // 독수리: 하늘을 돌다가 내리꽂아 가벼운 적을 낚아채고, 적진 위로 끌고 가 떨어뜨림. 무거운 적은 할퀴고 지나감.
 //  날다 지치면 적에게서 먼 땅에 내려앉아 쉼 → 이때 근접 유닛이 잡을 수 있음. 나는 동안엔 총알·화살·혼불만 맞음
@@ -28,6 +32,7 @@ const POSE = {
 };
 const CLAW = 0.1;    // 날 때 몸 높이(alt)에서 발톱까지 (×H, 아래로)
 const HEAVY = { ape: 1, rhino: 1, tanker: 1, dragon: 1 };
+const heavy = (o) => HEAVY[o.type] && !(o.type === 'tanker' && !o.shieldOn);   // 방패를 잃은 방패병은 들어 올릴 수 있음
 
 export class Eagle extends Unit {
   constructor(world, x, y) {
@@ -48,6 +53,7 @@ export class Eagle extends Unit {
   get attacking() { return this.state === 'dive' || this.state === 'carry'; }
   get running() { return this.state === 'dive'; }    // 노려진 적이 겁먹음 (ai/Morale.js)
   get flying() { return this.alt > 14; }
+  get low() { return !(this.state === 'hit' && this.alt > 14) && (this.alt <= this.def.lowAlt || (this.state === 'dive' && this.near) || (this.state === 'climb' && this.stateTime < 0.2)); }   // 휘두르는 무기가 닿는 높이 (덮치는 순간)
   get airborne() { return this.alt > 14; }           // 근접 유닛이 다른 적을 먼저 노리게 (ai/Steering.js findTarget)
 
   // 먹잇감: 가까운 원거리·가벼운 적 먼저, 다른 독수리가 노리는 적은 나중, 무거운 적은 맨 나중
@@ -61,9 +67,10 @@ export class Eagle extends Unit {
         const m = this.def.diveMin * H; if (s < m) s = 2.4 * m - s;
         s += Math.abs(wrap(Math.atan2(o.y - this.y, o.x - this.x) - this.hdg)) * 40;
       }
-      if (!o.def.ranged) s += HEAVY[o.type] ? 320 : o.type === 'viking' ? 60 : o.type === 'eagle' ? 150 : 110;
+      if (!o.def.ranged) s += heavy(o) ? 320 : o.type === 'viking' ? 60 : o.type === 'eagle' ? 150 : 110;
+      if (o.type === 'tanker' && o.shieldOn && o.toward(this.x - o.x, this.y - o.y) < -0.3) s -= 150;   // 등을 보인 방패병
       if (o === this.target) s -= 1.2 * H;
-      for (const e of w.ofType('eagle')) if (e !== this && e.alive && e.target === o && !isFoe(this, e) && !HEAVY[o.type]) { s += 420; break; }
+      for (const e of w.ofType('eagle')) if (e !== this && e.alive && e.target === o && !isFoe(this, e) && !heavy(o)) { s += 420; break; }
       if (s < bs) { bs = s; best = o; }
     }
     return best;
@@ -111,12 +118,13 @@ export class Eagle extends Unit {
 
     if (st === 'idle' || st === 'rest') this.ground(dt, t);
     else if (st === 'takeoff') {
-      if (ts < 0.16) { this.vx = this.vy = 0; }
+      if (ts < 0.16) { this.vx = this.vy = 0; if (this.fleeA != null) this.steer(dt, this.edge(this.fleeA), 14); }
       else {
         if (!this.up) { this.up = true; this.climbV = 150; FX.dust(this.world.particles, this.x, this.y, 5, 0.8); SFX.wingFlap(this.x); }
-        if (t) this.steer(dt, this.edge(Math.atan2(t.y - this.y, t.x - this.x)), 3);
+        if (this.fleeA != null) this.steer(dt, this.edge(this.fleeA), 6);
+        else if (t) this.steer(dt, this.edge(Math.atan2(t.y - this.y, t.x - this.x)), 3);
         this.move(dt, d.speed * 0.8 * vs, 380); this.toAlt(dt, d.cruise, 170);
-        if (this.alt > d.cruise * 0.6) this.setState('fly');
+        if (this.alt > d.cruise * 0.6) { this.fleeA = null; this.setState('fly'); }
       }
     } else if (st === 'fly') this.fly(dt, t, vs);
     else if (st === 'dive') this.dive(dt, t, vs);
@@ -127,8 +135,11 @@ export class Eagle extends Unit {
       if (ts > 0.55) this.setState('fly');
     } else if (st === 'land') this.landing(dt, vs);
     else if (st === 'hit') {
-      this.vx *= Math.exp(-8 * dt); this.vy *= Math.exp(-8 * dt); this.alt = Math.max(0, this.alt - 160 * dt);
-      if (ts >= Math.max(0.3, this.stunDur || 0)) { this.stunDur = 0; this.setState('rest'); }
+      if (this.alt > 0) {   // 하늘에서 맞고 빙글 떨어짐
+        this.fallV = (this.fallV || 0) + 620 * dt; this.alt = Math.max(0, this.alt - this.fallV * dt); this.hdg += (this.spin || 0) * dt; this.view.set(this.hdg);
+        if (this.alt === 0) { this.stateTime = 0; this.fallV = 0; SFX.bodyFall(this.x); this.world.camera.shake(1.5); FX.dust(this.world.particles, this.x, this.y, 6, 0.8); }
+      } else { this.vx *= Math.exp(-8 * dt); this.vy *= Math.exp(-8 * dt); }
+      if (this.alt === 0 && this.stateTime >= Math.max(0.3, this.stunDur || 0)) { this.stunDur = 0; this.hurry = true; this.setState('rest'); }
       if (this.stunDur > 0 && (this.starT = (this.starT || 0) - dt) <= 0) { this.starT = 0.7; FX.stars(this.world.particles, this, H * 1.15); }
     }
     this.integrate(dt);
@@ -157,6 +168,7 @@ export class Eagle extends Unit {
 
   look(dt, t) {
     const v = this.view;
+    if (this.state === 'hit' && this.alt > 0) return;
     if (this.alt > 2 || this.spd > 20) v.look(dt, this.vx, this.vy, 9);
     else if (t && this.state !== 'hit') { v.look(dt, t.x - this.x, t.y - this.y, 6); if (Math.abs(t.x - this.x) > 6) this.facing = Math.sign(t.x - this.x); }
     else v.to(dt, v.t, 8);
@@ -166,16 +178,21 @@ export class Eagle extends Unit {
   ground(dt, t) {
     const d = this.def, ts = this.stateTime;
     this.spd = 0; this.vx *= Math.exp(-10 * dt); this.vy *= Math.exp(-10 * dt); this.alt = 0; this.climbV = 0;
+    this.fleeA = null;
     if (this.state === 'rest') {
       this.stamina = Math.min(d.stamina, this.stamina + d.stamina / d.rest * dt);
-      if (ts < d.restMin) return;
+      if (ts < d.restMin && !this.hurry) return;   // 맞고 떨어졌을 땐 적이 옆에 있으면 허둥지둥 바로 날아오름
       if (this.stamina < d.stamina) {   // 다 쉬기 전엔 적이 코앞까지 왔을 때만 달아남
-        let near = false;
-        this.world.grid.query(this.x, this.y, d.alarm * this.H, (o) => { if (o !== this && o.alive && isFoe(this, o) && !((o.alt || 0) > 14) && Math.hypot(o.x - this.x, o.y - this.y) < d.alarm * this.H) near = true; });
+        let near = null, nd = d.alarm * this.H;
+        this.world.grid.query(this.x, this.y, nd, (o) => {
+          if (o === this || !o.alive || !isFoe(this, o) || (o.alt || 0) > 14) return;
+          const l = Math.hypot(o.x - this.x, o.y - this.y); if (l < nd) { nd = l; near = o; }
+        });
         if (!near) return;
+        this.fleeA = Math.atan2(this.y - near.y, this.x - near.x);   // 덤벼드는 적의 반대쪽으로 날아오름
       }
     } else this.stamina = Math.min(d.stamina * 1.1, this.stamina + d.stamina * dt);
-    if (t && this.waitT <= 0) { this.up = false; this.hdg = this.view.a; this.setState('takeoff'); }
+    if (t && this.waitT <= 0) { this.up = false; this.hurry = false; this.stamina = Math.max(this.stamina, d.stamina * 0.55);   /* 쫓겨서 떠도 한두 번은 덮칠 만큼 (떴다 앉았다만 되풀이하지 않게) */ this.hdg = this.view.a; this.setState('takeoff'); }
   }
 
   fly(dt, t, vs) {
@@ -183,18 +200,22 @@ export class Eagle extends Unit {
     if (!t || this.stamina <= 0) { this.startLanding(); this.landing(dt, vs); return; }
     const high = this.isHigh(t), dx = t.x - this.x, dy = t.y - this.y, l = Math.hypot(dx, dy), a = Math.atan2(dy, dx);
     // 너무 가깝거나 아직 준비가 안 됐으면 비스듬히 스쳐 지나가 거리를 벌린 뒤 되돌아옴 → 하늘에서 크게 도는 모양
-    if (l < d.diveMin * H) this.away = true; else if (l > d.diveMin * 1.7 * H) this.away = false;
+    //  뒤쫓아 오는 적 때문에 거리가 안 벌어져도 0.8초 뒤엔 돌아섬 (전장 끝까지 달아나지 않게)
+    this.awayT = (this.awayT || 0) - dt;
+    if (this.away) { if (l > d.diveMin * 1.5 * H || this.awayT < 0) { this.away = false; this.awayT = 1.4; } }
+    else if (l < d.diveMin * 0.8 * H && this.awayT < 0) { this.away = true; this.awayT = 0.8; }
     const want = this.away ? this.hdg : this.diveCD > 0 && l < d.diveMax * H ? a + this.side * 1.15 : a;
     const df = Math.abs(wrap(a - this.hdg));
     this.steer(dt, this.edge(want), d.turn);
     this.move(dt, d.speed * vs, 260);
-    this.toAlt(dt, high ? Math.max(d.cruise, t.alt + 30) : d.cruise, 120);
-    if (this.diveCD <= 0 && this.alt > d.cruise * 0.75 && l > d.diveMin * 0.7 * H && l < d.diveMax * H && df < 0.45) {
+    this.toAlt(dt, high ? clamp(t.alt + 20, d.cruise, d.cruise + 45) : d.cruise, 120)   /* 하늘의 적보다 살짝 위로, 끝없이 올라가지는 않게 */;
+    if (this.diveCD <= 0 && this.alt > d.cruise * 0.75 && l > d.diveMin * 0.55 * H && l < d.diveMax * H && df < 0.45) {
+      this.warned = false;
       this.diveA = this.alt; this.diveL = l; this.setState('dive'); SFX.eagleDive(this.x);
     }
   }
   isHigh(o) { return (o.alt || 0) > 14; }
-  clawAlt(o) { return (o.alt || 0) + (this.isHigh(o) ? (o.type === 'dragon' ? 0.7 : 0.45) : HEAVY[o.type] ? 0.95 : 0.8) * (o.H || o.def.height) + CLAW * this.H; }
+  clawAlt(o) { return (o.alt || 0) + (this.isHigh(o) ? (o.type === 'dragon' ? 0.7 : 0.45) : heavy(o) ? 0.95 : 0.8) * (o.H || o.def.height) + CLAW * this.H; }
 
   dive(dt, t, vs) {
     const d = this.def, H = this.H, ts = this.stateTime;
@@ -205,10 +226,12 @@ export class Eagle extends Unit {
     const near = l0 < 1.9 * H;
     this.move(dt, (near ? 0.8 : 1) * d.diveSpeed * vs, near ? 700 : 620);
     // 남은 거리만큼 낮아짐: 높이를 지키다가 마지막에 내리꽂듯
-    const goal = this.canGrab(t) ? gripH(t) + CLAW * H : this.clawAlt(t);
+    const goal = this.canGrab(t) ? gripH(t) + CLAW * H : t.type === 'eagle' ? Math.min(this.clawAlt(t), this.def.cruise + 38) : this.clawAlt(t);   /* 독수리끼리는 서로 위를 잡으려다 화면 밖까지 올라가지 않게 */
     const k = clamp((l0 - 0.5 * H) / Math.max(1, this.diveL - 0.5 * H), 0, 1), want = goal + (this.diveA - goal) * k * (1.7 - 0.7 * k), a0 = this.alt;
     this.alt += clamp(want - this.alt, -460 * dt, 260 * dt); this.climbV = (this.alt - a0) / dt;
     this.near = near;
+    braceDive(this, t, Math.max(0, l0 - t.radius - 0.42 * H) / Math.max(this.spd, 200));
+    if (this.state !== 'dive') return;
     if (l0 < t.radius + 0.42 * H && Math.abs(this.alt - goal) < 0.6 * H) this.strike(t);
     else if (ts > 0.25 && l0 < 2 * H && df > 1.5 || ts > 2.2) { this.setState('climb'); this.diveCD = rnd(0.4, 0.8); }   // 놓침
   }
@@ -217,11 +240,25 @@ export class Eagle extends Unit {
   strike(t) {
     const d = this.def, H = this.H, w = this.world, c = Math.cos(this.hdg), s = Math.sin(this.hdg), high = this.isHigh(t);
     const grab = this.canGrab(t);
-    const dmg = (grab ? d.grab : d.damage) * matchup('eagle', t.type) * rnd(0.9, 1.1);
+    const guard = t.type === 'tanker' && t.shieldOn;
+    const back = !grab && t.view && Math.abs(wrap(t.view.a - this.hdg)) < 1.1 ? 1.5 : 1;   // 등 뒤에서 덮치면 더 깊게 할큄
+    const dmg = back * (grab ? d.grab : d.damage) * matchup('eagle', t.type) * rnd(0.9, 1.1);
     t.takeHit(dmg, c, s, grab ? 0 : d.knock, high, c, s);
     FX.impact(w.particles, t.x, t.y + 0.002, (t.alt || 0) + 0.7 * (t.H || t.def.height), H / 48);
     SFX.eagleGrab(this.x, grab);
-    if (grab && t.alive && canLift(t)) {
+    if (t.type === 'chicken') {   // 닭 떼: 하나를 움켜쥐면서 옆에 있던 놈들도 날개와 발톱으로 쓸어 버림
+      let n = 0;
+      for (const o of w.near(t.x, t.y, 46, SWEEP)) {
+        if (o === t || !o.alive || o.airborne || o.type !== 'chicken' || !isFoe(this, o) || n >= 3) continue;
+        const dx = o.x - t.x, dy = o.y - t.y, l = Math.hypot(dx, dy) || 1; n++;
+        o.takeHit(d.damage * 0.7, (dx / l + c) / 2, (dy / l + s) / 2, 160, false, c, s);
+      }
+    }
+    if (guard && t.alive && t.blocked && t.shieldOn && Math.random() < SKY.snatch) {   // 막은 방패를 그대로 낚아채 감
+      this.loot = t.giveShield(); this.freeze = 3; this.climbV = 90; this.spd *= 0.6; this.setState('carry');
+    } else if (guard && t.alive && t.blocked && t.shieldOn && Math.random() < SKY.tankerShove) {   // 방패로 쳐 냄
+      t.shove(); this.tossUp = true; this.takeHit(t.def.damage, -c, -s, t.def.knock, false, -c, -s);
+    } else if (grab && t.alive && canLift(t)) {
       hold(this, t); this.holding = t; this.freeze = 2;
       this.x = lerp(this.x, t.x, 0.7); this.y = lerp(this.y, t.y, 0.7);
       this.dropAt = this.pickDrop(t); this.climbV = 60; this.spd *= 0.45;
@@ -248,15 +285,29 @@ export class Eagle extends Unit {
   }
   carry(dt, vs) {
     const d = this.def, ts = this.stateTime, o = this.holding;
+    if (this.loot) {   // 낚아챈 방패: 조금 들고 올라가 던져 버림
+      this.steer(dt, this.edge(this.hdg), 2); this.move(dt, d.speed * vs, 420); this.toAlt(dt, d.cruise + 20, 150);
+      if (ts > 0.7) { this.dropLoot(); this.drop(); }
+      return;
+    }
     if (!o || !o.alive || o.remove || o.heldBy !== this) { this.holding = null; this.diveCD = 0.5; this.setState('climb'); return; }
     const g = this.dropAt && this.dropAt.alive ? this.dropAt : null;
-    let l = 0;
-    if (g) { const dx = g.x - this.x, dy = g.y - this.y; l = Math.hypot(dx, dy); if (l > 0.6 * this.H) this.steer(dt, Math.atan2(dy, dx), 3); }
-    else this.steer(dt, this.edge(this.hdg), 2.4);
+    let l = 0, miss = 0;
+    if (g) {   // 지금 놓으면 떨어질 자리가 노린 적에 맞도록 (떨어지는 동안 앞으로 밀려가는 만큼 미리)
+      const tf = Math.sqrt(2 * Math.max(20, o.lifted) / 950), dx = g.x + g.vx * tf - this.x, dy = g.y + g.vy * tf - this.y;
+      l = Math.hypot(dx, dy); miss = Math.hypot(dx - this.vx * 0.55 * tf, dy - this.vy * 0.55 * tf);
+      if (l > 0.35 * this.H) this.steer(dt, Math.atan2(dy, dx), 4);
+    } else this.steer(dt, this.edge(this.hdg), 2.4);
     const heavy = (o.def.mass ?? 1) > 1.2 ? 0.8 : 1;
-    this.move(dt, d.carrySpeed * heavy * vs * (g ? clamp(l / 60, 0.25, 1) : 1), 300);
+    this.move(dt, d.carrySpeed * heavy * vs * (g ? clamp(l / 90, 0.2, 1) : 1), 420);
     this.toAlt(dt, d.dropAlt + 20, d.lift * heavy);
-    if (this.alt > d.dropAlt && (!g || l < 0.55 * this.spd * 0.5 + 8) || ts > d.carryMax) this.drop();
+    this.topT = this.alt > d.dropAlt - 6 ? (this.topT || 0) + dt : 0;
+    if (this.topT > 0 && (!g || miss < 22 || this.topT > 0.45) || ts > d.carryMax) this.drop();
+  }
+  dropLoot() {
+    const L = this.loot; if (!L) return; this.loot = null;
+    this.world.particles.spawn({ kind: 'custom', drawFn: drawFlyingShield, x: this.x, y: this.y + 0.01, z: Math.max(0, this.alt - 0.5 * L.H), vx: this.vx * 0.5, vy: this.vy * 0.5, vz: 20, gravity: 900, bounce: 0.3,
+      rot: 0, rotVel: rnd(5, 9) * (this.vx < 0 ? -1 : 1), maxLife: 1e9, H: L.H, colors: L.colors, layer: 'ground' });
   }
   drop() {
     this.holding = null;   // core/Lift.js가 놓인 걸 보고 떨어뜨림
@@ -273,7 +324,7 @@ export class Eagle extends Unit {
       const a = this.hdg + (i / 12) * Math.PI * 2, r = (i % 3 + 2) * 2.2 * H;
       const x = clamp(this.x + Math.cos(a) * r, b.x0 + m, b.x1 - m), y = clamp(this.y + Math.sin(a) * r, b.y0 + m, b.y1 - m);
       let nd = 600;
-      for (const o of w.units) if (o !== this && o.alive && isFoe(this, o) && !((o.alt || 0) > 14)) nd = Math.min(nd, Math.hypot(o.x - x, o.y - y));
+      for (const o of w.units) if (o !== this && o.alive && isFoe(this, o) && (!((o.alt || 0) > 14) || o.type === 'dragon')) nd = Math.min(nd, Math.hypot(o.x - x, o.y - y));
       const s = nd - Math.hypot(x - this.x, y - this.y) * 0.25 - Math.abs(wrap(Math.atan2(y - this.y, x - this.x) - this.hdg)) * 12;
       if (s > bs) { bs = s; best = { x, y }; }
     }
@@ -298,7 +349,7 @@ export class Eagle extends Unit {
   takeHit(dmg, dirx, diry, force, light = false) {
     if (!this.alive) return;
     if (this.alt > 14) {
-      if (light ? Math.random() < this.def.evade : this.alt > this.def.lowAlt) return;
+      if (light ? Math.random() < this.def.evade : !this.low && !this.reached) return;
       force *= light ? 0.25 : 0.6;
     }
     FX.feathers(this.world.particles, this.x, this.y, this.alt + 0.5 * this.H, light ? 2 : 5, this.def.colors.quill, this.def.colors.wing);
@@ -306,12 +357,17 @@ export class Eagle extends Unit {
   }
   onHit(dx, dy, k) {
     if (this.state === 'dying') return;
-    if (this.alt > 14) { if (this.state !== 'climb') { this.holding = null; this.diveCD = 0.6; this.setState('climb'); } }   // 덮치다 맞으면 놓치고 솟구침
+    if (this.alt > 14) {
+      if (k > 90) {   // 제대로 맞으면 땅으로 떨어져 잠깐 정신을 못 차림
+        this.dropLoot(); this.holding = null; this.diveCD = 0.8; this.stunDur = 0.7; this.fallV = this.tossUp ? -150 : 130; this.tossUp = false;   /* 뿔·방패는 위로 튕기고, 도끼·주먹은 아래로 내리꽂힘 */ this.spin = (Math.sign(dx) || 1) * 5; this.vx *= 0.2; this.vy *= 0.2; this.spd = 0; this.climbV = 0;
+        this.setState('hit');
+      } else if (this.state !== 'climb') { this.dropLoot(); this.holding = null; this.diveCD = 0.6; this.setState('climb'); }   // 덮치다 살짝 맞으면 놓치고 솟구침
+    }
     else this.setState('hit');
   }
   stun(sec) { if (this.alt < 14) super.stun(sec); }
   onDie(dx) {
-    this.holding = null; this.target = null; this.flash = 3; this.fallV = -Math.max(0, this.climbV * 0.4); this.spin = (Math.sign(dx) || 1) * rnd(3, 5);
+    this.dropLoot(); this.holding = null; this.target = null; this.flash = 3; this.fallV = -Math.max(0, this.climbV * 0.4); this.spin = (Math.sign(dx) || 1) * rnd(3, 5);
     if (this.alt < 14) this.landed = true;
     FX.feathers(this.world.particles, this.x, this.y, this.alt + 0.5 * this.H, 10, this.def.colors.quill, this.def.colors.head);
   }
@@ -339,7 +395,7 @@ export class Eagle extends Unit {
     const st = this.state, ts = this.stateTime, H = this.H;
     let q = POSE.glide, rate = 8, amp = 0, hz = 2.2;
     if (st === 'dying') { q = this.alt > 0 ? POSE.fall : POSE.dead; rate = 14; }
-    else if (st === 'hit') { q = POSE.hit; rate = 16; }
+    else if (st === 'hit') { q = this.alt > 0 ? POSE.fall : POSE.hit; rate = 16; }
     else if (st === 'idle' || st === 'rest') { q = POSE.stand; rate = 9; }
     else if (st === 'takeoff') { if (ts < 0.16) { q = POSE.crouch; rate = 20; } else { q = POSE.climb; amp = 1; hz = 4; rate = 14; } }
     else if (st === 'dive') { q = this.near ? POSE.reach : POSE.dive; rate = this.near ? 22 : 11; }
@@ -359,7 +415,7 @@ export class Eagle extends Unit {
     P.roll = v.open > 0.5 ? this.roll : 0;
     // 보는 사람 쪽으로 날 때 날개가 옆날만 보여 막대처럼 가늘어지는 기울기(약 29도)를 피함
     const nv = this.view.n; if (nv > 0 && v.open > 0.6 && v.pitch > 2) P.pitch = lerp(v.pitch, v.pitch > 38 ? Math.max(v.pitch, 64) : 2, Math.min(1, nv * 1.2));
-    if (st === 'dying' && this.alt > 0) P.roll = Math.sin(this.time * 9) * 40;
+    if ((st === 'dying' || st === 'hit') && this.alt > 0) P.roll = Math.sin(this.time * 9) * 40;
     if (st === 'idle' || st === 'rest') {   // 쉴 때: 숨쉬기 + 가끔 고개 까딱
       P.h += Math.sin(this.time * (st === 'rest' ? 7 : 2.4)) * (st === 'rest' ? 0.012 : 0.005);
       P.head += Math.sin(this.time * 0.9) > 0.55 ? 14 : Math.sin(this.time * 1.3) < -0.7 ? -10 : 0;
@@ -383,6 +439,7 @@ export class Eagle extends Unit {
     ctx.save();
     ctx.globalAlpha = this.alpha;
     ctx.translate(this.x + ox, this.y + oy - (ctx.ghost ? 0 : this.drawAlt(a)));   // 악령은 fx/wraith.js가 높이를 옮겨 줌
+    if (this.loot) { const k = this.loot.H, f = this.view.c < 0 ? -1 : 1; ctx.save(); ctx.translate(0.05 * this.H * f, 0.02 * this.H + 0.36 * k); drawShield(ctx, 0, 0, clamp(-this.vx * 0.0016, -0.4, 0.4) + Math.sin(this.time * 9) * 0.06, k, false, this.loot.colors); ctx.restore(); }
     drawEagle(ctx, this.P, this.view, this.H, charColors(this, this.def.colors), this.flash > 0, this.state === 'dying' ? 'dead' : this.state === 'hit' && this.stunDur > 0 ? 'dizzy' : '', this.time);
     ctx.restore();
   }

@@ -6,16 +6,19 @@ import { OUT, OW, seg, limb, hand, boot, EYE } from './parts.js';
 import { Gait } from '../anim/Gait.js';
 import { clamp, lerp } from '../anim/Ease.js';
 import { findTarget, separation, isFoe, effR } from '../ai/Steering.js';
+import { skyWait } from '../ai/Sky.js';
 import * as FX from '../fx/effects.js';
 import { initMorale, updateMorale } from '../ai/Morale.js';
 import { forRanged } from '../ai/Guard.js';
 import * as SFX from '../audio/Sfx.js';
+const SW = { x: 0, y: 0, run: false };
 
 // 상태별 방패 자세 (단위 H): x = 앞으로 내민 거리, y = 높이, r = 기울기(+ 앞으로), lean = 상체 숙임, head = 고개
 const SHIELD = {
   carry: { x: 0.2, y: -0.45, r: 0, lean: 0, head: 0 },
   guard: { x: 0.24, y: -0.4, r: 0, lean: 0.2, head: 0.06 },          // 웅크려 방패를 땅에 붙임
   brace: { x: 0.18, y: -0.4, r: -0.1, lean: 0.3, head: 0.12 },       // 밀치기 전: 어깨를 방패에 댐
+  sky: { x: 0.13, y: -0.74, r: -0.42, lean: -0.04, head: -0.28 },    // 독수리가 덮칠 때: 머리 위로 치켜듦
   bash: { x: 0.3, y: -0.44, r: 0.08, lean: 0.36, head: 0.0 },        // 밀치기: 온몸으로 밀어 냄
   stun: { x: 0.21, y: -0.4, r: 0.16, lean: 0.2, head: 0.45 },        // 방패에 기대 비틀
 };
@@ -112,7 +115,7 @@ export class Tanker extends Unit {
       this.retarget = 0.4;
       this.target = findTarget(this, this.world.units);
     }
-    this.cooldown -= dt;
+    this.cooldown -= dt; if (this.skyT > 0) this.skyT -= dt;
     const t = this.target;
     let dvx = 0, dvy = 0, inRange = false;
     // 방패 없을 때 들개가 가까이 있으면 도망치지 않고 맨손으로 맞서 싸움
@@ -156,6 +159,10 @@ export class Tanker extends Unit {
           if (gl > 0.25 * H) { const sp = (T ? (this.alert ? d.guardSpeed * 2 : d.guardRun) : d.speed) * this.variance.speed * Math.min(1, gl / (0.8 * H)); dvx = gx / gl * sp; dvy = gy / gl * sp; }
         }
       }
+    } else if (t && this.state !== 'hit' && !this.attacking && skyWait(this, t, SW)) {   // 하늘의 독수리: 방패를 세우고 버티다가 내려앉으면 다가감 (ai/Sky.js)
+      this.alert = !SW.run && Math.hypot(t.x - this.x, t.y - this.y) < d.alertR * H;
+      this.facing = Math.sign(t.x - this.x) || this.facing;
+      const k = (SW.run ? d.guardRun : d.speed) * this.variance.speed; dvx = SW.x * k; dvy = SW.y * k;
     } else if (t && this.state !== 'hit') {
       const dx = t.x - this.x, dy = t.y - this.y;
       const dist = Math.hypot(dx, dy * 1.2);
@@ -383,6 +390,22 @@ export class Tanker extends Unit {
     this.panicT = hold ? 0 : d.panicTime;   // 처음 3초는 전력 질주
   }
 
+  // 독수리가 덮치기 직전: 그쪽으로 돌며 방패를 머리 위로 치켜듦 (ai/Sky.js)
+  onDive(e, eta) {
+    if (!this.shieldOn || this.state === 'hit') return false;
+    this.target = e; this.retarget = 0.6; this.skyT = eta + 0.35;
+    return true;
+  }
+  // 독수리가 방패를 낚아채 감 (다시 주울 수 없음). 코뿔소 뿔에 걸렸을 때처럼 달아남
+  giveShield() {
+    this.shieldOn = false; this.blocked = false; this.dropped = null; this.skyT = 0;
+    this.mode = this.stubborn ? 'hold' : 'flee'; this.panicT = this.stubborn ? 0 : this.def.panicTime;
+    this.sLean.impulse(-2); this.sBob.impulse(-0.4 * this.H); SFX.shieldDrop(this.x);
+    return { H: this.H, colors: this.def.colors };
+  }
+  // 치켜든 방패로 독수리를 쳐 냄
+  shove() { this.sShieldX.impulse(this.def.bashPush * 0.6); this.sBob.impulse(-0.5 * this.H); this.freeze = 3; SFX.bash(this.x); this.world.camera.shake(2); }
+
   // 방패가 불에 너무 달궈짐: 버리고 도망 (고집·깨짐 없이 항상 버림)
   overheat() { if (this.shieldOn) { this.heat = 0; this.loseShield(true); } }
 
@@ -553,10 +576,11 @@ export class Tanker extends Unit {
     if (st === 'windup') cT = 1.25;                     // 밀치기 전 더 웅크림
     if (st === 'strike') cT = 0.7;                      // 튀어나가며 살짝 일어섬
     if (stun) cT = 0.7;
+    if (this.skyT > 0) cT = 0.55;
     if (dying) cT = 0.4;
     const c = (this.crouch = clamp(this.sCrouch.update(dt, cT), -0.2, 1.5));
-    const fast = st === 'strike' ? 30 : st === 'windup' || st === 'hit' ? 14 : 9;
-    const q = this.pose.to(dt, SHIELD[dying ? 'carry' : stun ? 'stun' : st === 'windup' ? 'brace' : st === 'strike' ? 'bash' : this.alert || st === 'recover' ? 'guard' : 'carry'], fast);
+    const fast = st === 'strike' ? 30 : this.skyT > 0 ? 18 : st === 'windup' || st === 'hit' ? 14 : 9;
+    const q = this.pose.to(dt, SHIELD[dying ? 'carry' : stun ? 'stun' : st === 'windup' ? 'brace' : st === 'strike' ? 'bash' : this.skyT > 0 ? 'sky' : this.alert || st === 'recover' ? 'guard' : 'carry'], fast);
     const b = this.bare.to(dt, BARE[stun ? 'stun' : st === 'windup' ? 'cock' : st === 'strike' ? 'punch' : speed > 12 ? 'run' : this.alert || this.hiding ? 'cower' : 'stand'], fast);
     const sway = stun ? Math.sin(this.time * 4) : 0, breath = (1 - moveK) * Math.sin(this.time * 1.9) * 0.006 * H;
     const bob = this.sBob.update(dt, 0);

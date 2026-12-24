@@ -17,6 +17,7 @@ export const gripH = (o) => (o.type === 'chicken' ? 0.9 : o.type === 'dog' ? 0.9
 export function canLift(o) {
   if (!o.alive || o.remove || o.heldBy || o.lifted > 0 || o.riseT > 0 || (o.alt || 0) > 14 || o.type === 'eagle') return false;
   if (o.manned) return !o.wraith;   // 대형 석궁병은 병사만 뽑아 감
+  if (o.type === 'tanker') return !o.shieldOn;   // 방패를 잃은 방패병은 들 수 있음
   return (o.def.mass ?? 1) <= MAX_MASS;
 }
 

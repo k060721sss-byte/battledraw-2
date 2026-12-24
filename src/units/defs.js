@@ -423,7 +423,7 @@ export const DEFS = {
     radius: 0.34,        // ×H
     ring: 0.6,           // ×H, 팀 링 (앉으면 꼬리에 가려져서 몸 반경보다 크게)
     speed: 215,          // px/s 하늘에서 도는 속도
-    turn: 2.5,           // rad/s
+    turn: 3.1,           // rad/s
     cruise: 112,         // px, 나는 높이
     lowAlt: 72,          // px, 이보다 낮게 덮칠 땐 근접 공격에도 맞음
     evade: 0.45,         // 나는 동안 총알·화살이 비켜 갈 확률
@@ -438,11 +438,11 @@ export const DEFS = {
     carrySpeed: 175,
     lift: 105,           // px/s, 적을 들고 올라가는 속도
     dropAlt: 158,        // px, 이 높이에서 떨어뜨림
-    carryMax: 2.6,       // 초
+    carryMax: 2.4,       // 초
     stamina: 9,          // 초, 한 번에 나는 시간
     rest: 2.6,           // 초, 땅에서 다 회복하는 시간
-    restMin: 1.3,        // 초, 적이 와도 이만큼은 못 뜸
-    alarm: 2.2,          // ×H, 쉬는 중 이 안에 적이 오면 달아남
+    restMin: 0.9,        // 초, 적이 와도 이만큼은 못 뜸
+    alarm: 2.9,          // ×H, 쉬는 중 이 안에 적이 오면 달아남
     iconScale: 1,
     colors: {
       body: '#5a3f2e', thigh: '#4c3527', wing: '#6e4e38', quill: '#3f2c21', under: '#352519', underCov: '#54392a', tail: '#f1ede2', head: '#f6f3ea',
