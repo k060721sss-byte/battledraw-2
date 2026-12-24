@@ -39,6 +39,11 @@ export function fireHit(o, f, src) {
   if (o.fireExp >= IGNITE_TIME - 0.001) ignite(o);
 }
 
+// 지금 붙은 불만으로 앞으로 더 깎일 체력 (드래곤이 어차피 쓰러질 적에게 불을 낭비하지 않게)
+export const burnLeft = (o) => (o.burnT > 0 && o.def.fireMode !== 'immune' ? o.maxHp * ((o.def.burn || BURN).pct ?? BURN.pct) * o.burnT : 0);
+// 불붙기까지 진행된 정도 0~1 (불줄기가 끊기면 0)
+export const igniteK = (o) => (o.world.clock - (o.fireLast ?? -9) > 0.3 ? 0 : Math.min(1, o.fireExp / IGNITE_TIME));
+
 export function ignite(o) {
   const m = o.def.fireMode;
   if (m === 'immune' || m === 'sweat' || !o.alive || o.wraith) return;

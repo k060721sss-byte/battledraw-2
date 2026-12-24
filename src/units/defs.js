@@ -381,7 +381,7 @@ export const DEFS = {
     name: '드래곤',
     bigUnit: { y: 2.35, w: 1.2 },   // 빅유닛: 피격 시 머리 위 체력바 (뿔·접은 날개와 안 겹치게)
     height: 62,          // 기준 길이 R (사용자: 78에서 20% 축소). 등 높이 약 0.9R, 몸길이(꼬리 끝~머리) 약 4.5R
-    hp: 1070,
+    hp: 700,
     stretchX: 2.2,       // 충돌 타원의 가로 배율 (몸이 길어서 다른 유닛이 몸 밑에 겹치지 않게)
     mass: 25,            // 아주 무거움: 다른 유닛에 밀리지 않고, 맞아도 거의 안 밀림
     speed: 66,           // px/s 걷기 (날지 않음)
@@ -408,6 +408,7 @@ export const DEFS = {
     takeoffTime: 0.8,
     flyMax: 4,          // 초, 한 번에 나는 최대 시간
     flyCooldown: 4,      // 착지 후 다시 날기까지
+    raidEarly: 1.5,      // 초, 멀리서 쏘는 무리·다친 적을 치러 갈 땐 이만큼 일찍 날 수 있음
     iconScale: 0.4,
     spring: { f: 1.6, z: 0.5 },
     colors: { body: '#42424c', far: '#2b2b33', wing: '#b0293d', wingFar: '#6e1826', spike: '#15151a', horn: '#ece0bf', eye: '#c9c2ea' },
