@@ -52,6 +52,7 @@ export const EN = {
   '오른쪽(빨강)에 몰래 배치하세요': 'Secretly place your units on the right (Red)',
   '상대 기다리는 중…': 'Waiting for opponent…',
   '상대가 다시 연결됐어요': 'Opponent reconnected',
+  '배치 수정': 'Edit army', '상대가 배치를 수정하고 있어요': 'Opponent is editing their army',
   '상대 준비 완료!': 'Opponent is ready!',
   '상대 준비 완료': 'Opponent ready',
   '상대 배치 중…': 'Opponent placing…',
