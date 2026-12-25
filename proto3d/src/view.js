@@ -55,7 +55,7 @@ export class View {
           const g = u.grow * 12; if (ex && u.getup <= 0) gunMatrix(this.gun.data, g, u.scale); else this.handGun(u, g);
         }
       }
-      if (u.drop) { u.drop[0] ||= 0; this.drop(this.hat, u.hrow, [0, 1.72, 0], u.drop, 0.12); this.drop(this.gun, u.grow, [0, 0, 0.25], u.drop, 0.06); u.drop = null; u.hat = false; }
+      if (u.drop) { u.drop[0] ||= 0; this.drop(this.hat, u.hrow, [0, 1.67, 0], u.drop, 0.12); this.drop(this.gun, u.grow, [0, 0, 0.25], u.drop, 0.06); u.drop = null; u.hat = false; }
       if (!vis || Math.hypot(u.x - c.x, c.y - 1, u.z - c.z) < (ape ? 2.6 : 1.5)) continue; drawn++;   // 카메라에 너무 붙은 유닛은 숨김
       rig.add(u.row, far, u.flash * 0.75, u.shade);
       if (!ape && u.hat) { this.hat.add(u.hrow, far, 0, u.shade); this.gun.add(u.grow, far, 0, 1); }
