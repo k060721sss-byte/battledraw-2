@@ -1,0 +1,40 @@
+<!DOCTYPE html>
+<html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>What If Wars 3D 시험판</title>
+<meta name="claude:search" content="고릴라와 솔져가 싸우는 3D 자동 전투 시험판 게임. 양쪽 수를 정하고 전투를 시작하면 고릴라가 돌진해 내려찍고 던지고, 솔져는 총을 쏘다 도망친다. 굵은 외곽선의 만화풍 3D 화면, 카메라 회전, 느린 화면, 유닛 수 성능 측정이 있다. battle simulator, 배틀 시뮬레이터.">
+<style>
+:root{color-scheme:light;--ink:#1c1c1f;--sub:#65656d;--line:#e3e3e6;--card:#fffffff2;--hit:#2f6fed}
+*{box-sizing:border-box}html,body{margin:0;height:100%;overflow:hidden;background:#dff0ea;color:var(--ink);font:14px/1.4 Pretendard,"Apple SD Gothic Neo","Malgun Gothic",system-ui,sans-serif}
+#c{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none;cursor:grab}#c:active{cursor:grabbing}
+.card{position:fixed;background:var(--card);border:1px solid var(--line);border-radius:12px;box-shadow:0 4px 18px #0000001a}
+button{font:inherit;font-weight:600;color:var(--ink);background:#fff;border:1px solid var(--line);border-radius:8px;min-height:36px;padding:0 13px;cursor:pointer;white-space:nowrap}
+button:hover{border-color:#b9b9c0}button:focus-visible,input:focus-visible{outline:2px solid var(--hit);outline-offset:2px}button[aria-pressed=true]{background:var(--ink);border-color:var(--ink);color:#fff}
+#top{top:14px;left:50%;transform:translateX(-50%);display:flex;align-items:center;gap:14px;padding:8px 18px;font-size:15px;font-weight:600;white-space:nowrap}#top b{font-size:24px;font-variant-numeric:tabular-nums;min-width:1.2em;display:inline-block;text-align:center}#top i{font-style:normal;color:var(--sub);font-weight:500}
+#side{top:14px;right:14px;display:flex;gap:8px;align-items:center;padding:7px 8px 7px 13px;color:var(--sub);font-variant-numeric:tabular-nums}
+.bar{bottom:16px;left:50%;transform:translateX(-50%);padding:12px;display:none;gap:12px;align-items:center;width:max-content;max-width:calc(100vw - 24px);flex-wrap:wrap;justify-content:center}
+.bar div{display:flex;gap:6px;flex-wrap:wrap;align-items:center;justify-content:center}label{display:grid;grid-template-columns:auto 96px 2.6em;gap:8px;align-items:center;font-weight:600}output{font-variant-numeric:tabular-nums;color:var(--sub)}input{accent-color:var(--ink);width:100%;margin:0}
+.main{background:var(--hit);border-color:var(--hit);color:#fff;padding:0 20px;min-height:42px;font-size:15px}.main:hover{border-color:var(--hit);filter:brightness(1.08)}
+[data-s=set] #set,[data-s=fight] #fight{display:flex}[data-s=end] #end,[data-s=bench] #bn{display:flex}
+#end,#bn{flex-direction:column;padding:16px 28px}#win{font-size:30px;font-weight:800;line-height:1.1}
+#tip{position:fixed;left:16px;top:16px;color:#2c3a33;font-size:13px;line-height:1.6;text-shadow:0 0 6px #fff,0 0 6px #fff;pointer-events:none}[data-s=bench] #tip,[data-s=bench] #side button{display:none}
+#res{left:50%;top:50%;transform:translate(-50%,-50%);padding:22px 26px;text-align:center}#res h2{margin:0 0 12px;font-size:20px}#res table{width:100%;border-collapse:collapse;margin-bottom:14px;font-variant-numeric:tabular-nums}#res td{padding:5px 0;border-top:1px solid var(--line);text-align:left}#res td+td{text-align:right}
+#load{position:fixed;inset:0;display:grid;place-items:center;font-size:17px;font-weight:600;background:#dff0ea;padding:20px;text-align:center}[hidden]{display:none!important}
+@media(max-width:900px){#tip{display:none}#top{left:14px;transform:none;padding:6px 12px;gap:8px;font-size:13px}#top b{font-size:18px}#top i{display:none}}
+</style></head><body data-s="set">
+<canvas id="c"></canvas>
+<div id="tip">드래그로 회전, 휠로 확대, 우클릭 드래그나 WASD로 이동<br>싸우는 중 유닛을 클릭하면 따라가요<br>스페이스 멈춤, F 느리게</div>
+<div id="top" class="card"><span>고릴라 <b id="na">0</b></span><i>대</i><span><b id="nm">0</b> 솔져</span></div>
+<div id="side" class="card"><span id="fps">0 fps</span><button id="bench">성능 재기</button><button id="snd" aria-pressed="true">소리</button></div>
+<div id="set" class="card bar">
+ <div><button data-p="1,12">1 대 12</button><button data-p="12,125">12 대 125</button><button data-p="40,400">40 대 400</button><button data-p="120,1400">120 대 1400</button></div>
+ <div style="gap:14px"><label>고릴라<input id="ra" type="range" min="0" max="250"><output id="oa"></output></label><label>솔져<input id="rm" type="range" min="0" max="3000" step="5"><output id="om"></output></label></div>
+ <div><span style="color:var(--sub)">바닥 클릭으로 추가</span><button id="tape">고릴라</button><button id="tman">솔져 5명</button></div>
+ <button id="go" class="main">전투 시작</button>
+</div>
+<div id="fight" class="card bar"><button id="auto">자동 카메라</button><button id="slow">느리게</button><button id="pause">멈춤</button><button id="again">다시</button></div>
+<div id="end" class="card bar"><span id="win"></span><button id="again2" class="main">다시 하기</button></div>
+<div id="bn" class="card bar"><b id="bt"></b><span style="color:var(--sub)">40초쯤 걸려요</span></div>
+<div id="res" class="card" hidden><h2 id="rt"></h2><table><tbody id="rb"></tbody></table><button id="rc">닫기</button></div>
+<div id="load">3D 유닛을 만드는 중…</div>
+<script type="module" src="./src/main.js"></script>
+</body></html>
