@@ -11,7 +11,7 @@ import { DEFS } from '../units/defs.js';
 import { TIME_LIMIT } from './result.js';
 import * as SFX from '../audio/Sfx.js';
 
-const PROTO = 2;          // 양쪽 버전이 다르면 결과가 갈리므로 매칭 거절
+const PROTO = 3;          // 양쪽 버전이 다르면 결과가 갈리므로 매칭 거절
 // 유닛 수치까지 지문으로: 배포가 바뀌는 사이 옛 버전(캐시)과 새 버전이 붙으면 전투가 갈림
 const VERSION = (() => {
   const src = JSON.stringify([PROTO, DEFS, UNIT_COST, COST_MAX, TIME_LIMIT]);
@@ -24,12 +24,15 @@ const HB = 2000, GONE_AFTER = 20000;
 const HASH_EVERY = 120;   // 스텝마다 전투 상태 지문 비교 (어긋나면 기록만)
 const KNOWN = new Set(Object.keys(UNIT_COST));
 
-export function createOnline({ world, cost, result, teams, nativeArena, setArena, onEnter, onExit }) {
+export function createOnline({ world, cost, result, teams, nativeArena, setArena, onEnter, onExit, onFight }) {
   const S = {
     active: false, state: 'off',   // off | menu | searching | prep | ready | fight | result
     m: null, role: null, myTeam: 0, round: 0, seed: 0, arena: null,
     prepEnd: 0, myList: null, oppList: null, peerGot: 0, lastPeer: 0, hbT: 0,
     wantAgain: false, peerAgain: false, peerGone: false, step: 0, hashes: new Map(),
+    // 레디 취소: n = 내 레디 번호(누를 때마다 +1), undo = 취소 답을 기다리는 번호(0이면 없음), readyAt = 레디 누른 시각
+    // oppN / oppUndone = 받아 둔 상대 레디 번호 / 상대가 취소한 마지막 번호
+    n: 0, undo: 0, readyAt: 0, oppN: 0, oppUndone: 0,
   };
 
   // ---------- UI ----------
@@ -148,6 +151,7 @@ export function createOnline({ world, cost, result, teams, nativeArena, setArena
     setArena(S.arena);
     world.clear(); world.phase = 'prep';
     S.oppList = null; S.peerGot = 0; S.step = 0; S.hashes.clear();
+    S.n = S.undo = S.oppN = S.oppUndone = 0;
     S.wantAgain = S.peerAgain = false;
     // 지난 판 내 배치를 다시 놓아둠
     if (S.myList) for (const u of S.myList) { const n = world.spawn(u.type, u.x, u.y, S.myTeam); n.costGroup = u.g; n.cost = UNIT_COST[u.type]; }
@@ -161,12 +165,38 @@ export function createOnline({ world, cost, result, teams, nativeArena, setArena
   function ready() {
     if (S.state !== 'prep') return;
     S.myList = capture();
-    S.state = 'ready';
+    S.state = 'ready'; S.n++; S.peerGot = 0; S.readyAt = performance.now();
     sendReady();
     setStatus(S.oppList ? '' : '상대 기다리는 중…');
     maybeFight();
   }
-  const sendReady = () => S.m && S.m.send({ t: 'ready', r: S.round, units: S.myList });
+  const sendReady = () => S.m && S.m.send({ t: 'ready', r: S.round, n: S.n, units: S.myList });
+  // 레디 취소: 상대가 '아직 전투 전'이라고 답해야 풀림. 혼자 풀면 그 사이 상대가 레디해서 한쪽만 전투를 시작할 수 있음
+  const canUnready = () => S.state === 'ready' && !S.undo && !S.oppList && !S.peerGone && performance.now() < S.prepEnd;
+  function unready() {
+    if (!canUnready()) return;
+    S.undo = S.n;
+    sendUndo();
+  }
+  const sendUndo = () => S.m && S.m.send({ t: 'undo', r: S.round, n: S.undo });
+  function onUndo(m) {   // 상대의 취소 요청
+    if (m.r !== S.round) return;
+    const late = m.n > S.oppUndone && (S.state === 'fight' || S.state === 'result');   // 이미 그 배치로 전투 시작함
+    if (!late && m.n > S.oppUndone) {
+      S.oppUndone = m.n;
+      if (S.oppN <= m.n) S.oppList = null;
+      setStatus(S.state === 'ready' ? '상대 기다리는 중…' : '');
+      toast('상대가 배치를 수정하고 있어요');
+    }
+    S.m.send({ t: 'undone', r: S.round, n: m.n, ok: !late });
+  }
+  function onUndone(m) {   // 내 취소 요청의 답
+    if (m.r !== S.round || !S.undo || m.n !== S.undo) return;
+    S.undo = 0;
+    if (!m.ok) { maybeFight(); return; }
+    S.state = 'prep';
+    setStatus(S.oppList ? '상대 준비 완료!' : '');
+  }
   function capture() {
     const out = [];
     for (const u of world.units) if (u.alive && !u.remove && u.team === S.myTeam && KNOWN.has(u.type)) out.push({ type: u.type, x: u.x, y: u.y, g: u.costGroup || 0 });
@@ -190,7 +220,7 @@ export function createOnline({ world, cost, result, teams, nativeArena, setArena
     return out;
   }
   function maybeFight() {
-    if (S.state !== 'ready' || !S.oppList) return;
+    if (S.state !== 'ready' || S.undo || !S.oppList) return;
     const lists = [null, null];
     lists[S.myTeam] = sanitize(S.myList, S.myTeam);
     lists[1 - S.myTeam] = sanitize(S.oppList, 1 - S.myTeam);
@@ -204,7 +234,7 @@ export function createOnline({ world, cost, result, teams, nativeArena, setArena
         n.costGroup = (t + 1) * 100000 + u.g; n.cost = UNIT_COST[u.type];
       }
     });
-    world.start(); result.onStart();
+    world.start(); result.onStart(); onFight();
     S.state = 'fight'; S.step = 0;
     window.gtag?.('event', 'online_fight');
   }
@@ -222,13 +252,17 @@ export function createOnline({ world, cost, result, teams, nativeArena, setArena
       startRound();
       if (typeof m.prep === 'number') S.prepEnd = performance.now() + m.prep * 1000;
     } else if (m.t === 'ready') {
-      if (m.r !== S.round || S.oppList) return;
-      S.oppList = m.units;
+      if (m.r !== S.round || S.oppList || m.n <= S.oppUndone) return;
+      S.oppList = m.units; S.oppN = m.n;
       if (S.state === 'ready') maybeFight(); else if (S.state === 'prep') setStatus('상대 준비 완료!');
+    } else if (m.t === 'undo') {
+      onUndo(m);
+    } else if (m.t === 'undone') {
+      onUndone(m);
     } else if (m.t === 'hb') {
       S.peerGot = m.got || 0;
       // 상대가 내 배치를 아직 못 받았으면 다시 보냄
-      if (m.r === S.round && S.myList && (S.state === 'ready' || S.state === 'fight' || S.state === 'result') && S.peerGot < S.round) sendReady();
+      if (m.r === S.round && S.myList && !S.undo && (S.state === 'ready' || S.state === 'fight' || S.state === 'result') && S.peerGot < S.round) sendReady();
       if (S.role === 'host' && m.r < S.round) S.m.send({ t: 'round', r: S.round, seed: S.seed, arena: S.arena, prep: Math.max(5, (S.prepEnd - performance.now()) / 1000), v: VERSION });
       if (m.again && S.state === 'result') onAgain();
     } else if (m.t === 'again') {
@@ -279,6 +313,7 @@ export function createOnline({ world, cost, result, teams, nativeArena, setArena
     if (S.m && S.goneKind !== 'bye' && now - S.hbT > HB) {   // 끊긴 것 같아도 계속 보냄 (상대가 돌아오면 서로 다시 이어짐)
       S.hbT = now;
       S.m.send({ t: 'hb', r: S.round, got: S.oppList ? S.round : 0, again: S.wantAgain });
+      if (S.undo) sendUndo();   // 답이 유실됐으면 다시 물어봄
     }
     if (!S.peerGone && now - S.lastPeer > GONE_AFTER && !document.hidden) peerGone('lost');
   }
@@ -362,10 +397,12 @@ export function createOnline({ world, cost, result, teams, nativeArena, setArena
     get myTeam() { return S.myTeam; },
     get peerGone() { return S.peerGone; },
     open, update, onStep, drawOverlay, next, leave,
-    ready,
+    ready, unready,
     // 배치·지우기 가능? (배치 중 + 내 진영)
     canEdit: (x) => S.state === 'prep' && x >= world.bounds.x0 - 20 && x <= world.bounds.x1 + 20 && (x < world.midX ? 0 : 1) === S.myTeam,
     showReady: () => S.state === 'prep' && world.teamCount(S.myTeam) > 0,
+    // 레디 직후 잠깐은 숨김 (더블탭으로 바로 풀리지 않게)
+    showUnready: () => canUnready() && performance.now() - S.readyAt > 600,
     prepLeft: () => (S.state === 'prep' || S.state === 'ready') ? Math.max(0, (S.prepEnd - performance.now()) / 1000) : null,
     joinCode(code) { open(); start('join', code); },
     get debug() { return { step: S.step, hashes: S.hashes, desynced, round: S.round, seed: S.seed }; },

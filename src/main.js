@@ -187,7 +187,7 @@ window.addEventListener('keydown', (e) => {
 // 전투 타이머 + 팀전 시작 버튼
 const startBtn = $('b-start');
 world.autoStart = DEV;
-startBtn.onclick = () => { if (online.active) { online.ready(); return; } world.start(); result.onStart(); };
+startBtn.onclick = () => { if (online.active) { if (online.state === 'ready') online.unready(); else online.ready(); return; } setPaused(false); world.start(); result.onStart(); };
 let timerSig = '';
 const fmt = (t) => `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, '0')}`;
 function updateTimer() {
@@ -196,9 +196,12 @@ function updateTimer() {
   const t = left == null ? fmt(world.time) : fmt(Math.ceil(left));
   const hurry = left != null && left <= 10 && (prep != null || world.phase !== 'prep');
   if (t !== timerSig || hurry !== timerEl.classList.contains('hurry')) { timerSig = t; timerEl.textContent = t; timerEl.classList.toggle('hurry', hurry); }
-  const showStart = online.active ? online.showReady() : world.canStart;
+  const undo = online.active && online.showUnready();
+  const showStart = online.active ? undo || online.showReady() : world.canStart;
   startBtn.classList.toggle('show', showStart);
-  const label = online.active ? 'Ready' : 'Start';
+  startBtn.classList.toggle('undo', undo);
+  if (!showStart) return;   // 사라지는 동안 글자가 바뀌어 보이지 않게
+  const label = undo ? tr('배치 수정') : online.active ? 'Ready' : 'Start';
   if (startBtn.textContent !== label) startBtn.textContent = label;
 }
 
@@ -325,7 +328,7 @@ const cost = createCost(world, {
 });
 const result = createResult(world, {
   el: $('result'), teams: TEAMS, isOn: () => cost.on,
-  onReplay: (snap) => { world.clear(); result.restore(snap); world.start(); result.onStart(); },
+  onReplay: (snap) => { world.clear(); result.restore(snap); setPaused(false); world.start(); result.onStart(); },
   onEdit: (snap) => { world.clear(); result.restore(snap); },
   onNew: () => world.clear(),
   onShare: (snap) => shareLink(linkFor(snap)),
@@ -345,6 +348,7 @@ const online = createOnline({
     setPaused(false); setErase(false);
   },
   onExit: () => { document.body.classList.remove('online'); world.autoStart = DEV && !cost.on; },
+  onFight: () => setPaused(false),
 });
 const onlBtn = document.createElement('button'); onlBtn.type = 'button'; onlBtn.className = 'pill onl-open'; onlBtn.innerHTML = 'Online <span class="live"></span>';
 onlBtn.onclick = () => { modeEl.classList.remove('open'); online.open(); };
