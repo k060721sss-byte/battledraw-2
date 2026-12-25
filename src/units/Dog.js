@@ -4,12 +4,14 @@ import { Spring } from '../anim/Spring.js';
 import { solve2 } from '../anim/IK.js';
 import { clamp, lerp } from '../anim/Ease.js';
 import { findTarget, separation, isFoe } from '../ai/Steering.js';
+import { skyWait } from '../ai/Sky.js';
 import { initMorale } from '../ai/Morale.js';
 import * as FX from '../fx/effects.js';
 import * as SFX from '../audio/Sfx.js';
 import { RANGED } from '../ai/Guard.js';
 import { View } from '../anim/View.js';
 import { quadProj } from '../anim/Quad.js';
+const SW = { x: 0, y: 0, run: false };
 
 const OUT = '#1a1a1a';
 const rnd = (a, b) => a + Math.random() * (b - a);
@@ -140,7 +142,7 @@ export class Dog extends Unit {
       dvx = Math.cos(this.leapA) * sp; dvy = Math.sin(this.leapA) * sp * 0.7;
       if (t && !this.bit) {
         const dx = t.x - this.x, dy = (t.y - this.y) * 1.4;
-        if (Math.hypot(dx, dy) < this.radius + t.radius + 0.35 * H) this.bite(t);
+        if (Math.hypot(dx, dy) < this.radius + t.radius + (this.skyLeap ? 0.9 : 0.35) * H && (!t.airborne || t.low)) this.bite(t);
       }
     } else if (st === 'recover') {
       // 물고 난 뒤 바로 뒤로 빠짐 (붙어 있지 않기)
@@ -155,7 +157,11 @@ export class Dog extends Unit {
       const tdx = t.x - this.x, tdy = t.y - this.y, td = Math.hypot(tdx, tdy * 1.4);
       const reach = d.range * H + this.radius + t.radius;
       const shielded = t.type === 'tanker' && t.shieldOn;
-      if (!hunting && td < d.stalkR * H) {
+      if (skyWait(this, t, SW)) {   // 하늘의 독수리: 올려다보며 서성이다가 내려앉으면 달려듦 (ai/Sky.js)
+        const k = (SW.run ? d.runSpeed : d.speed) * vs; dvx = SW.x * k; dvy = SW.y * k;
+        if (!SW.run) { const o = d.speed * 0.35 * vs * this.orbit; dvx += -tdy / (td || 1) * o; dvy += tdx / (td || 1) * o; }
+        this.faceTo(tdx);
+      } else if (!hunting && td < d.stalkR * H) {
         // 간 보기: 거리를 두고 목표 주위를 맴돎
         const ux = tdx / (td || 1), uy = tdy / (td || 1);
         const rad = (td - d.stalkR * 0.8 * H) / H;
@@ -208,7 +214,7 @@ export class Dog extends Unit {
       this.leapA = tg ? Math.atan2(tg.y - this.y, tg.x - this.x) : (this.facing > 0 ? 0 : Math.PI);
       this.leapD = tg ? Math.max(0.6 * H, Math.hypot(tg.x - this.x, (tg.y - this.y) * 1.4) - (this.radius + tg.radius) * 0.6 + 0.4 * H) : d.leapSpeed;
       this.bit = false; this.setState('strike'); this.sHead.impulse(-3);
-    } else if (s2 === 'strike' && ts >= d.strike) { this.vx *= 0.3; this.vy *= 0.3; this.setState('recover'); this.sBob.impulse(0.3 * this.H); }
+    } else if (s2 === 'strike' && ts >= d.strike * (this.skyLeap ? 1.7 : 1)) { this.skyLeap = false; this.vx *= 0.3; this.vy *= 0.3; this.setState('recover'); this.sBob.impulse(0.3 * this.H); }
     else if (s2 === 'recover' && ts >= d.recover) { this.cooldown = d.cooldown * this.variance.cooldown; this.setState('idle'); }
     else if (s2 === 'hit' && ts >= Math.max(0.25, this.stunDur || 0)) { this.stunDur = 0; this.setState('idle'); }
 
@@ -241,8 +247,16 @@ export class Dog extends Unit {
     return true;
   }
 
+  // 독수리가 덮치기 직전: 뛰어올라 물기 (ai/Sky.js)
+  onDive(e, eta) {
+    if (this.attacking || this.state === 'hit' || this.cooldown > 0.2 || this.fleeing) return false;
+    this.target = e; this.retarget = 0.8; this.faceTo(e.x - this.x);
+    this.leapA = Math.atan2(e.y - this.y, e.x - this.x); this.leapD = Math.max(0.6 * this.H, Math.hypot(e.x - this.x, e.y - this.y) * 0.5);
+    this.bit = false; this.skyLeap = true; this.setState('strike'); this.sHead.impulse(-4);
+    return true;
+  }
   startWindup(t) {
-    if (this.rThreat) return;
+    if (this.rThreat || t.airborne) return;
     this.setState('windup');
     this.faceTo(t.x - this.x);
     this.sTail.impulse(3);
@@ -595,7 +609,7 @@ export class Dog extends Unit {
     const H = this.H, P = this.P, d = this.def, st = this.state, ts = this.stateTime;
     let pitch = 0, head = 0, crouch = 0, jump = 0;
     if (st === 'windup') { const k = ease(ts / d.windup); pitch = 0.1 * k; head = 0.15 * k; crouch = 0.12 * k; }
-    else if (st === 'strike') { const k = clamp(ts / d.strike, 0, 1); pitch = -0.22; head = -0.15; jump = Math.sin(Math.PI * k) * 0.3; }
+    else if (st === 'strike') { const k = clamp(ts / (d.strike * (this.skyLeap ? 1.7 : 1)), 0, 1); pitch = -0.22; head = -0.15; jump = Math.sin(Math.PI * k) * (this.skyLeap ? 1.3 : 0.3); if (this.skyLeap) pitch = -0.5 * Math.cos(Math.PI * k * 0.7); }
     else if (st === 'recover') { const k = ease(ts / d.recover); pitch = lerp(0.05, 0, k); head = lerp(0.1, 0, k); }
     else if (this.fleeing) { pitch = 0.04; head = 0.18; }
     else if (st === 'move' || st === 'idle') { pitch = 0.04 * this.runK; head = -0.05 + 0.1 * this.runK; }

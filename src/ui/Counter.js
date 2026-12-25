@@ -13,6 +13,7 @@ const KINDS = [
   { type: 'rhino', label: tr('코뿔소') },
   { type: 'dog', label: tr('들개') },
   { type: 'chicken', label: tr('닭') },
+  { type: 'eagle', label: tr('독수리') },
   { type: 'dragon', label: tr('드래곤') },
   { type: 'soulmage', label: tr('영혼 주술사') },
   { type: 'dummy', label: tr('허수아비') },

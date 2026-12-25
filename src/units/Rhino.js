@@ -4,12 +4,14 @@ import { Spring } from '../anim/Spring.js';
 import { solve2 } from '../anim/IK.js';
 import { clamp, lerp } from '../anim/Ease.js';
 import { findTarget, separation, isFoe, touchR, effR } from '../ai/Steering.js';
+import { skyWait, swat } from '../ai/Sky.js';
 import * as FX from '../fx/effects.js';
 import * as SFX from '../audio/Sfx.js';
 import { drawShield } from './Tanker.js';
 import { View, K } from '../anim/View.js';
 import { hull } from '../anim/Hull.js';
 import { quadProj } from '../anim/Quad.js';
+const SW = { x: 0, y: 0, run: false };
 const NEAR = [];   // chargeHits 후보 목록 재사용
 
 const OUT = '#1a1a1a';
@@ -176,7 +178,8 @@ export class Rhino extends Unit {
       const dist = Math.hypot(dx, dy * 1.4), l = Math.hypot(dx, dy) || 1;
       const reach = d.range * H + touchR(this, t);   // 몸 반경 + 상대 반경 + 뿔 거리
       this.facing = Math.sign(dx) || this.facing;
-      if (t.alt > 14) {   // 하늘에 뜬 목표(드래곤)엔 돌진·들이받기가 안 닿음: 멀뚱히 서지 말고 쫓아가서 내려앉을 자리 밑에서 기다림
+      if (skyWait(this, t, SW)) { const k = d.speed * vs * (SW.run ? 2.6 : 1.2); dvx = SW.x * k; dvy = SW.y * k; if (SW.run) acc = d.accel * 1.6; }   // 하늘의 독수리: 노려보다가 내려앉으면 달려듦 (ai/Sky.js)
+      else if (t.alt > 14) {   // 하늘에 뜬 목표(드래곤)엔 돌진·들이받기가 안 닿음: 멀뚱히 서지 말고 쫓아가서 내려앉을 자리 밑에서 기다림
         if (Math.abs(dx) > 1.3 * H || Math.abs(dy) > 0.8 * H) { dvx = (dx / l) * d.speed * vs * 1.6; dvy = (dy / l) * d.speed * vs * 1.6; }
       }
       else if (this.cooldown <= 0 && dist > d.chargeMin * H && dist < d.chargeRange * H) { this.chargeId = (this.chargeId || 0) + 1; this.setState('aim'); }
@@ -197,7 +200,8 @@ export class Rhino extends Unit {
     // 들이받기 (가까운 적)
     const s2 = this.state, ts = this.stateTime;
     if (s2 === 'windup' && ts >= d.windup) { this.setState('strike'); this.sHead.impulse(-4); }
-    else if (s2 === 'strike' && ts >= d.strike) { this.gore(); this.setState('recover'); }
+    else if (s2 === 'strike' && this.sky && ts >= d.strike * 0.35 && this.hornAt(this.sky)) { this.sky.tossUp = true; swat(this, d.damage * 1.5, 2.4 * H); }
+    else if (s2 === 'strike' && ts >= d.strike) { this.gore(); this.toss = false; this.sky = null; this.setState('recover'); }
     else if (s2 === 'recover' && ts >= d.recover) { this.cooldown = d.goreCooldown * this.variance.cooldown; this.setState('idle'); }
     else if (s2 === 'hit' && ts >= Math.max(0.3, this.stunDur || 0)) { this.stunDur = 0; this.setState('idle'); }
 
@@ -236,7 +240,7 @@ export class Rhino extends Unit {
     let stopped = false, horn = 0, side = 0, heavy = null;
     // 몸 주변(뿔끝·옆구리 판정 범위 + 여유)만 검사
     for (const o of w.near(this.x, this.y, Math.max(tip, 0.9 * H) + 1.2 * H, NEAR)) {
-      if (o === this || !o.alive || !isFoe(this, o) || this.hitSet.has(o) || o.alt > 14) continue;   // 공중(드래곤)은 안 닿음
+      if (o === this || !o.alive || !isFoe(this, o) || this.hitSet.has(o) || o.alt > 52) continue;   /* 돌진하는 뿔은 낮아서 갓 떠오른 독수리까지만 */   // 공중(드래곤)은 안 닿음
       const ox = o.x - this.x, oy = o.y - this.y, ax = ox * v.c + (oy / K) * v.n, dy = (oy * v.c - ox * v.n * K) * f, al = Math.abs(dy);
       const hw = d.hornW * H + o.radius * ((o.def.stretchX || 1) > 1 ? 0.9 : 0.3), sw = d.sideW * H + o.radius * ((o.def.stretchX || 1) > 1 ? 0.9 : 0.3);
       // 뿔끝이 상대 몸에 닿았나 / 몸통이 스치나(뿔 지난 뒤 몸 옆구리)
@@ -319,6 +323,18 @@ export class Rhino extends Unit {
     SFX.shieldBreak(o.x);
   }
 
+  // 독수리가 덮치기 직전: 뿔을 쳐올림 (ai/Sky.js)
+  onDive(e, eta) {
+    const d = this.def;
+    if (this.charging || this.attacking || this.state === 'hit' || this.cooldown > 0.3 || this.coolT > 0) return false;
+    this.target = e; this.retarget = 0.8; this.facing = Math.sign(e.x - this.x) || this.facing;
+    this.setState('windup'); this.stateTime = Math.max(0, d.windup + d.strike - Math.max(eta - 0.08, 0.16));
+    if (this.stateTime >= d.windup) { this.setState('strike'); this.stateTime = d.strike - Math.max(eta - 0.08, 0.16); this.sHead.impulse(-7); }
+    this.toss = true; this.sky = e;
+    return true;
+  }
+  // 치켜든 뿔 끝에 독수리가 닿았는지
+  hornAt(e) { return Math.hypot(e.x - this.x - this.view.gx(1.2 * this.H), e.y - this.y - this.view.gy(1.2 * this.H)) < 0.72 * this.H && e.alt < 1.25 * this.H; }
   gore() {
     const d = this.def, H = this.H, w = this.world;
     const tg = this.target && this.target.alive ? this.target : null;
@@ -326,7 +342,7 @@ export class Rhino extends Unit {
     const f = this.facing;
     let hit = 0;
     for (const o of w.units) {
-      if (o === this || !o.alive || !isFoe(this, o) || o.alt > 14) continue;   // 공중(드래곤)은 안 닿음
+      if (o === this || !o.alive || !isFoe(this, o) || o.alt > 34) continue;   // 공중은 안 닿음 (덮치는 독수리는 swat에서)
       const ax = (o.x - this.x) * f, ay = Math.abs(o.y - this.y) * 1.6;
       if (ax > -0.1 * H - o.radius && ax < (d.range + 1.1) * H + touchR(this, o) - this.radius && ay < 0.7 * H + o.radius) {
         const zone = ax < 0 ? d.goreBack : ay > 0.35 * H ? d.goreSide : d.damage;   // 뒤 25 / 옆 30 / 정면 40
@@ -403,14 +419,15 @@ export class Rhino extends Unit {
     else if (st === 'charge') { pitch = 0.08 + 0.02 * Math.sin(this.time * 16); head = 0.16; }
     else if (st === 'brake') { pitch = -0.05; head = -0.12; }
     else if (st === 'windup') { const k = ease(ts / d.windup); pitch = 0.06 * k; head = 0.32 * k; }
-    else if (st === 'strike') { const k = clamp(ts / d.strike, 0, 1); pitch = lerp(0.06, -0.08, k); head = lerp(0.32, -0.5, Math.max(0, (k - 0.55) / 0.45)); }
+    else if (st === 'strike') { const k = clamp(ts / d.strike, 0, 1); pitch = lerp(0.06, -0.08, k); head = this.toss ? lerp(0.2, -0.85, k) : lerp(0.32, -0.5, Math.max(0, (k - 0.55) / 0.45)); }
     else if (st === 'recover') { const k = ease(ts / d.recover); pitch = lerp(-0.08, 0, k); head = lerp(-0.5, 0, k); }
     else if (st === 'rest') { pitch = 0.04; head = 0.14 + 0.1 * Math.sin(ts * 9) * Math.max(0.35, 1 - ts * 0.8); }   // 숨 고르기: 고개 떨구고 헐떡임
     else if (st === 'hit') { pitch = 0.05; head = 0.2 + 0.06 * Math.sin(ts * 6); }                                         // 기절: 고개를 떨군 채 휘청
     else if (this.coolT > 0) head = -0.1 + 0.08 * Math.sin(this.time * 12);                                          // 뜨거워서 고개를 들고 털어 냄
     else if (st === 'dying') { pitch = -0.03 * this.deathK; head = -0.2 * this.deathK; }
     const p = this.sPitch.update(dt, pitch);
-    P.headA = clamp(this.sHead.update(dt, head), -0.7, 0.6);
+    const sp = this.sHead.update(dt, head), tk = (this.tossK = lerp(this.tossK || 0, this.toss && st === 'strike' ? 1 : 0, 1 - Math.exp(-(this.toss ? 26 : 5) * dt)));   // 하늘로 쳐올릴 땐 고개를 빠르게 치켜듦
+    P.headA = clamp(lerp(sp, -0.85, tk), -0.85, 0.6);
     const bob = this.sBob.update(dt, 0);
     P.pitch = p * 0.6;
     P.dy = clamp(bob * 0.5, -0.05 * H, 0.05 * H) + 0.02 * H * this.runK + this.deathK * 0.3 * H
@@ -570,7 +587,7 @@ export class Rhino extends Unit {
   }
 }
 
-function drawFlyingShield(ctx, p, x, y) {
+export function drawFlyingShield(ctx, p, x, y) {
   // 공중에선 빙글빙글, 바닥에 멈추면 옆으로 납작하게 누움
   const H = p.H;
   if (p.z === 0 && p.vz === 0) {

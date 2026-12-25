@@ -56,7 +56,7 @@ const cloneT = (t) => ({ neck: t.neck.slice(), head: t.head, jaw: t.jaw, tail: t
 const sumA = (a) => a.reduce((s, v) => s + v, 0);
 
 // 위협도: 드래곤에게 실제로 피해를 주는 정도 (총 든 병사·고릴라·코뿔소는 높고, 방패병은 낮음, 닭은 거의 0)
-const THREAT = { soldier: 3, grenadier: 3, ballista: 3, soulmage: 3, ape: 3, rhino: 3, viking: 2, dragon: 3, dog: 1, tanker: 0.5, chicken: 0.15 };
+const THREAT = { soldier: 3, grenadier: 3, ballista: 3, soulmage: 3, ape: 3, rhino: 3, viking: 2, dragon: 3, dog: 1, tanker: 0.5, chicken: 0.15, eagle: 1 };
 const threat = (o) => THREAT[o.type] ?? 1.5;
 
 export class Dragon extends Unit {
@@ -146,7 +146,7 @@ export class Dragon extends Unit {
         const py = t.y + (t.vy + t.ky) * lead, px = t.x + (t.vx + t.kx) * lead;
         const close = Math.abs(px - this.x) < 2.6 * H;   // 바짝 붙은 적: 불이 좌우로 휘청이지 않게 각도를 좁히고 천천히 따라감
         const want = clamp((py - this.y) / Math.max(1.0 * H, (px - this.x) * this.facing - MOUTH_X * H), close ? -0.45 : -0.8, close ? 0.45 : 0.8);   // 불줄기는 입에서 시작 → 입 기준 기울기
-        this.aimX = px; this.aimY = py;
+        this.aimX = px; this.aimY = py; this.aimO = t;
         this.fireBase = lerp(this.fireBase || 0, want, Math.min(1, dt * (close ? 3 : st === 'windup' ? 8 : 10)));
         // 여러 대상: 고개를 좌우로(깊이 방향 ±약 30°) 돌려 훑으며 갈김. 대상이 하나면 거의 고정
         if (st === 'strike') {
@@ -168,7 +168,7 @@ export class Dragon extends Unit {
               const e = Math.abs((o.y - this.y) / Math.max(1.0 * H, ax - MOUTH_X * H) - this.fireSlope);
               if (e < bd) { bd = e; best = o; }
             });
-            if (best) { this.aimX = best.x; this.aimY = best.y; }
+            if (best) { this.aimX = best.x; this.aimY = best.y; this.aimO = best; }
           }
         } else { this.fireSlope = this.fireBase; this.fireAmp = undefined; }
       }
@@ -401,7 +401,7 @@ export class Dragon extends Unit {
       let n = 0, behind = false;
       const cx = this.x - f * 0.6 * H;
       this.world.grid.query(cx, this.y, d.tailR * H + 30, (o) => {
-        if (o === this || !o.alive || !isFoe(this, o)) return;
+        if (o === this || !o.alive || !isFoe(this, o) || (o.airborne && !o.low)) return;
         if (Math.abs(o.x - cx) < d.tailR * H * 0.8 + o.radius && Math.abs(o.y - this.y) * 1.6 < 1.3 * H + o.radius) {
           n++; if ((o.x - this.x) * f < 0.5 * H) behind = true;   // 뒤·옆(몸통 앞쪽 끝보다 안쪽)에 붙은 적
         }
@@ -438,7 +438,8 @@ export class Dragon extends Unit {
     const V = this.mouthAt(), mx = this.x + V.x * H, my = this.y + V.y * H, mz = -m[1] * H + this.alt;   // 날 때는 뜬 높이만큼 입이 위에 있음
     const sc = H / 100, ca = Math.cos(ha), sa = Math.sin(ha), slope = this.fireSlope || 0;   // 불은 드래곤 몸의 속도도 이어받음 (날면서 뿜어도 뒤로 처지지 않게)
     // 입에서 땅에 닿는 곳까지 거리 → 약 0.22초에 닿는 속도 (공기 저항 drag 1.4 고려)
-    const reach = mz / Math.max(0.05, sa) * Math.sqrt(1 + slope * slope * ca * ca);
+    const up = this.aimO && this.aimO.airborne;   // 하늘의 독수리를 겨눌 땐 땅이 아니라 그 높이까지의 거리
+    const reach = up ? Math.hypot(this.aimX - mx, this.aimY - my, this.aimO.alt - mz) : mz / Math.max(0.05, sa) * Math.sqrt(1 + slope * slope * ca * ca);
     const spM = clamp(reach * FL_DRAG / (1 - Math.exp(-FL_DRAG * FL_HIT)), 700 * sc, 2400 * sc);
     // 입이 옆모습일 때와 다른 곳에 있어도 불은 겨눈 자리에 그대로 떨어지게 속도를 보정
     const drift = (1 - Math.exp(-FL_DRAG * FL_HIT)) / FL_DRAG, cvx = (f * m[0] - V.x) * H / drift, cvy = -V.y * H / drift;
@@ -500,7 +501,7 @@ export class Dragon extends Unit {
       for (const p of F) {
         if (p.life >= p.maxLife * FL_SHOW || (p.blk && p.blk !== o)) continue;   // 방패에 막힌 불은 그 방패병에게만
         const pr = flameR(p);   // 그려지는 불꽃 크기 그대로 (작게 잡으면 불이 몸에 겹쳐 보이는데도 안 맞음)
-        if (Math.abs(p.x - o.x) < hw + pr && Math.abs(p.y - o.y) < hd + pr && p.z < oh + pr) { f += p.f; if (++c >= 2) break; }
+        if (Math.abs(p.x - o.x) < hw + pr && Math.abs(p.y - o.y) < hd + pr && p.z < oh + pr + (o.airborne ? o.alt : 0) && !(o.airborne && p.z < o.alt - pr)) { f += p.f; if (++c >= 2) break; }
       }
       if (c < 2) return;
       f = f > 0 ? 1 : -1;
@@ -534,6 +535,13 @@ export class Dragon extends Unit {
     if (hit) { FX.impact(w.particles, bx, by + 0.002, 0.5 * H, H / 32); this.freeze = 3; w.camera.shake(4); }
   }
 
+  // 독수리가 덮치기 직전: 고개를 들어 덥석 (ai/Sky.js)
+  onDive(e, eta) {
+    if (this.attacking || this.alt > 5 || this.state === 'hit' || this.cooldown > 0.3) return false;
+    this.target = e; this.retarget = 0.8; if (Math.abs(e.x - this.x) > 0.25 * this.H) this.facing = Math.sign(e.x - this.x);
+    this.atk = 'bite'; this.setState('windup'); this.stateTime = Math.max(0, this.def.bite.windup + this.def.bite.strike - Math.max(eta, 0.24)); this.hitSet = null;
+    return true;
+  }
   // 물기: 입(머리 끝) 둘레
   biteHit() {
     const d = this.def, H = this.H, f = this.facing, w = this.world, B = d.bite;
@@ -544,7 +552,9 @@ export class Dragon extends Unit {
       if (o === this || !o.alive || !isFoe(this, o)) return;
       const ax = (o.x - mx) * f;
       if (ax < -0.75 * H - o.radius || ax > 0.55 * H + o.radius || Math.abs(o.y - this.y) * 1.6 > 1.4 * H + o.radius) return;
+      if (o.airborne) { if (o.alt > 1.9 * H || (!o.low && Math.random() < 0.5)) return; o.reached = true; }   // 목이 길어 머리 위를 나는 독수리도 물 수 있음 (절반은 피함)
       o.takeHit(B.damage * rnd(0.9, 1.05), f, (o.y - this.y) * 0.02, B.knock, false, o.x - this.x, o.y - this.y);
+      o.reached = false;
       if (o.alive && !o.blocked && o.type !== 'ape') o.stun?.(B.stun * (o.type === 'rhino' ? 0.35 : 1));   // 코뿔소는 기절 짧게 (곧바로 반격)
       o.freeze = 3; hit++;
     });
@@ -655,7 +665,8 @@ export class Dragon extends Unit {
     // 목·머리 (스프링으로 끄덕임 + 걸을 때 흔들)
     const hy = this.sHead.update(dt, 0), wk = Math.sin(this.phase * Math.PI * 4) * 2 * clamp(speed / 22, 0, 1);
     const idleSway = (st === 'idle' || st === 'move') ? Math.sin(this.time * 0.9) * 2.5 : 0;
-    const nk = [cur.neck[0] + wk + idleSway, cur.neck[1] + hy * 0.4, cur.neck[2] + hy * 0.4 + idleSway * 0.4, cur.neck[3] + hy * 0.2];
+    const bu = (this.biteUp = lerp(this.biteUp || 0, a === 'bite' && this.target && this.target.airborne ? 1 : 0, 1 - Math.exp(-10 * dt)));   // 하늘의 적을 물 땐 목을 위로
+    const nk = [cur.neck[0] - 26 * bu + wk + idleSway, cur.neck[1] + hy * 0.4, cur.neck[2] + hy * 0.4 + idleSway * 0.4, cur.neck[3] + hy * 0.2];
     let head = cur.head, jaw = cur.jaw;
     if (st === 'strike' && a === 'fire') {
       // 불: 목표 쪽 지면으로 살짝 내려 겨누고, 좌우 위아래로 훑음
@@ -713,8 +724,9 @@ export class Dragon extends Unit {
       const drift = (1 - Math.exp(-FL_DRAG * FL_HIT)) / FL_DRAG;   // 이어받은 몸 속도로 불이 밀려가는 거리(초 단위 환산)
       const gx = ((this.aimX ?? t.x) - this.vx * drift - this.x) * f - P.mouth[0] * H, gy = (this.aimY ?? t.y) - this.vy * drift - this.y;
       const dist = Math.max(0.6 * H, Math.hypot(Math.max(0, gx), gy));
-      const aim = clamp(Math.atan2(mz, dist) / D, 4, 72);
-      this.fireAim = this.fireAim === undefined || st === 'windup' ? aim : this.fireAim + (aim - this.fireAim) * Math.min(1, dt * 6);
+      const o = this.aimO, air = o && o.alive && o.airborne;
+      const aim = air ? clamp(Math.atan2(mz - o.alt - 0.65 * o.H - (o.climbV || 0) * 0.25, dist) / D, -50, 72) : clamp(Math.atan2(mz, dist) / D, 4, 72);
+      this.fireAim = this.fireAim === undefined || st === 'windup' ? aim : this.fireAim + (aim - this.fireAim) * Math.min(1, dt * (air ? 12 : 6));
     } else if (this.fireAim === undefined) this.fireAim = 14;
   }
 

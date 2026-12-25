@@ -3,12 +3,14 @@ import { charColors } from '../ai/Burn.js';
 import { Spring } from '../anim/Spring.js';
 import { solve2 } from '../anim/IK.js';
 import { clamp, lerp } from '../anim/Ease.js';
-import { findTarget, separation } from '../ai/Steering.js';
+import { findTarget, separation, isFoe } from '../ai/Steering.js';
+import { skyWait } from '../ai/Sky.js';
 import * as FX from '../fx/effects.js';
 import * as SFX from '../audio/Sfx.js';
 import { View } from '../anim/View.js';
 import { hull } from '../anim/Hull.js';
 import { quadProj } from '../anim/Quad.js';
+const SW = { x: 0, y: 0, run: false }; const FLOCK = [];
 
 const OUT = '#1a1a1a';
 const rnd = (a, b) => a + Math.random() * (b - a);
@@ -96,7 +98,14 @@ export class Chicken extends Unit {
     const st = this.state;
     if (st === 'windup' || st === 'recover') { acc = d.decel; if (t && Math.abs(t.x - this.x) > 0.2 * H) this.facing = Math.sign(t.x - this.x); }
     else if (st === 'strike') acc = d.decel;
-    else if (st !== 'hit' && t) {
+    else if (st !== 'hit' && this.scatT > 0) {   // 독수리가 덮침: 푸드덕 흩어짐 (ai/Sky.js)
+      this.scatT -= dt; dvx = Math.cos(this.scatA) * d.runSpeed * 1.35 * vs; dvy = Math.sin(this.scatA) * d.runSpeed * 1.1 * vs; acc = d.accel * 2;
+      if (this.fly) { this.fly.t += dt; if (this.fly.t >= this.fly.dur) this.fly = null; }
+      if (Math.abs(dvx) > 3) this.facing = Math.sign(dvx);
+    } else if (st !== 'hit' && t && skyWait(this, t, SW)) {   // 하늘의 독수리: 모이 쪼며 어슬렁거리다가 내려앉으면 몰려감
+      if (this.fly) { this.fly.t += dt; if (this.fly.t >= this.fly.dur) this.fly = null; }
+      const k = (SW.run ? d.runSpeed : d.speed) * vs; dvx = SW.x * k; dvy = SW.y * k; if (Math.abs(dvx) > 3) this.facing = Math.sign(dvx);
+    } else if (st !== 'hit' && t) {
       // 둘러싸기: 닭마다 목표 둘레의 자기 자리(각도)로 먼저 돌아 들어가고, 가까워지면 곧장 덤벼듦
       if (this.slotT !== t) { this.slotT = t; this.slotAng = Math.atan2((this.y - t.y) / 0.7, this.x - t.x) + rnd(-1, 1) * 3.1; /* 온 방향 기준 좌우로 넓게 */ this.engaged = false; }
       const R = 3.2 * H, rdx = t.x - this.x, rdy = t.y - this.y, rd = Math.hypot(rdx, rdy * 1.4);
@@ -130,7 +139,7 @@ export class Chicken extends Unit {
         if (Math.abs(dvx) > 3) this.facing = Math.sign(dvx);
       } else {
         if (Math.abs(tdx) > 0.2 * H) this.facing = Math.sign(tdx);
-        if (this.cooldown <= 0) { this.setState('windup'); this.pecked = false; }
+        if (this.cooldown <= 0 && !t.airborne) { this.setState('windup'); this.pecked = false; }
       }
     }
     if (st !== 'strike' && st !== 'windup') {
@@ -178,6 +187,14 @@ export class Chicken extends Unit {
         : r < 0.9 ? { kind: 'look', t: 0, dur: rnd(0.5, 0.9) }
         : { kind: 'turn', t: 0, dur: 0.2, done: false };
     }
+  }
+  onDive(e) {
+    for (const o of this.world.near(this.x, this.y, 70, FLOCK)) {
+      if (o.type !== 'chicken' || !o.alive || o.airborne || isFoe(this, o) || o.state === 'hit' || o.scatT > 0) continue;
+      const a = o === this ? e.hdg + rnd(-0.7, 0.7) : Math.atan2(o.y - this.y, o.x - this.x) + rnd(-0.5, 0.5);
+      o.scatA = a; o.scatT = rnd(0.45, 0.8); o.fly = { t: 0, dur: rnd(0.4, 0.7) }; o.engaged = false; if (o.attacking) o.setState('move');
+    }
+    FX.feathers(this.world.particles, this.x, this.y, 0.7 * this.H, 3, this.colors.body);
   }
   setState2(s) { if (this.state !== s) this.setState(s); }
   stepA() { return (0.16 + 0.14 * this.runK) * this.H; }
