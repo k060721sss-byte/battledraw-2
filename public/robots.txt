@@ -1,0 +1,5 @@
+User-agent: *
+Allow: /
+
+# 5분만 전체 사이트맵(홈 레포에 있음)에 이 게임 주소도 들어 있다
+Sitemap: https://5bunman.kr/sitemap.xml
